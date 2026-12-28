@@ -180,11 +180,33 @@ func (s *State) move(targets []int) map[int]bool {
 				continue
 			}
 			end := u.Path[len(u.Path)-1]
-			if n := occupied[end]; n != 0 && s.Units[n-1].Side == u.Side {
+			front := &s.Units[occupied[u.Path[0]]-1]
+			known := s.KnownOccupancy(u.Side)
+			relief := s.Cells[end].Objective && front.Side == u.Side
+			if relief {
+				// 出发格本分钟仍占用。前队刚让路时不能因为它先到据点就撤销后队命令。
+				if front.At != u.Path[0] {
+					continue
+				}
+				// 同向队列只等更靠前的成员，防止互相等待。阵前只接替交战、溃退或恢复中的部队。
+				n := len(front.Path)
+				ahead := n > 0 && n < len(u.Path) && front.Path[n-1] == end
+				leaving := n > 0 && known[front.Path[0]] == 0
+				recovering := front.Disruption > 0 && front.Stance == "" && (n == 0 || leaving)
+				changing := front.Fighting || front.Routed || recovering || front.Stance == "withdraw"
+				relief = ahead || s.distance(front.At, end) <= 1 && (changing || leaving && front.At != end)
+				if front.At == end && relief {
+					continue
+				}
+			}
+			if n := occupied[end]; n != 0 && s.Units[n-1].Side == u.Side && !relief {
 				u.setPath(nil)
 			} else {
-				known := s.KnownOccupancy(u.Side)
 				detour := s.route(u, end, known)
+				// 以纵队原有的一小时等待上限比较绕行代价，近旁有便道就走便道。
+				if relief && s.preferColumn(u, u.Path, detour, 60) {
+					continue
+				}
 				if a := s.unitArmy(u); a != nil && a.marchingMember(u) {
 					// 仅保留短时等待的路线。本分钟仍不进入友军占据或刚刚离开的格子。
 					if wait, ok := s.columnDelay(a, u, u.Path[0], known); ok && s.preferColumn(u, u.Path, detour, wait) {
