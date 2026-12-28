@@ -46,8 +46,8 @@ jobs:
         run: go vet ./...
       - name: 测试桌面端本机代理
         run: go test -tags desktop -run '^TestPreview' -count=1 ./cmd/desktop
-      - name: 构建东线客户端
-        run: ./scripts/build-desktop.ps1 -East -SkipWeb
+      - name: 构建东西线统一客户端
+        run: ./scripts/build-desktop.ps1 -SkipWeb
       - name: 构建 Linux 服务端
         env:
           GOOS: linux

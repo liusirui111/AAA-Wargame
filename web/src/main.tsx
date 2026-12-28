@@ -76,7 +76,7 @@ function App() {
     JSON.parse(localStorage.getItem(draftKey) ?? 'null'),
   )
   const [scenarioIndex, setScenarioIndex] = useState(() =>
-    window.frontEastern === true || params.get('theater') === 'east' ? easternSlot : 0,
+    params.get('theater') === 'east' ? easternSlot : 0,
   )
   const [atlas, setAtlas] = useState(false)
   // 保留旧剧本和本机地图的槽位，东线追加在末尾。

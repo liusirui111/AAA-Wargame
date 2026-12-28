@@ -28,9 +28,6 @@ func prepareWindow(view webview.WebView) error {
 	var maximized, full bool
 	show.Call(h, 3)
 	view.Init("window.frontDesktop = " + `"` + publicGame + `"`)
-	if eastern == "true" {
-		view.Init("window.frontEastern = true")
-	}
 	return view.Bind("toggleFrontScreen", func() bool {
 		styleIndex := ^uintptr(15)
 		if !full {

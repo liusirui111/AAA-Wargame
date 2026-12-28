@@ -1,9 +1,8 @@
 [CmdletBinding()]
-param([switch]$SkipWeb, [switch]$Land, [switch]$East)
+param([switch]$SkipWeb)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 . (Join-Path $root 'cmd/desktop/go-env.ps1')
-if ($Land -and $East) { throw 'Choose only one desktop edition.' }
 Push-Location $root
 try {
     if (-not $SkipWeb) {
@@ -15,23 +14,15 @@ try {
         if ($LASTEXITCODE) { throw 'Interface build failed.' }
     }
     if (-not (Test-Path -LiteralPath 'web/dist/index.html')) { throw 'Missing web/dist/index.html.' }
-    $out = 'bin/战线1914.exe'
-    $flags = '-H=windowsgui -s -w'
-    if ($Land) {
-        # 陆战版与旧版及将军试玩版可并存，各自维护本地对局与显示偏好。
-        $out = 'bin/战线1914-陆战版.exe'
-        $flags += ' -X main.localAddress=127.0.0.1:19149 -X main.profileFolder=Front1914-Land -X main.title=战线1914·陆战版'
-        if (-not (Test-Path -LiteralPath 'web/dist/miniatures.png')) { throw 'Missing miniature atlas.' }
-    }
-    if ($East) {
-        $out = 'bin/战线1914-东线版.exe'
-        $flags += ' -X main.eastern=true -X main.localAddress=127.0.0.1:19150 -X main.profileFolder=Front1914-East -X main.title=战线1914·东线版'
-        foreach ($asset in @('east-miniatures.png', 'east-cover.png')) {
-            if (-not (Test-Path -LiteralPath "web/dist/$asset" -PathType Leaf)) {
-                throw "Missing Eastern interface asset: $asset. Rebuild the interface."
-            }
+    foreach ($asset in @('marne.png', 'miniatures.png', 'east-cover.png', 'east-miniatures.png')) {
+        if (-not (Test-Path -LiteralPath "web/dist/$asset" -PathType Leaf)) {
+            throw "Missing desktop asset: $asset. Rebuild the interface."
         }
     }
+    # 陆战版与旧版及将军试玩版可并存，各自维护本地对局与显示偏好。
+    # 统一客户端在大厅切换东西线，沿用主程序的本地资料目录。
+    $out = 'bin/战线1914.exe'
+    $flags = '-H=windowsgui -s -w'
     New-Item -ItemType Directory -Path 'bin' -Force | Out-Null
     Invoke-WithDesktopGoEnvironment {
         go build -trimpath -tags desktop -ldflags $flags -o $out ./cmd/desktop

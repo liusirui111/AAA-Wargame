@@ -19,6 +19,14 @@ import (
 //go:embed smoke.js
 var verification string
 
+func verificationTimeout(online bool) time.Duration {
+	if online {
+		// 联机自检还要读取公开规则、恢复房主席位并确认释放。
+		return 110 * time.Second
+	}
+	return 60 * time.Second
+}
+
 // 在独立的临时资料目录运行同一份桌面程序，避免使用已有席位及玩家存档。
 func verifyGame(root string, online bool, args ...string) (result error) {
 	// 浏览器的文件映射随宿主进程退出才释放。仅在自测时由父进程负责回收测试目录。
@@ -53,7 +61,7 @@ func verifyGame(root string, online bool, args ...string) (result error) {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), verificationTimeout(online)+10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Env = append(os.Environ(), "FRONT_TEST_PROFILE="+home)
@@ -81,12 +89,7 @@ func verifyWindow(home string, online bool) error {
 			view.Init("window.testOnline=true")
 		}
 		view.Init(verification)
-		timeout := 50 * time.Second
-		if online && eastern == "true" {
-			// 联机自检还要读取公开规则、恢复房主席位并确认释放。
-			timeout = 90 * time.Second
-		}
-		timer = time.AfterFunc(timeout, func() { finish("Window did not report a result") })
+		timer = time.AfterFunc(verificationTimeout(online), func() { finish("Window did not report a result") })
 		return nil
 	})
 	if timer != nil {

@@ -14,13 +14,37 @@ window.addEventListener('load', async () => {
     throw Error(reason)
   }
   const click = async (text) => (await wait(() => button(text), 'Missing button ' + text)).click()
-  const east = window.frontEastern === true
-  const operation = east ? '东线战争' : '马恩河大会战'
-  const board = async () => {
+  const west = '马恩河大会战'
+  const east = '东线战争'
+  const lobby = async (operation) => {
+    await wait(() => document.querySelector('.foyer .intro h1')?.textContent.trim() === operation &&
+      !!document.querySelector('.foyer-east') === (operation === east) &&
+      button(operation === east ? '切换西线' : '切换东线') && button('开始推演'),
+      operation === east ? 'Eastern lobby not ready' : 'Western lobby not ready')
+    if (button('继续上局')) throw Error('Released seat can still be resumed')
+  }
+  let room, welcome, activeSocket
+  const WebSocket = window.WebSocket
+  // 仅读取实际收到的快照，游戏指令仍由界面按钮发送。
+  window.WebSocket = class extends WebSocket {
+    constructor(...args) {
+      super(...args)
+      activeSocket = this
+      room = welcome = undefined
+      this.addEventListener('message', ({ data }) => {
+        if (activeSocket !== this) return
+        const message = JSON.parse(data)
+        if (message.type === 'state') room = message
+        if (message.type === 'welcome') welcome = message
+      })
+    }
+  }
+  const board = async (operation, solo = true) => {
     const canvas = await wait(() => document.querySelector('.battle .map-view canvas'), 'No battle canvas')
     await delay(1100)
     if (
-      canvas.width < 200 ||
+      canvas.width < 200 || room?.solo !== solo || room.state.name !== operation ||
+      !welcome?.id || welcome.code !== room.code ||
       !document.querySelector('.operation strong')?.textContent.includes(operation)
     )
       throw Error('Invalid board')
@@ -40,8 +64,8 @@ window.addEventListener('load', async () => {
     await click('离开战场')
     await click('退出并释放席位')
     await wait(() => document.querySelector('.foyer'), 'Room did not close')
+    if (button('继续上局')) throw Error('Released seat can still be resumed')
   }
-  let room, welcome
   const enterText = (input, text) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, text)
     input.dispatchEvent(new Event('input', { bubbles: true }))
@@ -75,7 +99,7 @@ window.addEventListener('load', async () => {
       const endpoint = new URL('./online/room-rules?code=' + code, location.href)
       const values = [...preview.querySelectorAll('dd')].map(el => el.textContent.trim())
       if (!performance.getEntriesByName(endpoint.href).some(entry => entry.initiatorType === 'fetch') ||
-          preview.querySelector('strong')?.textContent !== operation ||
+          preview.querySelector('strong')?.textContent !== east ||
           values.length !== 2 || values[0] !== '80 分' || !values[1].includes('240 分钟') ||
           !preview.textContent.includes('中枢') || !button('加入战局'))
         throw Error('Public rule preview does not match the created room')
@@ -87,18 +111,18 @@ window.addEventListener('load', async () => {
     if (room.code !== code || welcome.id !== host || room.players.length !== 1)
       throw Error('Preview changed room membership')
   }
-  const online = async () => {
+  const online = async (operation) => {
     await click('多人联机')
-    if (east) await customizeRules()
+    if (operation === east) await customizeRules()
     await click('创建房间')
     await wait(() => document.querySelector('.battle'), 'Online room did not open')
     try {
-      await board()
+      await board(operation, false)
       if (!document.querySelector('.join-code span')?.textContent.trim())
         throw Error('Missing shared room code')
-      if (east && (room?.solo !== false || room.rules !== 6 || room.state.theater !== 'east'))
-        throw Error('Online service did not start an Eastern multiplayer room')
-      if (east) {
+      if (operation === east) {
+        if (room.rules !== 6 || room.state.theater !== 'east')
+          throw Error('Online service did not start an Eastern multiplayer room')
         const rules = room.state.settlement
         if (rules?.scoreTarget !== 80 || rules.timeLimit !== 240 || room.state.victoryTarget !== 70 ||
             !/^[A-HJ-NP-Z2-9]{6}$/.test(room.code) || room.code !== welcome.code)
@@ -108,24 +132,12 @@ window.addEventListener('load', async () => {
     } finally {
       await release()
     }
+    await click('单人推演')
+    await lobby(operation)
   }
-  const eastern = async () => {
-    const WebSocket = window.WebSocket
-    // 仅读取实际收到的快照，游戏指令仍由界面按钮发送。
-    window.WebSocket = class extends WebSocket {
-      constructor(...args) {
-        super(...args)
-        this.addEventListener('message', ({ data }) => {
-          const message = JSON.parse(data)
-          if (message.type === 'state') room = message
-          if (message.type === 'welcome') welcome = message
-        })
-      }
-    }
-    if (!document.querySelector('.foyer-east') || !button('切换西线'))
-      throw Error('Eastern scenario was not selected at launch')
+  const testEast = async () => {
     await click('开始推演')
-    await board()
+    await board(east)
     await wait(() => room?.state, 'No Eastern game snapshot')
     const { state, code, rules } = room
     const player = welcome?.id
@@ -178,14 +190,13 @@ window.addEventListener('load', async () => {
     await click('离开战场')
     await click('保留席位并返回大厅')
     await click('继续上局')
-    await board()
+    await board(east)
     if (room.code !== code || welcome?.id !== player || room.state.minute !== pausedAt || room.speed !== 0)
       throw Error('Eastern seat restored the wrong game state')
     await release()
-    if (button('继续上局')) throw Error('Released seat can still be resumed')
 
     await click('开始推演')
-    await board()
+    await board(east)
     await click('离开战场')
     await click('主动投降')
     await wait(() => document.querySelector('dialog[aria-label="确认投降"][open]'),
@@ -202,20 +213,11 @@ window.addEventListener('load', async () => {
       document.querySelector('.result h2')?.textContent === '德奥联军获胜',
       'Eastern surrender did not settle the battle')
     await click('结束对局并返回大厅')
-    await wait(() => document.querySelector('.foyer-east'), 'Eastern lobby did not reopen')
+    await lobby(east)
   }
-  try {
-    await wait(() => document.querySelector('.status.ready'), 'Local service not ready')
-    await click('全屏')
-    await click('退出全屏')
-    if (east) {
-      await eastern()
-      if (window.testOnline) await online()
-      window.testOutcome('ok')
-      return
-    }
+  const testWest = async () => {
     await click('开始推演')
-    await board()
+    await board(west)
     const figures = new Image()
     figures.src = './miniatures.png'
     await figures.decode()
@@ -247,10 +249,10 @@ window.addEventListener('load', async () => {
     await click('离开战场')
     await click('保留席位并返回大厅')
     await click('继续上局')
-    await board()
+    await board(west)
     await release()
     await click('开始推演')
-    await board()
+    await board(west)
     await click('全选')
     await click('创建集团军')
     const appointment = await wait(() => document.querySelector('.staff-army-appoint'), 'Army formation failed')
@@ -312,8 +314,22 @@ window.addEventListener('load', async () => {
     await click('撤回末段')
     await wait(() => document.querySelectorAll('.order-stage').length === 1, 'Undo stage failed')
     await release()
+  }
+  try {
+    await wait(() => document.querySelector('.status.ready'), 'Local service not ready')
+    await lobby(west)
+    await click('全屏')
+    await click('退出全屏')
+    await testWest()
+    await lobby(west)
+    await click('切换东线')
+    await lobby(east)
+    await testEast()
+    if (window.testOnline) await online(east)
+    await click('切换西线')
+    await lobby(west)
     if (window.testOnline) {
-      await online()
+      await online(west)
       await delay(400)
     }
     window.testOutcome('ok')

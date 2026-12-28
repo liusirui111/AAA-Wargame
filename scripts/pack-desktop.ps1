@@ -1,15 +1,12 @@
 [CmdletBinding()]
-param([switch]$East)
+param()
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 . (Join-Path $root 'cmd/desktop/go-env.ps1')
 Push-Location $root
 try {
-    $edition = if ($East) { '战线1914-东线版' } else { '战线1914' }
-    $exe = "bin/$edition.exe"
-    $eastGuide = 'docs/东线战争.md'
+    $exe = 'bin/战线1914.exe'
     if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing desktop executable: $exe" }
-    if ($East -and !(Test-Path -LiteralPath $eastGuide -PathType Leaf)) { throw "Missing Eastern guide: $eastGuide" }
     $stage=Join-Path (Get-Front1914CheckDirectory) ('package-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff'))
     New-Item -ItemType Directory -Path $stage | Out-Null
     $notes=[System.Collections.Generic.List[string]]::new()
@@ -46,18 +43,28 @@ try {
     }
     Set-Content -LiteralPath (Join-Path $stage '第三方许可.txt') -Value $notes -Encoding utf8
     Copy-Item -LiteralPath $exe -Destination $stage
-    if ($East) { Copy-Item -LiteralPath $eastGuide -Destination $stage }
-    Copy-Item -LiteralPath 'docs/集团军指挥.md' -Destination $stage
+    Copy-Item -LiteralPath 'docs/东线战争.md','docs/磨坊桥四步实战.md' -Destination $stage
+    $images = New-Item -ItemType Directory -Path (Join-Path $stage 'images')
+    Copy-Item -LiteralPath 'docs/images/v5-drill.png','docs/images/v5-drill-result.png' -Destination $images.FullName
+    $west = (Get-Content -LiteralPath 'docs/西线大地图.md' -Raw -Encoding UTF8).Split('## 接入与验证')[0].Trim()
+    Set-Content -LiteralPath (Join-Path $stage '西线大地图.md') -Value $west -Encoding utf8
+    $army = Get-Content -LiteralPath 'docs/集团军指挥.md' -Raw -Encoding UTF8
+    $army = $army.Replace('在陆战版中按住', '按住')
+    Set-Content -LiteralPath (Join-Path $stage '集团军指挥.md') -Value $army -Encoding utf8
+    $orders = Get-Content -LiteralPath 'docs/陆战与连续军令.md' -Raw -Encoding UTF8
+    $orders = $orders.Replace('《战线 1914》陆战版', '《战线 1914》陆战与连续军令')
+    $orders = $orders.Replace('战线1914-陆战版.exe', '战线1914.exe')
+    $orders = $orders.Replace('陆战版使用独立的本地资料目录，旧版的本地席位和偏好保留在原版。', '')
+    Set-Content -LiteralPath (Join-Path $stage '陆战与连续军令.md') -Value $orders -Encoding utf8
     $editor=(Get-Content 'docs/自制地图.md' -Raw -Encoding UTF8).Split('## 验证情况')[0].Trim()
     $editor=$editor.Replace('，字段定义见 [前端类型](../web/src/types.ts) 和 [引擎类型](../internal/engine/types.go)','')
     Set-Content -LiteralPath (Join-Path $stage '自制地图.md') -Value $editor -Encoding utf8
     $guide=(Get-Content 'docs/玩家指南.md' -Raw -Encoding UTF8).Split('## 验证情况')[0].Trim()
-    $intro="双击同目录的 **$edition.exe**，适用于 Windows x64。需要 Microsoft Edge WebView2 Runtime。单人游戏资源和电脑对手随程序提供，联机时使用公网服务。程序尚未签名。"
-    if ($East) { $intro += " 东线剧本的胜利点、中枢和投降规则见同目录的《东线战争》。" }
+    $intro="双击同目录的 **战线1914.exe**，在大厅切换战线。战役指南见[西线大地图](西线大地图.md)和[东线战争](东线战争.md)。适用于 Windows x64，需要 Microsoft Edge WebView2 Runtime。单人可离线游玩，联机需要联网。程序尚未签名。"
     $guide=$guide.Replace('## 这局游戏怎么玩',"$intro`r`n`r`n## 这局游戏怎么玩")
     $guide+="`r`n`r`n## 结算后复盘`r`n`r`n点击「战役复盘」可逐帧重看当时的视野并定位战报。历史记录只留在这次战场页面内，退出或刷新后无法补回。终局全图可查看结算时的位置。`r`n"
     Set-Content -LiteralPath (Join-Path $stage '玩家指南.md') -Value $guide -Encoding utf8
-    $file=Join-Path $root "bin/$($edition)-Windows-x64.zip"
+    $file=Join-Path $root 'bin/战线1914-Windows-x64.zip'
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $file -Force
     Get-FileHash -LiteralPath $file -Algorithm SHA256
 }

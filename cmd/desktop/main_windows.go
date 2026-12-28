@@ -32,7 +32,6 @@ const defaultPublicGame = "https://example.invalid/wargame/"
 var publicGame = defaultPublicGame
 
 var title = "战线 1914"
-var eastern = "false"
 
 type desktop struct {
 	engine *server.Server
@@ -164,20 +163,11 @@ func runGame(home, address string, setup func(webview.WebView) error) error {
 
 func main() {
 	if len(os.Args) == 2 && (os.Args[1] == "--self-test" || os.Args[1] == "--self-test-online") {
-		if os.Getenv("FRONT_TEST_EXPECT_EAST") == "1" &&
-			(eastern != "true" || profileFolder != "Front1914-East" || localAddress != "127.0.0.1:19150") {
-			log.Print("Desktop self-test requires the Eastern edition.")
-			os.Exit(1)
-		}
 		if err := verifyGame(os.TempDir(), os.Args[1] == "--self-test-online", os.Args[1]); err != nil {
 			log.Print("Desktop self-test failed: ", err)
 			os.Exit(1)
 		}
-		if eastern == "true" {
-			log.Print("Desktop self-test passed: Eastern edition")
-		} else {
-			log.Print("Desktop self-test passed: visible canvas, rendered terrain, game commands and room lifecycle")
-		}
+		log.Print("Desktop self-test passed: Western and Eastern fronts, return to Western lobby, rendered terrain, game commands and room lifecycle")
 		return
 	}
 	home := filepath.Join(os.Getenv("LOCALAPPDATA"), profileFolder)
