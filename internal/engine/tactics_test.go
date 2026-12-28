@@ -271,20 +271,75 @@ func TestBothSidesCanWinSimultaneousArrival(t *testing.T) {
 }
 
 func TestBarrageOnVolleyAndFriendlyFire(t *testing.T) {
-	m := suppliedField()
-	m.Units[0].Kind = "artillery"
-	m.Units[1].At = 3
-	m.Units = append(m.Units, Unit{ID: "watch", Name: "观察哨", Side: "blue", Kind: "cavalry", At: 2, HP: 100, Morale: 100, Supply: 100})
-	s := New(m)
-	advance(t, s, 2)
-	activate(t, s, "barrage", 3)
-	advance(t, s, 7)
-	beforeEnemy, beforeFriend := s.Units[1].HP, s.Units[2].HP
-	enemyLoss := s.strike(34, &s.Units[0], &s.Units[1]) + s.damage(&s.Units[2], &s.Units[1])
-	friendLoss := s.strike(16, &s.Units[0], &s.Units[2]) + s.damage(&s.Units[1], &s.Units[2])
-	advance(t, s, 1)
-	if s.Units[0].Supply != 75 || s.Units[1].HP != beforeEnemy-enemyLoss || s.Units[2].HP != beforeFriend-friendLoss {
-		t.Fatal("Barrage and simultaneous volley applied inconsistent damage")
+	// 本场景无将领、晋级和战术加成，按轮初兵力、士气、补给和地形独立核算单次火力。
+	fire := func(base int, u Unit, cover int) int {
+		power := base * (100 + u.HP) * (100 + u.Morale) / 400
+		return power * (100 + u.Supply) * cover / 2_000_000
+	}
+	checkRound := func(t *testing.T, before, after Unit, direct, blast int) {
+		t.Helper()
+		// 每方只有一股直射，与区域炮击合并后只折算一次压制。两方都以均衡军令开火。
+		total := direct + blast
+		suppressed := 0
+		if before.Disruption > 0 {
+			suppressed = total / 2
+		}
+		loss := total - suppressed
+		stress := before.Disruption + 3 + 2 + max(0, total-10) + 2*suppressed
+		if after.HP != before.HP-loss || after.Disruption != stress || after.Morale != before.Morale-(loss+1)/2 ||
+			after.Supply != before.Supply-3 || after.XP != before.XP+8 {
+			t.Fatalf("%s: direct=%d blast=%d suppressed=%d, want HP=%d disruption=%d, got %+v", before.ID, direct, blast, suppressed, before.HP-loss, stress, after)
+		}
+	}
+	for _, tc := range []struct {
+		name, terrain string
+		cover         int
+		clear         bool
+	}{
+		{"continuous", "plain", 100, false},
+		{"undisrupted", "plain", 100, true},
+		{"oddParts", "forest", 80, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := suppliedField()
+			m.Units[0].Kind = "artillery"
+			m.Units[1].At = 3
+			m.Cells[2].Terrain = tc.terrain
+			m.Units = append(m.Units, Unit{ID: "watch", Name: "观察哨", Side: "blue", Kind: "cavalry", At: 2, HP: 100, Morale: 100, Supply: 100})
+			s := New(m)
+			advance(t, s, 2)
+			activate(t, s, "barrage", 3)
+			advance(t, s, 3)
+			// 第五分钟只有步骑互射，火炮仍在准备。
+			checkRound(t, m.Units[1], s.Units[1], 10, 0)
+			checkRound(t, m.Units[2], s.Units[2], 12*tc.cover/100, 0)
+			fifthEnemy, fifthFriend := s.Units[1], s.Units[2]
+			advance(t, s, 4)
+			if !reflect.DeepEqual(fifthEnemy, s.Units[1]) || !reflect.DeepEqual(fifthFriend, s.Units[2]) ||
+				s.Units[0].Stance != "barrage" || s.Units[0].Until != 10 || s.Units[0].Supply != 75 {
+				t.Fatal("Unexpected change before barrage impact")
+			}
+			if tc.clear {
+				// 仅在独立对照局清除第九分钟的混乱，保留相同的兵力、士气、经验和补给。
+				s.Units[1].Disruption, s.Units[2].Disruption = 0, 0
+			}
+			gun, enemy, friend := s.Units[0], s.Units[1], s.Units[2]
+			center, splash := fire(34, gun, 100), fire(16, gun, tc.cover)
+			toEnemy, toFriend := fire(10, friend, 100), fire(12, enemy, tc.cover)
+			// 林地让骑兵首轮少受伤，次轮直射和中心炮击均为奇数，可识别分项取整。
+			if tc.terrain == "forest" && (center%2 != 1 || toEnemy%2 != 1) {
+				t.Fatal("Expected two odd hits on the same target")
+			}
+			advance(t, s, 1)
+			if u := s.Units[0]; u.Supply != 75 || u.XP != 0 || u.Stance != "" || u.ReadyAt != 62 || u.Disruption != 4 {
+				t.Fatalf("Unexpected barrage expenditure or extra direct shot: %+v", u)
+			}
+			if tc.clear && (s.Units[1].HP != enemy.HP-(center+toEnemy) || s.Units[2].HP != friend.HP-(splash+toFriend)) {
+				t.Fatal("Barrage and simultaneous volley applied inconsistent damage")
+			}
+			checkRound(t, enemy, s.Units[1], toEnemy, center)
+			checkRound(t, friend, s.Units[2], toFriend, splash)
+		})
 	}
 }
 
