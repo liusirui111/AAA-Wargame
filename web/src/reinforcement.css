@@ -1,0 +1,115 @@
+.reinforcement {
+  min-width: 0;
+  margin-top: 3px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: #14241e;
+  color: var(--dim);
+  font-size: 11px;
+}
+
+.reinforcement > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 6px;
+  min-height: 24px;
+  padding: 3px 5px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.reinforcement > summary::-webkit-details-marker {
+  display: none;
+}
+
+.reinforcement > summary > svg,
+.reinforcement > summary > b {
+  color: var(--gold);
+}
+
+.reinforcement > summary:focus-visible {
+  outline: 1px solid var(--gold);
+  outline-offset: -1px;
+}
+
+.reinforcement-stat {
+  white-space: nowrap;
+}
+
+.reinforcement-stat b,
+.reinforcement-funds b {
+  color: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+
+.reinforcement-chevron {
+  margin-left: auto;
+}
+
+.reinforcement[open] .reinforcement-chevron {
+  transform: rotate(180deg);
+}
+
+.reinforcement-body {
+  display: grid;
+  gap: 4px;
+  padding: 4px 6px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.reinforcement-factor-note {
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.reinforcement-retreat {
+  flex-basis: 100%;
+  color: #f1bc94;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.reinforcement-funds,
+.reinforcement-quote,
+.reinforcement-funds > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 3px 6px;
+}
+
+.reinforcement-funds,
+.reinforcement-quote {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.reinforcement-funds svg {
+  color: var(--gold);
+}
+
+.reinforcement-quote button {
+  min-height: 28px;
+  padding: 2px 6px;
+  margin-left: auto;
+  border: 1px solid #bd9c5780;
+  border-radius: 3px;
+  background: #a37b3d22;
+  color: var(--gold-hi);
+}
+
+.reinforcement-quote button:enabled:hover {
+  background: #ad85433d;
+  border-color: var(--gold);
+}
+
+.reinforcement-feedback {
+  display: grid;
+  gap: 2px;
+  line-height: 1.4;
+}
+
+.reinforcement-feedback [data-rejected='true'] {
+  color: #f4ab96;
+}

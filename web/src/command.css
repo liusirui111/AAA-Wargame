@@ -1,0 +1,603 @@
+.sector-picker {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: #0c1f19;
+  border-bottom: 1px solid var(--line);
+}
+.sector-picker button {
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 9px 0;
+  color: #b7c7b9;
+}
+.sector-picker b {
+  font-weight: 500;
+  color: #ebd2a3;
+}
+.sector-picker button:hover,
+.sector-picker button[aria-pressed='true'] {
+  color: #ffdf9d;
+  background: #ab915b30;
+}
+.command-field {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.battle .pause-tag {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  opacity: 1;
+  border-radius: 2px;
+}
+.battle .pause-tag:enabled:hover {
+  background: #233f31;
+  color: #f1d49b;
+}
+.sighting,
+.sighting button,
+.watch,
+.watch span,
+.command-dock,
+.brief-dock,
+.readout-name,
+.command-keys,
+.action-readback,
+.action-readback div,
+.action-readback button,
+.command-keys button,
+.brief-dock button,
+.deselect {
+  display: flex;
+  align-items: center;
+}
+.sighting {
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  translate: -50% 0;
+  border-left: 3px solid #f6c471;
+  background: #582f25ed;
+  color: #ffedc4;
+  box-shadow: 0 4px 20px #1c140d54;
+  white-space: nowrap;
+}
+.sighting button {
+  padding: 9px 12px;
+  gap: 9px;
+  font-size: 13px;
+}
+.sighting button + button {
+  border-left: 1px solid #e4b67b56;
+}
+.command-dock,
+.brief-dock {
+  flex-shrink: 0;
+  min-height: 119px;
+  max-width: 100%;
+  gap: 20px;
+  padding: 13px 22px 14px;
+  background: linear-gradient(112deg, #233930, #172c25 48%, #12241f);
+  border-top: 2px solid #ab9162;
+  box-shadow: 0 -4px 18px #17241538;
+  z-index: 2;
+}
+.portrait {
+  width: 87px;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  background: #e8ceb0 url('/arms.png') 0% 50%/300% auto no-repeat;
+  border: 2px solid #d5bd83;
+  outline: 1px solid #13281c;
+  box-shadow:
+    0 2px 9px #080f09aa,
+    inset 0 0 12px #6045183d;
+  border-radius: 3px;
+}
+.portrait.cavalry {
+  background-position: 50% 50%;
+}
+.portrait.artillery {
+  background-position: 100% 50%;
+}
+.brief-dock > div:not(.portrait) {
+  flex: 1;
+}
+.brief-dock h3,
+.readout-name h3 {
+  color: #f0dbb0;
+  font-size: 19px;
+  line-height: 1.35;
+}
+.brief-dock p {
+  line-height: 1.7;
+  color: #c7d1c7;
+  font-size: 14px;
+  margin-top: 7px;
+  max-width: 42em;
+  text-wrap: pretty;
+}
+.brief-dock button,
+.command-keys button {
+  justify-content: center;
+  font-size: 14px;
+  border: 1px solid #c5b98b65;
+  border-radius: 3px;
+  background: #c5b98b0b;
+  padding: 12px;
+  gap: 8px;
+  white-space: nowrap;
+}
+.brief-dock button:last-child,
+.command-keys .special {
+  border-color: #d4ae6a;
+  background: #bf905223;
+  color: #f7d99e;
+}
+.command-dock svg,
+.brief-dock svg {
+  width: 17px;
+  height: 17px;
+}
+.brief-dock button:hover,
+.command-keys button:enabled:hover,
+.command-keys button[aria-pressed='true'] {
+  background: #d8b980;
+  color: #16271f;
+}
+.readout {
+  flex: 0.82;
+  min-width: 220px;
+  max-width: 385px;
+  padding-right: 20px;
+  border-right: 1px solid var(--line);
+}
+.readout-name {
+  gap: 10px;
+}
+.readout-name h3 {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.readout-name span,
+.readout-name b {
+  font-size: 12px;
+  white-space: nowrap;
+  color: #bdcaba;
+}
+.readout-name b {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  color: #f9a58b;
+}
+.deselect {
+  margin-left: auto;
+  color: #b0bfb5;
+}
+.issuing {
+  flex: 1.52;
+  min-width: 0;
+}
+.command-keys {
+  gap: 8px;
+}
+.command-keys button {
+  flex: 1;
+  gap: 7px;
+  padding: 11px 6px;
+}
+.command-keys .special {
+  flex: 1.35;
+}
+.command-keys kbd {
+  font:
+    11px Georgia,
+    serif;
+  border: 1px solid currentColor;
+  opacity: 0.6;
+  padding: 1px 3px;
+  border-radius: 3px;
+}
+.action-readback {
+  min-height: 32px;
+  gap: 8px;
+  margin-top: 7px;
+  line-height: 1.5;
+  font-size: 13px;
+  color: #cbd4c6;
+}
+.action-readback span {
+  flex: 1;
+  min-width: 0;
+  text-wrap: pretty;
+}
+.action-readback.rejected span,
+.battle .unit-row .battle-indicator {
+  color: #f3a085;
+}
+.action-readback div {
+  gap: 12px;
+}
+.action-readback button {
+  color: var(--dim);
+  white-space: nowrap;
+  gap: 4px;
+}
+.action-readback .confirm-action,
+.action-readback .start-advance {
+  color: var(--gold-hi);
+  background: #e5c98016;
+  border: 1px solid #dac38766;
+  padding: 4px 10px;
+  border-radius: 2px;
+}
+.watch {
+  background: #0d1e194d;
+  justify-content: space-between;
+  padding: 10px 20px;
+  color: #abbcae;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.watch span {
+  gap: 5px;
+}
+.dispatch .tabs button {
+  font-size: 13px;
+  gap: 5px;
+}
+.dispatch .log {
+  align-items: flex-start;
+}
+.dispatch .log p {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.dispatch .log svg {
+  margin-top: 3px;
+  color: var(--gold);
+}
+.dispatch .log:disabled {
+  opacity: 1;
+}
+.dispatch .log:enabled:hover {
+  background: #ffffff0b;
+}
+.silence {
+  padding: 34px 23px;
+  text-align: center;
+  color: var(--gold);
+}
+.silence h3 {
+  margin-block: 14px;
+}
+.silence p {
+  line-height: 1.8;
+  font-size: 14px;
+  color: #b4c0b1;
+}
+.expired {
+  opacity: 0.75;
+}
+.battle .unit-row > span:not(.army-tag) {
+  font-family: inherit;
+  font-size: 13px;
+}
+@media (min-width: 1500px) {
+  .readout {
+    padding-right: 26px;
+  }
+  .command-dock,
+  .brief-dock {
+    gap: 25px;
+    padding-inline: 30px;
+    min-height: 136px;
+  }
+  .portrait {
+    width: 100px;
+  }
+  .command-keys button {
+    padding-block: 15px;
+  }
+  .action-readback {
+    font-size: 14px;
+  }
+}
+@media (max-width: 1220px) {
+  .command-dock,
+  .brief-dock {
+    gap: 14px;
+    padding: 12px 14px;
+    min-height: 110px;
+  }
+  .command-keys kbd {
+    display: none;
+  }
+  .portrait {
+    width: 78px;
+  }
+  .readout {
+    min-width: 194px;
+    padding-right: 12px;
+  }
+  .brief-dock p,
+  .action-readback {
+    font-size: 12px;
+  }
+  .command-keys button,
+  .brief-dock button {
+    font-size: 13px;
+  }
+  .readout-name span {
+    display: none;
+  }
+}
+@media (max-width: 1020px) {
+  .command-keys button {
+    gap: 4px;
+    padding: 9px 5px;
+  }
+  .command-keys {
+    gap: 5px;
+  }
+  .command-dock,
+  .brief-dock {
+    gap: 11px;
+    min-height: 104px;
+    padding: 9px 10px;
+  }
+  .command-dock .portrait {
+    display: none;
+  }
+  .brief-dock .pin-goal,
+  .command-keys button svg {
+    display: none;
+  }
+  .readout {
+    min-width: 162px;
+  }
+  .vitals {
+    gap: 9px;
+  }
+  .readout-name h3,
+  .brief-dock h3 {
+    font-size: 16px;
+  }
+  .command-bar .speed button {
+    width: 31px;
+  }
+  .watch {
+    padding-inline: 13px;
+  }
+}
+@media (max-width: 870px) {
+  .commands .icon-btn {
+    width: 28px;
+  }
+  .command-bar .brand {
+    display: none;
+  }
+  .command-bar .operation {
+    max-width: 20vw;
+  }
+  .battle .command-bar {
+    gap: 6px;
+  }
+  .command-dock {
+    display: grid;
+    grid-template-columns: 1fr;
+    padding: 9px 12px;
+    gap: 10px;
+  }
+  .readout {
+    max-width: none;
+    border: 0;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 0;
+  }
+  .readout-name {
+    max-width: 43%;
+  }
+  .vitals {
+    flex: 1;
+    margin: 0;
+    gap: 12px;
+  }
+  .action-readback {
+    margin-top: 4px;
+    line-height: 1.35;
+    min-height: 27px;
+  }
+  .brief-dock .portrait {
+    width: 63px;
+  }
+  .command-keys button {
+    padding: 7px 4px;
+  }
+  .sighting button {
+    font-size: 11px;
+    padding: 6px;
+  }
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  .command-bar .operation {
+    max-width: 38vw;
+  }
+  .command-dock {
+    min-height: 121px;
+    gap: 6px;
+  }
+  .brief-dock {
+    display: grid;
+    grid-template-columns: 55px 1fr;
+    gap: 5px 13px;
+    padding: 10px 13px;
+    min-height: 118px;
+  }
+  .brief-dock .portrait {
+    grid-row: span 2;
+    width: 55px;
+  }
+  .brief-dock p {
+    font-size: 12px;
+    margin-top: 4px;
+    line-height: 1.45;
+  }
+  .brief-dock button {
+    width: fit-content;
+    padding: 5px 10px;
+    font-size: 12px;
+    grid-column: 2;
+  }
+  .brief-dock h3,
+  .readout-name h3 {
+    font-size: 15px;
+  }
+  .battle .dispatch {
+    height: 30dvh;
+    min-height: 175px;
+  }
+  .dispatch .victory {
+    padding: 7px 13px;
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .victory .score {
+    gap: 8px;
+  }
+  .score .army-tag {
+    font-size: 11px;
+    padding: 3px 5px;
+  }
+  .victory .hold {
+    font-size: 11px;
+  }
+  .score > span:not(.army-tag),
+  .victory .gauge,
+  .watch {
+    display: none;
+  }
+  .battle .unit-row {
+    padding: 7px 14px;
+  }
+  .time-panel .speed button {
+    width: 35px;
+  }
+  .commands {
+    gap: 3px;
+  }
+  .commands .icon-btn {
+    width: 25px;
+  }
+  .preview-board .preview-hover {
+    max-width: 46%;
+    font-size: 11px;
+  }
+  .sighting {
+    top: 39px;
+  }
+  .map-frame .pause-tag {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .command-keys button {
+    padding: 8px 3px;
+  }
+  .action-readback button {
+    font-size: 12px;
+  }
+  .vitals b {
+    font-size: 12px;
+  }
+  .vitals span {
+    font-size: 11px;
+  }
+  .vitals {
+    gap: 6px;
+  }
+  .readout {
+    gap: 8px;
+  }
+  .readout-name {
+    gap: 4px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .command-dock,
+  .brief-dock {
+    min-height: 69px;
+    padding: 4px 8px;
+  }
+  .brief-dock .portrait,
+  .command-dock .portrait,
+  .brief-dock .pin-goal,
+  .readout .vitals,
+  .command-bar .commands .icon-btn:first-child {
+    display: none;
+  }
+  .brief-dock p {
+    margin: 1px 0;
+    line-height: 1.35;
+    font-size: 11px;
+  }
+  .brief-dock h3 {
+    font-size: 14px;
+  }
+  .command-dock {
+    display: flex;
+    gap: 8px;
+  }
+  .readout {
+    min-width: 0;
+    max-width: 100px;
+    flex: 0.45;
+  }
+  .readout-name {
+    max-width: 100%;
+    gap: 4px;
+  }
+  .command-keys button {
+    padding: 5px 2px;
+    font-size: 12px;
+  }
+  .action-readback {
+    min-height: 20px;
+    line-height: 1.25;
+    font-size: 11px;
+  }
+  .watch {
+    display: none;
+  }
+  .command-bar .speed button {
+    width: 26px;
+  }
+  .command-bar .operation {
+    max-width: 19vw;
+  }
+  .command-bar .operation strong {
+    font-size: 14px;
+  }
+  .command-bar .join-code {
+    padding: 4px;
+    font-size: 11px;
+  }
+  .command-bar .join-code svg {
+    display: none;
+  }
+  .command-bar .clock b {
+    font-size: 16px;
+  }
+}

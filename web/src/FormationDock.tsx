@@ -1,0 +1,446 @@
+import { useState, type CSSProperties } from 'react'
+import {
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  CirclePause,
+  Crosshair,
+  Flag,
+  ListChecks,
+  MousePointer2,
+  Pause,
+  Play,
+  Plus,
+  Scan,
+  Shield,
+  Swords,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react'
+import { Modal, coords, kinds } from './common'
+import type { Army, State, Unit } from './types'
+import { ArmyOfficer } from './Staff'
+import { OperationsBar } from './OperationsBar'
+import { armyColor } from './armyColors'
+import { armyName, formationStatus, type Formation } from './formation'
+import './formation.css'
+
+function accent(id: number): CSSProperties {
+  return { '--army': armyColor(id) } as CSSProperties
+}
+
+export function ArmyBadge({ army }: { army: Army }) {
+  return (
+    <i className="division-badge" style={accent(army.id)} title={armyName(army.id)}>
+      {army.id}
+    </i>
+  )
+}
+
+export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
+  const pool = f.own
+  const unit = f.ids.length === 1 ? f.owner(f.ids[0]) : null
+  const guns = f.guns.length
+  const all = f.autoCount === guns
+  const scope = f.fireScope + '自动炮击'
+  return (
+    <nav className="formation-bar" aria-label="集团军快捷栏">
+      <button
+        aria-pressed={f.box}
+        className="field-select"
+        title="触屏框选或点选增减 · B"
+        onClick={f.toggleBox}
+      >
+        <Scan size={15} />
+        {f.box ? '正在框选' : '框选'}
+        <kbd>B</kbd>
+      </button>
+      <button
+        className="field-select"
+        title="选中全部己方部队 · Ctrl + A"
+        onClick={() => f.select(pool.map((u) => u.id))}
+      >
+        <Users size={14} />
+        全选
+      </button>
+      {f.canOrganize && !f.ids.length && (
+        <button
+          className="field-select organize"
+          onClick={f.organize}
+          disabled={f.busy}
+          aria-label="按战区编组"
+          title={
+            '按当前位置编组 · ' + f.labels.map((name, i) => name + ' ' + f.sectors[i] + ' 支').join(' · ')
+          }
+        >
+          <ListChecks size={15} />
+          按战区编组
+        </button>
+      )}
+      <div className="formation-slots">
+        {f.armies.map((a) => (
+          <div className="formation-slot" style={accent(a.id)} key={a.id}>
+            <button
+              aria-label={'选择' + armyName(a.id)}
+              aria-pressed={a === f.active}
+              onClick={() => f.selectArmy(a, true)}
+              title={
+                armyName(a.id) +
+                ' · ' +
+                formationStatus(a) +
+                ' · ' +
+                a.members.length +
+                ' 支部队 · 数字键 ' +
+                a.id
+              }
+            >
+              <ArmyBadge army={a} />
+              <span>{armyName(a.id)}</span>
+              <b>{a.members.length}</b>
+              {a.paused ? (
+                <Pause />
+              ) : a.mode === 'attack' ? (
+                <Swords />
+              ) : a.mode === 'defend' ? (
+                <Shield />
+              ) : null}
+            </button>
+            {!f.active && f.ids.some((id) => !a.members.includes(id)) && (
+              <button
+                className="transfer"
+                title={'编入' + armyName(a.id)}
+                aria-label={'编入' + armyName(a.id)}
+                onClick={() => f.assign(a)}
+                disabled={f.busy}
+              >
+                <Plus />
+              </button>
+            )}
+          </div>
+        ))}
+        {!f.armies.length && !f.ids.length && (
+          <span className="formation-tip">
+            {sector ? '选择本区部队' : '框选或 Shift 加选'} · G 编组 · F 防线 · A 进攻线
+          </span>
+        )}
+        {unit && !f.active && (
+          <button onClick={() => f.selectArmy(unit)} className="home-army">
+            <ChevronRight />
+            回到{armyName(unit.id)}
+          </button>
+        )}
+      </div>
+      {f.ids.length === 1 && !f.isBatch && !f.drawing && f.available && !unit && (
+        <button className="field-select" onClick={f.form} disabled={f.busy}>
+          <Plus size={14} />
+          创建集团军 <kbd>G</kbd>
+        </button>
+      )}
+      {guns > 0 && !f.drawing && (
+        <button
+          className="fire-switch"
+          disabled={f.fireBusy}
+          aria-pressed={all ? true : f.autoCount ? 'mixed' : false}
+          aria-label={scope}
+          title={
+            (all ? '关闭' : '开启') +
+            scope +
+            ' · T｜只炮击 2 至 4 格内的目视敌军，避开友军。每次消耗 25 补给。点击只影响当前炮兵。'
+          }
+          onClick={f.toggleFire}
+        >
+          <Crosshair size={15} />
+          <span>{f.fireScope}</span>自动炮击
+          <b>{guns === 1 ? (all ? '开' : '关') : f.autoCount + ' / ' + guns}</b>
+          <kbd>T</kbd>
+        </button>
+      )}
+      {!f.ids.length && !guns && <span className="formation-cap">{f.armies.length} / 8 集团军</span>}
+    </nav>
+  )
+}
+
+function UnitRoster({ f, army, close }: { f: Formation; army: Army; close: () => void }) {
+  const [members, setMembers] = useState<string[]>([])
+  const [disband, ask] = useState(false)
+  const units = f.group
+  const checked = units.filter((u) => members.includes(u.id))
+  return (
+    <Modal title={armyName(army.id) + ' · 管理编制'} close={close}>
+      <div className="roster-body">
+        {disband ? (
+          <>
+            <p>
+              解散{armyName(army.id)}后，所属 {units.length} 支部队独立行动，原计划和集团军将领将被解除。
+            </p>
+            <div>
+              <button onClick={() => ask(false)}>返回</button>
+              <button
+                className="danger"
+                onClick={() => {
+                  f.issue('disband')
+                  close()
+                }}
+              >
+                确认解散
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p>勾选要移出的部队。要补充兵力，可先框选援军，再点集团军编号旁的「+」。</p>
+            <section>
+              {units.map((u) => (
+                <button
+                  key={u.id}
+                  aria-pressed={members.includes(u.id)}
+                  onClick={() =>
+                    setMembers((last) =>
+                      last.includes(u.id) ? last.filter((id) => id !== u.id) : [...last, u.id],
+                    )
+                  }
+                >
+                  <i>{members.includes(u.id) && <Check size={14} />}</i>
+                  {u.name}
+                  <small>
+                    {kinds[u.kind]} · {u.hp}%
+                  </small>
+                </button>
+              ))}
+            </section>
+            <div>
+              <button className="danger" onClick={() => ask(true)}>
+                解散集团军
+              </button>
+              <button
+                disabled={!checked.length || f.busy}
+                onClick={() => {
+                  if (checked.length === units.length) {
+                    ask(true)
+                    return
+                  }
+                  f.issue('remove', { unitIds: checked.map((u) => u.id) })
+                  close()
+                }}
+              >
+                移出所选 {checked.length} 支
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
+function resultLine(a: Army, units: Unit[]) {
+  if (a.mode === 'idle') return '画一条防线或进攻线，部队将自动分配阵位。'
+  if (a.paused) return '计划已暂停 · 保留图线，恢复后重新分配阵位'
+  const managed = units.filter((u) => !a.manual?.includes(u.id))
+  const deploying = managed.filter((u) => u.stance !== 'barrage' && !u.regroupUntil)
+  const regrouping = managed.filter((u) => u.regroupUntil).length
+  const aiming = managed.length - deploying.length - regrouping
+  const ready = deploying.filter((u) => !u.fighting && !u.path?.length && a.targets?.[u.id] === u.at).length
+  const fighting = deploying.filter((u) => u.fighting).length
+  const moving = deploying.filter((u) => !u.fighting && u.path?.length).length
+  const held = deploying.length - ready - moving - fighting
+  return [
+    ready + ' 已到位',
+    moving + ' 行军',
+    fighting + ' 交战',
+    regrouping ? regrouping + ' 重整' : '',
+    aiming ? aiming + ' 校射' : '',
+    held ? held + ' 待部署' : '',
+    a.manual?.length ? a.manual.length + ' 手动' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function StageStatus({ f, state, note }: { f: Formation; state: State; note: string }) {
+  const p = f.active?.progress
+  if (!p || p.reason === 'paused') return <span>{note}</span>
+  const reason = {
+    ready: '已站稳，' + (5 - (state.minute % 5)) + ' 分钟后换线',
+    unavailable: '没有可用步骑兵，可手动切换',
+    assembly: '等待主力集结',
+    anchor: '等待前锋站稳',
+    objective: '待占领',
+    contact: '仍在交战',
+  }[p.reason]
+  const at = p.at
+  const detail = note + '。每 5 分钟检查一次。守住沿线据点、脱离交战，前锋站稳且过半可用步骑兵到位后换线。'
+  return (
+    <span className="stage-status" title={detail}>
+      {p.reason !== 'unavailable' && (
+        <>
+          到位 {p.ready} 支，需 {p.need} 支 ·{' '}
+        </>
+      )}
+      {reason}
+      {at != null && (
+        <button type="button" title="定位当前阻碍" onClick={() => f.focus(at, [at])}>
+          {state.cells[at].name || coords(at, state.width)} ↗
+        </button>
+      )}
+    </span>
+  )
+}
+
+export function FormationDock({ f, state, planning }: { f: Formation; state: State; planning: boolean }) {
+  const a = f.active
+  const [manage, setManage] = useState(false)
+  const troops = f.own.filter((u) => f.ids.includes(u.id))
+  const shown = troops.reduce((n, u) => n + u.hp, 0)
+  const average = Math.round(shown / troops.length)
+  const order = drawingName(f)
+  const plan = !!a && a.mode !== 'idle'
+  const manual = a?.manual?.length ?? 0
+  const different = troops.filter((u) => !!f.owner(u.id)).length
+  const note = planning
+    ? '点地图旗标换目标，确认后下达军令。右键或 Esc 撤销预案。'
+    : f.drawing
+      ? f.appending
+        ? '拖画' + order + '，排在当前任务之后。右键或 Esc 取消。'
+        : f.landRules && plan
+          ? '普通画线替换计划，Shift 拖画追加下一阶段。'
+          : '在地图上按住左键拖画' + order + '，松开执行。右键或 Esc 取消。'
+      : f.busy
+        ? '正在同步军令…'
+        : a
+          ? resultLine(a, troops)
+          : !f.available
+            ? '集团军已满，点集团军编号旁的「+」编入现有集团军。'
+            : different
+              ? '选中部队中有 ' + different + ' 支已有编制。新建或画线将把它们转入新军。'
+              : '直接画线可自动编组，或右键点一格集结布防。'
+  return (
+    <section className="formation-dock" style={a ? accent(a.id) : {}}>
+      <div className="formation-summary">
+        <div className="formation-head">
+          {a ? <ArmyBadge army={a} /> : <Users size={20} />}
+          <h3>{a ? armyName(a.id) : '选中 ' + troops.length + ' 支部队'}</h3>
+          <small>{a ? formationStatus(a) : '待编组'}</small>
+          <button title="取消选中 · Esc" aria-label="取消选中" onClick={() => f.selectSingle()}>
+            <X size={16} />
+          </button>
+        </div>
+        <div className="formation-stats">
+          {(['infantry', 'cavalry', 'artillery'] as const).map((k) => (
+            <span key={k}>
+              {kinds[k]} <b>{troops.filter((u) => u.kind === k).length}</b>
+            </span>
+          ))}
+          <span>
+            兵力 <b>{average}%</b>
+          </span>
+          {f.landRules && (
+            <span>
+              组织{' '}
+              <b>{100 - Math.round(troops.reduce((v, u) => v + (u.disruption ?? 0), 0) / troops.length)}</b>
+            </span>
+          )}
+        </div>
+        {a && (
+          <div className="command-staff">
+            <ArmyOfficer army={a} state={state} appoint={(general) => f.issue('appoint', { general })} />
+            <button aria-label="管理编制" onClick={() => setManage(true)}>
+              <ListChecks size={14} />
+              管理编制
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="formation-actions">
+        <div className="formation-keys">
+          {!a && (
+            <button
+              disabled={!f.available || f.busy}
+              className="assemble"
+              onClick={f.form}
+              aria-label="创建集团军"
+            >
+              <Plus />
+              创建集团军<kbd>G</kbd>
+            </button>
+          )}
+          <button
+            aria-label="防线"
+            aria-pressed={f.drawing === 'defend'}
+            disabled={!f.canIssue || f.busy}
+            title="画防线 · F，追加防线 · Shift + F"
+            onClick={(e) => f.line('defend', e.shiftKey || f.appending)}
+          >
+            <Shield />
+            防线<kbd>F</kbd>
+          </button>
+          <button
+            aria-label="进攻线"
+            aria-pressed={f.drawing === 'attack'}
+            disabled={!f.canIssue || f.busy}
+            title="画进攻线 · A，追加进攻线 · Shift + A"
+            onClick={(e) => f.line('attack', e.shiftKey || f.appending)}
+          >
+            <ArrowUpRight />
+            进攻线<kbd>A</kbd>
+          </button>
+          {a && (
+            <button disabled={!plan || f.busy} title="S" onClick={() => f.issue(a.paused ? 'resume' : 'pause')}>
+              {a.paused ? <Play /> : <CirclePause />}
+              {a.paused ? '恢复计划' : '暂停计划'}
+            </button>
+          )}
+          {a && (
+            <button
+              className="erase-plan"
+              disabled={!plan || f.busy}
+              aria-label="清除计划"
+              title="清除计划并停止行军"
+              onClick={() => f.issue('clear')}
+            >
+              <Trash2 />
+            </button>
+          )}
+        </div>
+        {!planning && !f.drawing && <OperationsBar f={f} state={state} />}
+        <div role="status" className="plan-note">
+          {planning || f.drawing || f.busy ? (
+            <span>{note}</span>
+          ) : (
+            <StageStatus f={f} state={state} note={note} />
+          )}
+          {f.drawing ? (
+            <button onClick={f.cancel}>取消</button>
+          ) : a && !a.paused && manual > 0 ? (
+            <button onClick={() => f.issue('resume')}>归队 {manual}</button>
+          ) : null}
+        </div>
+      </div>
+      {manage && a && <UnitRoster key={a.id} army={a} f={f} close={() => setManage(false)} />}
+    </section>
+  )
+}
+
+function drawingName(f: Formation) {
+  return f.drawing === 'attack' ? '进攻线' : '防线'
+}
+
+export function DrawBanner({ f }: { f: Formation }) {
+  if (!f.drawing && !f.box) return null
+  return (
+    <div className="draw-banner" role="status">
+      {f.drawing ? <Flag size={15} /> : <MousePointer2 size={15} />}
+      {f.drawing
+        ? f.appending
+          ? '追加第 ' + (f.queued + 2) + ' 阶段 · 拖画' + drawingName(f)
+          : '拖画' +
+            drawingName(f) +
+            (f.landRules && f.active && f.active.mode !== 'idle' ? ' · 替换 / Shift 追加' : ' · 松开执行')
+        : '拖动框选己方部队'}
+      <button aria-label="取消绘制" onClick={f.cancel}>
+        Esc <X size={13} />
+      </button>
+    </div>
+  )
+}

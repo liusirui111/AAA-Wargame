@@ -1,0 +1,887 @@
+import { gameUrl, WindowControl } from './Desktop'
+import { TownList } from './Staff'
+import { useFormation } from './formation'
+import { CommandDesk, useMission } from './CommandDesk'
+import { Engagements, sectorsOfFire } from './Engagements'
+import { ArmyBadge, DrawBanner, FormationBar, FormationDock } from './FormationDock'
+import { useState, useEffect, useRef } from 'react'
+import {
+  BookOpen,
+  Compass,
+  Coins,
+  ChevronRight,
+  Copy,
+  Crosshair,
+  Flag,
+  List,
+  LogOut,
+  Pause,
+  PanelRightClose,
+  PanelRightOpen,
+  Play,
+  Radio,
+  ScrollText,
+  Swords,
+  Binoculars,
+  History,
+  TriangleAlert,
+  Users,
+  X,
+} from 'lucide-react'
+import { Board } from './Preview'
+import { Brand, Modal, SoundSwitch, clock, day, coords, kinds, grounds } from './common'
+import StrategyMap from './StrategyMap'
+import { factionFor, goalSummary, resolveSettlement, sectorFor, sectorsFor, situation } from './victory'
+import { StrategyButton, SurrenderDialog, VictoryPanel, VictoryScore, VoteBanner, surrenderStatus } from './VictoryPanel'
+import type { Room, Unit, Side } from './types'
+import { CommandStrip, status, useOrders } from './Orders'
+import Replay, { useChronicle } from './Replay'
+import { playCue } from './sound'
+import type { Command, Receipt } from './session'
+import './battle.css'
+import './command.css'
+
+interface Props {
+  room: Room
+  receipt: Receipt | null
+  id: string
+  send: (cmd: Command) => void
+  exit: (leave: boolean) => void
+  manual: () => void
+  notify: (s: string) => void
+}
+function Mark({ unit }: { unit: Unit }) {
+  return (
+    <div className={'symbol ' + unit.side}>
+      <svg viewBox="0 0 32 20" width="28" height="18" fill="none" stroke="currentColor">
+        <rect x="1" y="1" width="30" height="18" />
+        {unit.kind === 'artillery' ? (
+          <circle cx="16" cy="10" r="4" fill="currentColor" />
+        ) : (
+          <path d="M1 19L31 1" />
+        )}
+        {unit.kind === 'infantry' && <path d="M1 1L31 19" />}
+      </svg>
+    </div>
+  )
+}
+function SideTag({ side, name }: { side: Side; name: string }) {
+  return <span className={'army-tag ' + side}>{name}</span>
+}
+export default function Battle({ room, id, send, exit, notify, manual, receipt }: Props) {
+  const { state, speed, players, hostId, solo, code } = room
+  const { cells, units, minute, holdSide, holdMinutes, winner } = state
+  const me = players.find((p) => p.id === id)!
+  const side = me.side
+  const isHost = hostId === id
+  const weighted = (state.victoryTarget ?? 0) > 0
+  const { scoreTarget, timeLimit, holdMinutes: requiredHold } = resolveSettlement(state)
+  const deadline = timeLimit ? '余 ' + Math.max(0, timeLimit - minute) + ' 分钟' : '不限时'
+  const factions = factionFor(state)
+  const ballot = surrenderStatus(room, side, id)
+  const voting = receipt?.order.type === 'surrender' && receipt.status === 'awaiting'
+  const orders = useOrders(room, side, send, notify)
+  const [replay, setReplay] = useState(false)
+  const [alert, setAlert] = useState<{ at: number; text: string } | null>(null)
+  const frames = useChronicle(room, side)
+  const contacts = state.contacts ?? []
+  const threats = units.filter((u) => u.side !== side)
+  const seen = useRef(false)
+  const showReplay = () => setReplay(true)
+  useEffect(() => {
+    if (!alert) return
+    const timer = window.setTimeout(() => setAlert(null), 6500)
+    return () => window.clearTimeout(timer)
+  }, [alert])
+  const [center, setCenter] = useState<{
+    at?: number
+    seq: number
+    overview?: number[]
+    closeUp?: boolean
+  } | null>(() => {
+    if (state.theater !== 'east' || winner || minute !== 0) return null
+    const front = units.find((u) => u.side === side && sectorFor(state, u.at) === 1)
+    return front ? { at: front.at, seq: 1 } : null
+  })
+  const [tab, setTab] = useState<'army' | 'events' | 'goals' | 'intel' | 'hq' | 'combat'>(
+    state.name === '桥头反击战' && state.battles?.length ? 'combat' : 'army',
+  )
+  const lastFire = useRef(-1)
+  const [wide, setWide] = useState(false)
+  const expanded = wide && !winner
+  const [sector, setSector] = useState(0)
+  const sectorOf = (at: number) => 1 + sectorFor(state, at)
+  const army = units.filter((u) => u.side === side)
+  const large = state.width >= 40
+  const [modal, setModal] = useState<'room' | 'exit' | 'surrender' | 'strategy' | null>(null)
+  const [review, setReview] = useState(false)
+  const sel = orders.sel
+  const selected = sel?.id ?? null
+  const board = situation(state)
+  const goals = board.cities
+  const blue = goals.filter((c) => c.owner === 'blue').length
+  const red = goals.filter((c) => c.owner === 'red').length
+  const events = [...(state.events ?? [])].reverse()
+  const focus = (at: number, overview?: number[]) =>
+    setCenter((c) => ({ at, overview, seq: (c?.seq ?? 0) + 1 }))
+  const f = useFormation(room, side, orders, send, receipt, focus, notify)
+  const hq = useMission(state, f, tab === 'hq', focus, notify)
+  const strategyBlocked = !!(hq.draft || f.drawing)
+  const openStrategy = () => setModal('strategy')
+  const showResult = !!winner && !review
+  const submitVote = (action: 'vote' | 'withdraw') => {
+    if (winner || voting || !weighted) return
+    if (action === 'vote' && (ballot.voted || !ballot.hasOpponent)) return
+    if (action === 'withdraw' && !ballot.voted) return
+    setModal(null)
+    send({ type: 'surrender', action })
+  }
+  useEffect(() => {
+    if (winner) setModal(null)
+  }, [winner])
+  useEffect(() => {
+    if (winner && (tab === 'hq' || tab === 'combat')) setTab('events')
+  }, [winner, tab])
+  const closeUp = (at?: number) => setCenter((c) => ({ at, closeUp: true, seq: (c?.seq ?? 0) + 1 }))
+  function nextFight() {
+    setWide(false)
+    const list = sectorsOfFire(state, side)
+    setTab('combat')
+    if (!list.length) {
+      notify('当前没有目视射击目标')
+      return
+    }
+    const next = list[(list.findIndex(([at]) => at === lastFire.current) + 1) % list.length]
+    lastFire.current = next[0]
+    closeUp(next[0])
+  }
+  function nextIdle() {
+    const idle = army.filter(
+      (u) => !u.routed && !u.fighting && !u.path?.length && !u.regroupUntil && !u.stance && !f.owner(u.id),
+    )
+    const unit = idle[(idle.findIndex((u) => u.id === selected) + 1) % idle.length]
+    if (!unit) {
+      notify('没有独立待命部队')
+      return
+    }
+    setSector(0)
+    choose(unit)
+    focus(unit.at)
+  }
+  function showDesk() {
+    if (winner) return
+    if (wide) {
+      setWide(false)
+      if (tab === 'hq') return
+    }
+    if (tab === 'hq') {
+      setTab('army')
+      return
+    }
+    setTab('hq')
+    if (f.active) f.selectArmy(f.active)
+    else if (!f.ids.length && f.armies.length)
+      f.selectArmy(f.armies.find((a) => a.id === 2) ?? f.armies[0], true)
+  }
+  const visibleArmy = army.filter((u) => !sector || sectorOf(u.at) === sector)
+  const choose = (unit: Unit) => {
+    f.selectSingle(unit)
+    setTab('army')
+  }
+  const lastReceipt = useRef(0)
+  const lastBattle = useRef({ minute, blue, red, winner })
+  useEffect(() => {
+    if (receipt?.status === 'accepted' && lastReceipt.current !== receipt.requestId) {
+      lastReceipt.current = receipt.requestId
+      if (receipt.order.type === 'surrender') {
+        if (receipt.order.action === 'withdraw') notify('已撤回投降票')
+      } else playCue('order')
+    }
+  }, [receipt])
+  useEffect(() => {
+    const before = lastBattle.current
+    if (winner && !before.winner) playCue(winner === side ? 'victory' : 'defeat')
+    else if (!winner) {
+      if (!threats.length) seen.current = false
+      if (alert && !threats.some((t) => t.at === alert.at)) setAlert(null)
+      if (!seen.current && threats.length) {
+        const first = threats[0]
+        seen.current = true
+        setAlert({
+          at: first.at,
+          text:
+            '发现敌军' + kinds[first.kind] + ' · ' + (cells[first.at].name || coords(first.at, state.width)),
+        })
+        playCue('contact')
+      } else if (blue !== before.blue || red !== before.red) playCue('capture')
+      else if (events.some((e) => e.minute > before.minute && /炮击|开火|遭受火力/.test(e.text))) playCue('gun')
+    }
+    lastBattle.current = { minute, blue, red, winner }
+  }, [state])
+  const concentrateAt = (at: number) => {
+    if (!f.active || !f.landRules) {
+      notify('请先选择集团军，再指定集火目标')
+      return
+    }
+    if (f.active.fireAt === at) f.issue('clear-focus')
+    else f.issue('focus-fire', { line: [at] })
+    setWide(false)
+    setTab('combat')
+  }
+  const onCell = (at: number, right: boolean, append = false, concentrate = false) => {
+    if (hq.handleCell(at, right)) return
+    if (right && concentrate && !winner && !f.drawing && !f.box) {
+      concentrateAt(at)
+      return
+    }
+    if (f.handleCell(at, right, append)) return
+    if (
+      !right &&
+      !orders.own &&
+      cells[at].objective &&
+      cells[at].terrain === 'town' &&
+      !units.some((u) => u.at === at)
+    ) {
+      setWide(false)
+      setTab('goals')
+    }
+    orders.onCell(at, right, append)
+  }
+  const changeSpeed = (v: number) => {
+    if (isHost && !winner) {
+      send({ type: 'speed', speed: v })
+      playCue(v ? 'start' : 'pause')
+    }
+  }
+  useEffect(() => {
+    const handle = (e: KeyboardEvent) => {
+      if (
+        e.repeat ||
+        e.metaKey ||
+        e.altKey ||
+        replay ||
+        e.isComposing ||
+        (e.target instanceof HTMLElement &&
+          (e.target.isContentEditable || e.target.closest('input,textarea,select')))
+      )
+        return
+      // 总图打开后由图内的按键监听关闭，战场只负责进入总图。
+      if (modal || document.querySelector('dialog[open]')) return
+      if (weighted && !e.ctrlKey && e.key.toLowerCase() === 'm') {
+        if (!showResult && !strategyBlocked) {
+          e.preventDefault()
+          openStrategy()
+        }
+        return
+      }
+      if (e.key === 'F8' && !e.ctrlKey && !winner) {
+        e.preventDefault()
+        if (hq.draft) notify('先下达或取消预案，再收起侧栏')
+        else setWide((v) => !v)
+        return
+      }
+      if (!e.ctrlKey && e.key.toLowerCase() === 'h' && !winner) {
+        e.preventDefault()
+        showDesk()
+        return
+      }
+      if (!e.ctrlKey && !winner && !f.drawing && !f.box && !hq.draft) {
+        const k = e.key.toLowerCase()
+        if (k === 'x') {
+          e.preventDefault()
+          closeUp(sel?.at ?? f.group.find((u) => u.fighting)?.at ?? f.group[Math.floor(f.group.length / 2)]?.at)
+          return
+        }
+        if (k === 'z' && f.landRules) {
+          e.preventDefault()
+          nextFight()
+          return
+        }
+        if (k === 'e') {
+          e.preventDefault()
+          nextIdle()
+          return
+        }
+      }
+      if (hq.draft && (e.key === 'Escape' || (e.ctrlKey && e.key.toLowerCase() === 'z'))) {
+        e.preventDefault()
+        hq.cancel()
+        return
+      }
+      if (hq.draft && e.shiftKey && e.key === 'Enter') {
+        e.preventDefault()
+        notify('请先下达或取消地图上的预案')
+        return
+      }
+      if (
+        e.ctrlKey &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === 'z' &&
+        !f.engaged &&
+        orders.own &&
+        sel?.waypoints?.length
+      ) {
+        e.preventDefault()
+        orders.command('undo-waypoint')
+        return
+      }
+      if (f.hotkey(e)) {
+        e.preventDefault()
+        return
+      }
+      if (e.ctrlKey || (e.key === 'Enter' && e.target instanceof HTMLButtonElement)) return
+      if (!f.engaged) orders.key(e.key.toLowerCase())
+      if (e.code === 'Space' && isHost && !winner) {
+        e.preventDefault()
+        changeSpeed(speed ? 0 : 1)
+      }
+    }
+    window.addEventListener('keydown', handle)
+    return () => window.removeEventListener('keydown', handle)
+  })
+  const invite = new URL(gameUrl)
+  invite.searchParams.set('room', code)
+  if (state.theater === 'east') invite.searchParams.set('theater', 'east')
+  async function copy(value: string) {
+    try {
+      await navigator.clipboard.writeText(value)
+      notify('已复制到剪贴板')
+    } catch {
+      notify('无法访问剪贴板，请手动复制房间码')
+    }
+  }
+  const online = players.filter((p) => p.online).length
+  const close = () => setModal(null)
+  if (replay && winner) return <Replay frames={frames} side={side} close={() => setReplay(false)} />
+  return (
+    <main className={weighted ? 'battle weighted-battle' : 'battle'}>
+      <header className="command-bar">
+        <Brand />
+        <div className="operation">
+          <strong>{state.name}</strong>
+          <small>
+            {solo ? '单人推演' : '多人联机'} · {factions[side]}
+          </small>
+        </div>
+        <div className="time-panel">
+          <div className="clock">
+            <small>{day(minute, state.theater)}</small>
+            <b>{clock(minute)}</b>
+          </div>
+          <div className="speed" title={isHost ? '空格键暂停或继续' : '仅房主可控制时间'}>
+            {[0, 1, 2, 4, 8].map((v) => (
+              <button
+                key={v}
+                aria-label={v === 0 ? '暂停' : v === 1 ? '开始推进' : v + '倍速'}
+                disabled={!isHost || !!winner}
+                aria-pressed={speed === v}
+                onClick={() => changeSpeed(v)}
+              >
+                {v < 2 ? (
+                  v === 0 ? (
+                    <Pause size={15} fill="currentColor" />
+                  ) : (
+                    <Play size={15} fill="currentColor" />
+                  )
+                ) : (
+                  v + '×'
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="commands">
+          <WindowControl />
+          {!winner && (
+            <button
+              className="icon-btn wide-map-toggle"
+              aria-label={expanded ? '展开战场侧栏' : '收起战场侧栏'}
+              title="展开或收起战场侧栏 · F8"
+              aria-expanded={!expanded}
+              disabled={!!hq.draft}
+              onClick={() => setWide(!wide)}
+            >
+              {expanded ? <PanelRightOpen size={18} /> : <PanelRightClose size={18} />}
+            </button>
+          )}
+          <SoundSwitch />
+          {!solo && (
+            <button className="join-code" onClick={() => setModal('room')}>
+              <Users size={17} />
+              <span>{code}</span>
+              <small>{online}/8</small>
+            </button>
+          )}
+          <button className="icon-btn" onClick={manual} aria-label="指挥手册" title="指挥手册">
+            <BookOpen size={19} />
+          </button>
+          <button className="icon-btn" onClick={() => setModal('exit')} aria-label="离开战场" title="离开战场">
+            <LogOut size={19} />
+          </button>
+        </div>
+      </header>
+      {weighted && !winner && !solo && ballot.votes > 0 && (
+        <VoteBanner ballot={ballot} pending={voting} open={() => setModal('surrender')}
+          withdraw={() => submitVote('withdraw')} />
+      )}
+      <div className={'war-table' + (expanded ? ' wide-map' : '')}>
+        <div className="command-field">
+          <div
+            className={
+              'map-frame' + (f.drawing || f.box ? ' issuing-line' : '') + (hq.draft ? ' mission-preview' : '')
+            }
+          >
+            <Board
+              map={state}
+              landRules={f.landRules}
+              side={side}
+              selectedId={selected}
+              onCell={onCell}
+              center={center}
+              aimMode={orders.mode}
+              plannedAt={orders.target}
+              field={winner ? undefined : { ...f.field, proposal: hq.draft }}
+            />
+            {expanded && weighted && (
+              <div className="wide-victory">
+                <button className="wide-score" aria-label="展开胜利点战况" onClick={() => setWide(false)}>
+                  <PanelRightOpen size={15} />
+                  <b>{board.score.blue}</b>
+                  <span>{scoreTarget ? '目标 ' + scoreTarget : '控制分'}</span>
+                  <b>{board.score.red}</b>
+                  <span>{deadline}</span>
+                </button>
+                <StrategyButton open={openStrategy} blocked={strategyBlocked} />
+              </div>
+            )}
+            {expanded && !weighted && (
+              <button
+                type="button"
+                className="wide-score"
+                aria-label="展开据点战况"
+                title="展开战况 · F8"
+                onClick={() => setWide(false)}
+              >
+                <PanelRightOpen size={15} />
+                {scoreTarget ? '目标 ' + scoreTarget : '据点'}
+                <b>{blue}</b>
+                <span>/ {goals.length} /</span>
+                <b>{red}</b>
+                <span>{deadline}</span>
+                {!!requiredHold && (
+                  <small>
+                    {holdSide ? factions[holdSide] + ' ' + holdMinutes + '/' : '过半守时 '}{requiredHold} 分钟
+                  </small>
+                )}
+              </button>
+            )}
+            {hq.draft && (
+              <div className="mission-caption" role="status">
+                <Compass size={15} />
+                {hq.draft.append ? '第' + (f.queued + 2) + '阶段' : '预案'} ·{' '}
+                {hq.draft.mode === 'attack' ? '主攻' : '固守'} {hq.label(hq.draft.target)}
+                <button onClick={hq.cancel} aria-label="取消预案">
+                  取消 <kbd>Esc</kbd>
+                </button>
+              </div>
+            )}
+            {!winner && <DrawBanner f={f} />}
+            {(!speed || winner) && !f.drawing && !f.box && !hq.draft && (
+              <button className="pause-tag" disabled={!isHost || !!winner} onClick={() => changeSpeed(1)}>
+                {winner ? (
+                  '战役结束'
+                ) : isHost ? (
+                  <>
+                    <Play size={12} fill="currentColor" /> 已暂停 · 开始推进
+                  </>
+                ) : (
+                  '已暂停 · 等待房主推进'
+                )}
+              </button>
+            )}
+            {alert && !winner && !f.drawing && !f.box && !hq.draft && (
+              <div className="sighting">
+                <button
+                  onClick={() => {
+                    focus(alert.at)
+                    setWide(false)
+                    setTab('intel')
+                    setAlert(null)
+                  }}
+                >
+                  <Crosshair size={16} />
+                  {alert.text} <ChevronRight size={13} />
+                </button>
+                <button aria-label="关闭敌情通知" onClick={() => setAlert(null)}>
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+          {!winner && <FormationBar f={f} sector={sector} />}
+          {!winner && f.engaged ? (
+            <FormationDock f={f} state={state} planning={!!hq.draft} />
+          ) : (
+            <CommandStrip
+              orders={orders}
+              room={room}
+              side={side}
+              receipt={receipt}
+              focus={focus}
+              isHost={isHost}
+              changeSpeed={changeSpeed}
+              showReplay={showReplay}
+            />
+          )}
+        </div>
+        <aside className="dispatch">
+          {weighted ? (
+            !expanded && <VictoryPanel state={state} board={board} side={side} open={openStrategy} blocked={strategyBlocked} />
+          ) : state.settlement ? (
+            <section className="victory vp-panel" aria-label="据点战况">
+              <VictoryScore state={state} board={board} side={side} />
+            </section>
+          ) : (
+            <section className="victory">
+              <div className="score">
+                <SideTag side="blue" name={factions.blue} />
+                <b>{blue}</b>
+                <span>{goals.length} 处据点</span>
+                <b>{red}</b>
+                <SideTag side="red" name={factions.red} />
+              </div>
+              <div className="gauge">
+                <i style={{ width: (100 * blue) / goals.length + '%' }} />
+                <i style={{ width: (100 * red) / goals.length + '%' }} />
+              </div>
+              <div className="hold">
+                {holdSide
+                  ? factions[holdSide] + '已连续控制 ' + holdMinutes + ' / ' + requiredHold + ' 分钟'
+                  : '连续控制 ' + (Math.floor(goals.length / 2) + 1) + ' 处据点 ' + requiredHold + ' 分钟即可获胜'}
+                <div className="vp-settlement">整局不限时 · 全歼取胜</div>
+              </div>
+            </section>
+          )}
+          <div className="watch">
+            {state.funds?.[side] !== undefined && (
+              <span className="battle-funds" title="每控制一处城镇据点，每战场小时增加 5 军费">
+                <Coins size={14} />军费 {state.funds[side]}
+              </span>
+            )}
+            <span>
+              <Binoculars size={14} />
+              当前目视 {threats.length} 支
+            </span>
+            <span>旧情报 {contacts.length} 条</span>
+          </div>
+          <div className="tabs">
+            {!winner && (
+              <button
+                className="hq-toggle"
+                aria-label="将军模式"
+                title="将军模式 · H"
+                aria-pressed={tab === 'hq'}
+                onClick={showDesk}
+              >
+                <Compass />
+                指挥
+              </button>
+            )}
+            <button aria-pressed={tab === 'army'} onClick={() => setTab('army')}>
+              <List />
+              部队
+            </button>
+            <button aria-pressed={tab === 'goals'} onClick={() => setTab('goals')}>
+              <Flag />
+              据点
+            </button>
+            {!winner && f.landRules && (
+              <button
+                className="fire-toggle"
+                aria-label="交战详情"
+                title="查看各处火力与正面，按 Z 轮看"
+                aria-pressed={tab === 'combat'}
+                onClick={() => setTab('combat')}
+              >
+                <Swords />
+                交战
+              </button>
+            )}
+            <button aria-pressed={tab === 'intel'} onClick={() => setTab('intel')}>
+              <Binoculars />
+              敌情
+            </button>
+            <button aria-pressed={tab === 'events'} onClick={() => setTab('events')}>
+              <ScrollText />
+              战报
+            </button>
+          </div>
+          {large && tab === 'army' && (
+            <div className="sector-picker" role="group" aria-label="战线分区">
+              {['全军', ...sectorsFor(state)].map((label, i) => {
+                const group = i ? army.filter((u) => sectorOf(u.at) === i) : army
+                return (
+                  <button
+                    key={label}
+                    aria-pressed={sector === i}
+                    onClick={() => {
+                      setSector(i)
+                      if (i && group.length) {
+                        const front = group.find((u) => u.fighting) ?? group[0]
+                        focus(front.at)
+                      }
+                    }}
+                  >
+                    {label} <b>{group.length}</b>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+          {!winner && tab === 'army' && visibleArmy.length > 1 && (
+            <div className="formation-bulk">
+              <button onClick={() => f.select(visibleArmy.map((u) => u.id))}>
+                <List size={14} />
+                {sector ? '选中本区' : '全选部队'} · {visibleArmy.length}
+              </button>
+              <button
+                disabled={!visibleArmy.some((u) => !f.owner(u.id))}
+                onClick={() => f.select(visibleArmy.filter((u) => !f.owner(u.id)).map((u) => u.id))}
+              >
+                选未编组
+              </button>
+            </div>
+          )}
+          <div className="scroll-area" key={tab === 'army' ? tab + sector : tab}>
+            {tab === 'hq' && (
+              <CommandDesk hq={hq} f={f} state={state} focus={focus} exit={() => setTab('army')} />
+            )}
+            {tab === 'combat' && (
+              <Engagements
+                s={state}
+                side={side}
+                locate={closeUp}
+                army={!winner && !f.drawing && !f.box ? f.active : undefined}
+                busy={f.busy}
+                concentrate={concentrateAt}
+                inspect={(u) => {
+                  f.selectSingle(u)
+                  closeUp(u.at)
+                }}
+              />
+            )}
+            {tab === 'army' &&
+              visibleArmy.map((u) => (
+                <button
+                  key={u.id}
+                  className="unit-row"
+                  aria-pressed={u.id === sel?.id || f.ids.includes(u.id)}
+                  onClick={(event) => {
+                    if (!winner && (event.shiftKey || event.ctrlKey || f.box)) {
+                      f.select([u.id], true)
+                      return
+                    }
+                    choose(u)
+                    focus(u.at)
+                  }}
+                >
+                  <Mark unit={u} />
+                  {f.owner(u.id) && <ArmyBadge army={f.owner(u.id)!} />}
+                  <div>
+                    <strong>{u.name}</strong>
+                    <small>
+                      {kinds[u.kind]} · {status(u, minute, speed)}
+                      {u.autoBarrage && !u.autoAim && ' · 自动炮击'}
+                      {f.owner(u.id)?.manual?.includes(u.id) && ' · 手动'}
+                      {u.cutOff ? ' · 断供' : ''}
+                      {!!u.general && ' · 将领'}
+                      {(u.xp ?? 0) >= 25 && ' · ' + Math.floor(u.xp! / 25) + '级'}
+                    </small>
+                  </div>
+                  {u.fighting ? (
+                    <Crosshair size={15} className="battle-indicator" />
+                  ) : u.cutOff ? (
+                    <TriangleAlert size={14} />
+                  ) : null}
+                  <span className={u.hp <= 35 ? 'danger' : ''}>{u.hp}%</span>
+                  <ChevronRight size={15} />
+                </button>
+              ))}
+            {tab === 'army' && sector !== 0 && !army.some((u) => sectorOf(u.at) === sector) && (
+              <div className="silence">此方向暂无驻军</div>
+            )}
+            {tab === 'goals' && (
+              <TownList
+                state={state}
+                side={side}
+                focus={focus}
+                recruit={(at) => send({ type: 'tactic', unitId: 'town', action: 'recruit', target: at })}
+              />
+            )}
+            {tab === 'intel' && (
+              <>
+                {!threats.length && !contacts.length && (
+                  <div className="silence">
+                    <Binoculars />
+                    <h3>尚无敌情</h3>
+                    <p>将骑兵推进到高地，再展开侦察。与敌军失去接触后，最后目击地点会保留 60 个战场分钟。</p>
+                  </div>
+                )}
+                {threats.map((u) => (
+                  <button
+                    key={u.id}
+                    className="unit-row"
+                    onClick={() => {
+                      f.selectSingle(u)
+                      focus(u.at)
+                    }}
+                  >
+                    <Mark unit={u} />
+                    <div>
+                      <strong>{winner ? u.name : '敌军' + kinds[u.kind]}</strong>
+                      <small>
+                        {coords(u.at, state.width)} ·{' '}
+                        {winner ? u.hp + '%' : '兵力约 ' + Math.max(1, u.hp - 24) + '–' + u.hp + '%'}
+                      </small>
+                    </div>
+                    <span>{winner ? '终局' : '目视'}</span>
+                    <ChevronRight size={15} />
+                  </button>
+                ))}
+                {contacts.map((c) => (
+                  <button key={c.at} className="unit-row expired" onClick={() => focus(c.at)}>
+                    <Binoculars size={19} />
+                    <div>
+                      <strong>疑似{kinds[c.kind]}</strong>
+                      <small>
+                        {coords(c.at, state.width)} · {clock(c.minute)} 最后目击
+                      </small>
+                    </div>
+                    <span>{minute - c.minute} 分前</span>
+                  </button>
+                ))}
+              </>
+            )}
+            {tab === 'events' &&
+              events.map((e, i) => (
+                <button
+                  className="log"
+                  key={i}
+                  disabled={e.at == null}
+                  onClick={() => {
+                    if (e.at != null) focus(e.at)
+                  }}
+                >
+                  <time>{clock(e.minute)}</time>
+                  <p>{e.text}</p>
+                  {e.at != null && <Crosshair size={14} />}
+                </button>
+              ))}
+          </div>
+          {tab !== 'events' && tab !== 'hq' && tab !== 'combat' && events[0] && (
+            <button className="latest" onClick={() => setTab('events')}>
+              <Radio size={17} />
+              <span>{events[0].text}</span>
+            </button>
+          )}
+        </aside>
+      </div>
+      {modal === 'strategy' && !showResult && (
+        <StrategyMap state={state} side={side} focus={focus} close={close} formation={f} />
+      )}
+      {modal === 'room' && !showResult && (
+        <Modal title="联机指挥部" close={close}>
+          <div className="modal-body">
+            <p>将房间码或邀请链接发给朋友。他们可以加入任意一方，共享该阵营的部队指挥权。</p>
+            <p>本局规则已锁定。{goalSummary(state)}{!timeLimit && '整局不限时。'}
+              {weighted && '主动投降需有对手且本方全体保留席位同意。'}</p>
+            <div className="invite">
+              <b>{code}</b>
+              <button onClick={() => copy(code)}>
+                <Copy size={15} />
+                复制房间码
+              </button>
+            </div>
+            {players.map((p) => (
+              <div className="player" key={p.id}>
+                <i className={'light' + (p.online ? ' on' : '')} />
+                <span>
+                  {p.name}
+                  {p.id === id ? '（你）' : ''} {p.id === hostId ? ' · 房主' : ''}
+                </span>
+                <SideTag side={p.side} name={factions[p.side]} />
+              </div>
+            ))}
+            <button className="primary" onClick={() => copy(invite.href)}>
+              复制邀请链接
+            </button>
+          </div>
+        </Modal>
+      )}
+      {modal === 'exit' && !showResult && (
+        <Modal title="离开战场" close={close}>
+          <div className="modal-body">
+            <p>
+              返回大厅可保留席位，在这台设备继续上局。无人在线的房间保留 7
+              天。主动退出会释放席位，最后一人退出时清除存档。
+            </p>
+            <button className="primary" onClick={() => exit(false)}>
+              保留席位并返回大厅
+            </button>
+            <button className="exit-link" onClick={() => exit(true)}>
+              退出并释放席位
+            </button>
+            {weighted && !winner && (
+              <div className="vp-exit">
+                {ballot.voted ? (
+                  <button disabled={voting} onClick={() => submitVote('withdraw')}>撤回投票</button>
+                ) : (
+                  <button className="vp-resign" disabled={!ballot.hasOpponent || voting}
+                    onClick={() => setModal('surrender')}>
+                    <Flag size={15} />主动投降
+                  </button>
+                )}
+                <span>{!ballot.hasOpponent ? '请等待敌方指挥官加入' : solo ? '确认后本场推演立即结束'
+                  : '本方全体同意后投降 · ' + ballot.votes + ' / ' + ballot.seats + ' 票'}</span>
+              </div>
+            )}
+          </div>
+        </Modal>
+      )}
+      {modal === 'surrender' && !winner && (
+        <SurrenderDialog ballot={ballot} name={factions[side]} solo={solo} pending={voting}
+          close={close} confirm={() => submitVote('vote')} />
+      )}
+      {winner && showResult && (
+        <Modal title="战役结算" close={() => setReview(true)}>
+          <div className="modal-body result">
+            <Flag />
+            <h2>{winner === 'draw' ? '平局' : factions[winner] + '获胜'}</h2>
+            <VictoryScore state={state} board={board} side={side} />
+            <p>
+              {state.surrendered ? factions[state.surrendered] + '主动投降，战役结束。' : events[0]?.text}
+              <br />
+              战场时间 {day(minute, state.theater)} {clock(minute)}
+            </p>
+            <button className="primary" onClick={showReplay}>
+              <History size={19} />
+              战役复盘
+            </button>
+            <button
+              className="exit-link"
+              onClick={() => {
+                setTab('events')
+                setReview(true)
+              }}
+            >
+              查看战报
+            </button>
+            <button className="exit-link" onClick={() => exit(true)}>
+              结束对局并返回大厅
+            </button>
+          </div>
+        </Modal>
+      )}
+    </main>
+  )
+}

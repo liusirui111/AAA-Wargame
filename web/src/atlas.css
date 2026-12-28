@@ -1,0 +1,152 @@
+.objective-deck {
+  max-width: 31em;
+  color: #ede7d0;
+  line-height: 1.8;
+  letter-spacing: 0.05em;
+  margin: 22px 0 0;
+  font-size: 15px;
+  text-wrap: pretty;
+}
+.foyer .facts {
+  margin: 20px 0 28px;
+}
+.theatre-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+}
+.theatre-buttons button:first-child {
+  background: #dcb97420;
+  color: #ffe6ac;
+  backdrop-filter: blur(4px);
+}
+.theatre-buttons button:hover {
+  border-color: #ffdb90;
+  background: #283a31;
+}
+.operation-list {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+}
+.panel-modal.expanded:has(.operation-list) {
+  width: min(660px, 94vw);
+}
+.operation-list button {
+  display: flex;
+  text-align: left;
+  align-items: center;
+  gap: 20px;
+  padding: 12px 22px 12px 12px;
+  border: 1px solid #d8bd812b;
+  background: #071b1838;
+  min-width: 0;
+}
+.operation-list button:hover,
+.operation-list button[aria-pressed='true'] {
+  border-color: #d9ba7d;
+  background: #af91581c;
+}
+.operational-chart {
+  flex: 0 0 32%;
+  width: 32%;
+  height: 94px;
+  border: 1px solid #a59468;
+  filter: sepia(0.13);
+}
+.operation-east .operational-chart {
+  object-fit: cover;
+  object-position: 61% center;
+  filter: none;
+}
+.operation-text {
+  min-width: 0;
+}
+.operation-list button > svg:last-child {
+  margin-left: auto;
+  color: #dfc18a;
+}
+.operation-list small {
+  color: #d2b176;
+  letter-spacing: 0.12em;
+}
+.operation-list h3 {
+  font-size: 22px;
+  margin: 6px 0 10px;
+  overflow-wrap: anywhere;
+}
+.operation-list p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  font-size: 13px;
+  color: #c3c6b7;
+}
+.operation-list p span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+@media (max-width: 740px) {
+  .theatre-buttons {
+    gap: 8px;
+  }
+  .theatre-buttons button {
+    white-space: nowrap;
+    font-size: 12px;
+    gap: 7px;
+  }
+  .objective-deck {
+    font-size: 13px;
+    line-height: 1.55;
+    margin-top: 10px;
+  }
+  .foyer .facts {
+    margin: 12px 0;
+  }
+  .mast nav {
+    gap: 10px;
+  }
+  .mast .icon-btn {
+    width: 24px;
+  }
+  .operation-list {
+    padding: 12px;
+    gap: 9px;
+  }
+  .operation-list button {
+    gap: 12px;
+    padding: 10px;
+  }
+  .operational-chart {
+    flex-basis: 26%;
+    width: 26%;
+    height: 70px;
+  }
+  .operation-list h3 {
+    font-size: 18px;
+  }
+  .operation-list p {
+    font-size: 11px;
+    gap: 4px;
+  }
+}
+@media (max-width: 390px) {
+  .mast button:not(.icon-btn) svg {
+    display: none;
+  }
+}
+@media (max-height: 750px) and (min-width: 741px) {
+  .objective-deck {
+    margin-top: 14px;
+  }
+  .foyer .facts {
+    margin: 14px 0 21px;
+  }
+  .intro {
+    padding-bottom: 8px;
+  }
+}

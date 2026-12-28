@@ -1,0 +1,294 @@
+package server
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/gorilla/websocket"
+)
+
+const (
+	helloLimit   = 2 << 20
+	commandLimit = 4 << 10
+	writeTimeout = 5 * time.Second
+	firstTimeout = 15 * time.Second
+	readTimeout  = 45 * time.Second
+)
+
+type hello struct {
+	Type, Name, Side, Code, Token string
+	Solo                          bool
+	Scenario                      json.RawMessage
+	Settlement                    json.RawMessage
+}
+
+type command struct {
+	Type, UnitID, Action string
+	Target, Speed        *int
+	RequestID            requestID `json:"requestId"`
+	ArmyID               int       `json:"armyId"`
+	UnitIDs              []string  `json:"unitIds"`
+	General              *int      `json:"general"`
+	Line                 []*int    `json:"line"`
+	Settlement           json.RawMessage
+}
+
+type requestID int
+
+// 缺省或零表示旧客户端。显式传入时必须是整数，不能用字符串或空值代替。
+func (id *requestID) UnmarshalJSON(raw []byte) error {
+	n, err := strconv.Atoi(string(raw))
+	if err != nil {
+		return err
+	}
+	*id = requestID(n)
+	return nil
+}
+
+func (req command) receiptID() requestID {
+	if req.Type == "order" || req.Type == "tactic" || req.Type == "army" || req.Type == "surrender" {
+		return req.RequestID
+	}
+	return 0
+}
+
+type packet struct {
+	data     []byte
+	prepared *websocket.PreparedMessage
+	final    bool
+}
+
+type client struct {
+	conn *websocket.Conn
+	out  chan packet
+	// 补员编号只在这条连接内有效，由房间锁保护。
+	reinforcements map[requestID]reinforcementReceipt
+}
+
+// 反向代理可能终止 HTTPS，需保留浏览器访问的原始主机和端口。
+func sameOrigin(r *http.Request) bool {
+	origins := r.Header.Values("Origin")
+	if len(origins) == 0 {
+		return true
+	}
+	if len(origins) != 1 {
+		return false
+	}
+	scheme := "http"
+	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" {
+		scheme = "https"
+	}
+	return strings.EqualFold(origins[0], scheme+"://"+r.Host)
+}
+
+func (s *Server) socket(w http.ResponseWriter, req *http.Request) {
+	s.mu.Lock()
+	if len(s.conns)+s.pending >= maxConnections || s.stopped() {
+		s.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = w.Write([]byte(`{"type":"error","message":"server busy"}`))
+		return
+	}
+	s.pending++
+	s.wg.Add(1)
+	s.mu.Unlock()
+	defer s.wg.Done()
+
+	upgrade := websocket.Upgrader{CheckOrigin: sameOrigin, HandshakeTimeout: writeTimeout, EnableCompression: true}
+	conn, err := upgrade.Upgrade(w, req, nil)
+	s.mu.Lock()
+	s.pending--
+	if err != nil {
+		s.mu.Unlock()
+		return
+	}
+	if s.stopped() {
+		s.mu.Unlock()
+		_ = conn.Close()
+		return
+	}
+	s.conns[conn] = struct{}{}
+	s.mu.Unlock()
+
+	c := &client{conn: conn, out: make(chan packet, 16)}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer conn.Close()
+		c.writeLoop()
+	}()
+	s.readLoop(c)
+	c.finish("")
+	<-done
+	s.mu.Lock()
+	delete(s.conns, conn)
+	s.mu.Unlock()
+}
+
+func (s *Server) stopped() bool {
+	select {
+	case <-s.stop:
+		return true
+	default:
+		return false
+	}
+}
+
+// 每条连接只有一个网络写入者。队列满时断开慢连接，席位仍可恢复。
+func (c *client) enqueue(p packet) {
+	select {
+	case c.out <- p:
+	default:
+		_ = c.conn.Close()
+	}
+}
+
+func (c *client) send(data []byte) { c.enqueue(packet{data: data}) }
+
+func (c *client) sendJSON(message map[string]string) {
+	data, _ := json.Marshal(message)
+	c.send(data)
+}
+
+func (c *client) fail(message string) {
+	c.respond(0, message)
+}
+
+func (c *client) respond(id requestID, message string) {
+	result := struct {
+		Type      string    `json:"type"`
+		RequestID requestID `json:"requestId,omitempty"`
+		Message   string    `json:"message,omitempty"`
+	}{Type: "error", RequestID: id, Message: message}
+	if message == "" {
+		result.Type = "ack"
+	}
+	data, _ := json.Marshal(result)
+	c.send(data)
+}
+
+func (c *client) finish(message string) {
+	var data []byte
+	if message != "" {
+		data, _ = json.Marshal(map[string]string{"type": "error", "message": message})
+	}
+	c.enqueue(packet{data: data, final: true})
+}
+
+func (c *client) writeLoop() {
+	ping := time.NewTicker(readTimeout / 3)
+	defer ping.Stop()
+	for {
+		select {
+		case p := <-c.out:
+			if p.prepared != nil || len(p.data) > 0 {
+				_ = c.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+				// 短回执和带凭据的欢迎消息不压缩。快照按连接协商结果发送。
+				c.conn.EnableWriteCompression(p.prepared != nil || len(p.data) >= 1024)
+				var err error
+				if p.prepared != nil {
+					err = c.conn.WritePreparedMessage(p.prepared)
+				} else {
+					err = c.conn.WriteMessage(websocket.TextMessage, p.data)
+				}
+				if err != nil {
+					return
+				}
+			}
+			if p.final {
+				_ = c.conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), time.Now().Add(writeTimeout))
+				return
+			}
+		case <-ping.C:
+			if err := c.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeTimeout)); err != nil {
+				return
+			}
+		}
+	}
+}
+
+func (s *Server) readLoop(c *client) {
+	conn := c.conn
+	limit := int64(helloLimit)
+	conn.SetReadLimit(limit)
+	_ = conn.SetReadDeadline(time.Now().Add(firstTimeout))
+	commands := newBucket(24, 10)
+	var r *room
+	for {
+		kind, reader, err := conn.NextReader()
+		if err != nil {
+			return
+		}
+		// 连接限制约束线上帧，解压后的消息也必须有相同的大小边界。
+		data, err := io.ReadAll(io.LimitReader(reader, limit+1))
+		if err != nil {
+			return
+		}
+		if int64(len(data)) > limit {
+			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseMessageTooBig, ""), time.Now().Add(writeTimeout))
+			return
+		}
+		if !commands.take(time.Now()) {
+			var req command
+			if r != nil && kind == websocket.TextMessage {
+				_ = json.Unmarshal(data, &req)
+			}
+			c.respond(req.receiptID(), "too many requests")
+			return
+		}
+		if kind != websocket.TextMessage || !utf8.Valid(data) {
+			c.fail("invalid request")
+			continue
+		}
+		if r == nil {
+			s.mu.Lock()
+			allowed := s.joins.take(time.Now())
+			s.mu.Unlock()
+			if !allowed {
+				c.fail("too many requests")
+				return
+			}
+			var req hello
+			if err := json.Unmarshal(data, &req); err != nil {
+				c.fail("invalid request")
+				continue
+			}
+			var msg string
+			r, msg = s.enter(c, req)
+			if msg != "" {
+				c.fail(msg)
+				continue
+			}
+			defer r.disconnect(c)
+			limit = commandLimit
+			conn.SetReadLimit(limit)
+			extend := func(string) error { return conn.SetReadDeadline(time.Now().Add(readTimeout)) }
+			conn.SetPongHandler(extend)
+			_ = extend("")
+			continue
+		}
+		var req command
+		if err := json.Unmarshal(data, &req); err != nil {
+			c.respond(req.receiptID(), "invalid request")
+			continue
+		}
+		removed, msg := r.command(c, req)
+		if removed {
+			s.forget(r)
+		}
+		if msg != "" {
+			if msg == "session replaced" {
+				return
+			}
+			c.respond(req.receiptID(), msg)
+		} else if req.Type == "leave" {
+			return
+		}
+	}
+}

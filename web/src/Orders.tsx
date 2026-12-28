@@ -1,0 +1,517 @@
+import { OfficerBar } from './Staff'
+import { Reinforcement } from './Reinforcement'
+import { useEffect, useState } from 'react'
+import {
+  Binoculars,
+  Check,
+  ChevronRight,
+  Crosshair,
+  Flag,
+  Footprints,
+  MoveLeft,
+  Shield,
+  Square,
+  Target,
+  TriangleAlert,
+  X,
+} from 'lucide-react'
+import type { Room, Side, State, Unit, Kind } from './types'
+import type { Command, Receipt, Tactic } from './session'
+import { clock, coords, grounds, kinds } from './common'
+import { playCue } from './sound'
+
+type Mode = 'move' | 'withdraw' | 'barrage'
+const actionByKind = { infantry: 'dig', cavalry: 'scout', artillery: 'barrage' } as const
+const labels = {
+  dig: '构筑工事',
+  scout: '展开侦察',
+  barrage: '区域炮击',
+  withdraw: '脱离交战',
+  cancel: '解除姿态',
+  move: '行军',
+}
+const verbs = { dig: '构筑中', scout: '侦察中', barrage: '校射中', withdraw: '撤离中' }
+const explain = {
+  infantry: '原地构筑 30 分钟，完成后减少所受伤害。移动会放弃工事。',
+  cavalry: '原地侦察 45 分钟，视野扩大 2 格。消耗 15 补给，90 分钟后可再用。',
+  artillery: '选择 2 至 4 格内的目标，8 分钟后落弹。消耗 25 补给，60 分钟后可再用。',
+}
+export function status(u: Unit, minute: number, speed: number) {
+  if (u.routed) return '溃退'
+  if (u.regroupUntil && u.regroupUntil > minute) return u.stance === 'withdraw' ? '后撤重整' : '重整'
+  if (u.autoAim) return '自动校射'
+  if (u.stance === 'dig' && minute >= (u.until ?? 0)) return '固守'
+  if (u.stance) return verbs[u.stance]
+  if (u.fighting) return '交战'
+  if (u.path?.length) return speed ? '行军' : '已接令'
+  return '待命'
+}
+export function distance(a: number, b: number, width: number) {
+  const y1 = Math.floor(a / width),
+    y2 = Math.floor(b / width)
+  const x = (a % width) - Math.floor(y1 / 2) - (b % width) + Math.floor(y2 / 2)
+  return Math.max(Math.abs(x), Math.abs(y1 - y2), Math.abs(x + y1 - y2))
+}
+function place(s: State, at: number) {
+  const c = s.cells[at]
+  return c.name || grounds[c.terrain] + ' ' + coords(at, s.width)
+}
+function waitFor(u: Unit, minute: number) {
+  if (u.kind === 'infantry') return ''
+  const wait = (u.readyAt ?? 0) - minute
+  if (wait > 0) return '整备 ' + wait + ' 分'
+  const cost = u.kind === 'cavalry' ? 15 : 25
+  return u.supply < cost ? '补给不足' : ''
+}
+function automaticStatus(s: State, gun: Unit) {
+  const wait = waitFor(gun, s.minute)
+  if (wait) return '自动炮击 · ' + wait
+  const enemies = s.units.filter((u) => {
+    const d = distance(gun.at, u.at, s.width)
+    return u.side !== gun.side && d >= 2 && d <= 4
+  })
+  if (!enemies.length) return '自动炮击 · 等待 2 至 4 格内的目视目标'
+  const friends = s.units.filter((u) => u.side === gun.side)
+  const clear = enemies.filter((v) => !friends.some((u) => distance(u.at, v.at, s.width) <= 1))
+  if (!clear.length) return '自动炮击 · 友军过近，暂缓开火'
+  if (clear.every((v) => friends.some((u) => u.stance === 'barrage' && u.aim === v.at)))
+    return '自动炮击 · 目标已由友军瞄准'
+  return '自动炮击 · 发现可用目标，等待校射'
+}
+function travelTime(s: State, u: Unit) {
+  let from = u.at,
+    minutes = 0
+  u.path?.forEach((at, i) => {
+    const dest = s.cells[at]
+    const normal = { infantry: 24, cavalry: 14, artillery: 30 }[u.kind]
+    const t =
+      s.cells[from].road && dest.road
+        ? Math.floor((normal * 2) / 3)
+        : normal * (dest.terrain === 'hill' ? 2 : ['forest', 'trench'].includes(dest.terrain) ? 1.5 : 1)
+    minutes += i === 0 ? Math.round(t * (1 - u.progress)) : t
+    from = at
+  })
+  return minutes
+}
+export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, notify: (m: string) => void) {
+  const { state: s } = room
+  const [id, setId] = useState<string | null>(null)
+  const [mode, setMode] = useState<Mode | null>(null)
+  const [target, setTarget] = useState<number | null>(null)
+  const sel = s.units.find((u) => u.id === id)
+  const own = sel?.side === side
+  function reset() {
+    setMode(null)
+    setTarget(null)
+  }
+  function choose(unit?: Unit) {
+    setId(unit?.id ?? null)
+    reset()
+    if (unit) playCue('select')
+  }
+  useEffect(() => {
+    if (!sel || sel.routed || s.winner) reset()
+  }, [sel?.id, sel?.routed, s.winner])
+  function routed() {
+    if (!sel?.routed) return false
+    notify('部队正在溃退，抵达己方城镇并重整后才能下令')
+    return true
+  }
+  function aim(action: Mode) {
+    if (own && !s.winner && !routed()) {
+      if ((sel?.regroupUntil ?? 0) > s.minute && action !== 'withdraw') {
+        notify('重整期间只可撤离')
+        return
+      }
+      setMode(action)
+      setTarget(null)
+      playCue('select')
+    }
+  }
+  function command(action: Tactic | 'move', at = -1) {
+    if (!sel || !own || s.winner || routed()) return
+    if ((sel.regroupUntil ?? 0) > s.minute && action !== 'withdraw' && action !== 'appoint') {
+      notify('部队正在重整，可按 R 撤往相邻格')
+      return
+    }
+    if (action === 'move') send({ type: 'order', unitId: sel.id, target: at })
+    else send({ type: 'tactic', action, unitId: sel.id, target: at })
+    reset()
+  }
+  function special() {
+    if (!sel || !own || s.winner || routed()) return
+    const action = actionByKind[sel.kind]
+    if (sel.autoAim) {
+      aim('barrage')
+      return
+    }
+    if (sel.stance === action) {
+      command('cancel')
+      return
+    }
+    const delay = waitFor(sel, s.minute)
+    if (delay) {
+      notify(delay)
+      return
+    }
+    if (action === 'barrage') aim(action)
+    else command(action)
+  }
+  function onCell(at: number, right: boolean, append = false) {
+    const unit = s.units.find((u) => u.at === at)
+    if (s.winner) {
+      choose(unit)
+      return
+    }
+    if (own && right && append && (!mode || mode === 'move')) {
+      if ((room.rules ?? 0) < 5) notify('房间使用旧版规则，不能追加途经点')
+      else command('waypoint', at)
+      return
+    }
+    if (own && mode) {
+      if (right && mode === 'move') {
+        command('move', at)
+        return
+      }
+      setTarget(at)
+      playCue('select')
+      return
+    }
+    if (!right && unit) {
+      choose(unit)
+      return
+    }
+    if (!own) {
+      if (right) notify('请先选中己方部队')
+      else choose()
+      return
+    }
+    if (right) command('move', at)
+    else {
+      if (routed()) return
+      if ((sel?.regroupUntil ?? 0) > s.minute) {
+        notify('部队正在重整，可按 R 撤往相邻格')
+        return
+      }
+      aim('move')
+      setTarget(at)
+    }
+  }
+  const range = target !== null && sel ? distance(sel.at, target, s.width) : 0
+  const occupied = target !== null ? s.units.find((u) => u.at === target) : null
+  let invalid = ''
+  if (target !== null && mode) {
+    if (mode === 'barrage') {
+      if (range < 2 || range > 4) invalid = '炮击射程为 2 到 4 格'
+      else if (occupied?.side === side) invalid = '该格有友军'
+    } else if (s.cells[target].terrain === 'river') invalid = '河面无法通行，请改走桥梁'
+    else if (mode === 'withdraw' && (range !== 1 || occupied)) invalid = '请选择相邻的空格撤离'
+    else if (occupied?.side === side) invalid = '该格有友军'
+    else if (mode === 'move' && sel?.fighting) invalid = '交战中，请使用撤离指令'
+  }
+  function confirm() {
+    if (target !== null && mode && !invalid) command(mode, target)
+  }
+  function key(k: string) {
+    if (k === 'escape') {
+      if (mode) reset()
+      else choose()
+      return
+    }
+    if (!own || !sel || s.winner) return
+    if (k === 'q') special()
+    if (k === 's') command(sel.stance ? 'cancel' : 'move')
+    if (k === 'r') aim('withdraw')
+    if (k === 'm' && !s.victoryTarget) aim('move')
+    if (k === 'enter') confirm()
+  }
+  return { sel, own, choose, mode, aim, reset, confirm, special, command, target, range, invalid, onCell, key }
+}
+type Orders = ReturnType<typeof useOrders>
+
+function Portrait({ kind }: { kind: Kind }) {
+  return <div className={'portrait ' + kind} aria-hidden="true" />
+}
+export function CommandStrip({
+  orders: o,
+  room,
+  side,
+  receipt,
+  focus,
+  isHost,
+  changeSpeed,
+  showReplay,
+}: {
+  orders: Orders
+  room: Room
+  side: Side
+  receipt: Receipt | null
+  focus: (at: number) => void
+  isHost: boolean
+  changeSpeed: (n: number) => void
+  showReplay: () => void
+}) {
+  const { state: s, speed } = room
+  const { sel: u, target, mode } = o
+  const troops = s.units.filter((v) => v.side === side)
+  const enemies = s.units.length - troops.length
+  const goals = s.cells.flatMap((c, at) => (c.objective ? [{ ...c, at }] : []))
+  const middle = Math.floor(s.height / 2) * s.width + Math.floor(s.width / 2)
+  const engagedGoal = s.battles?.find((b) => b.combined && s.cells[b.at]?.objective)?.at
+  const open = goals
+    .filter((g) => g.owner !== side)
+    .sort(
+      (a, b) =>
+        Number(b.at === engagedGoal) - Number(a.at === engagedGoal) ||
+        Number(!!a.owner) - Number(!!b.owner) ||
+        distance(a.at, middle, s.width) - distance(b.at, middle, s.width),
+    )[0]
+  const pick =
+    troops
+      .filter((v) => v.kind === 'cavalry')
+      .sort((a, b) => (open ? distance(a.at, open.at, s.width) - distance(b.at, open.at, s.width) : 0))[0] ??
+    troops[0]
+  const contact = s.units.find((v) => v.side !== side)
+  if (s.winner)
+    return (
+      <section className="brief-dock">
+        <Flag />
+        <div>
+          <h3>战役结束 · 战场已解密</h3>
+          <p>查看全图战况，或回到你当时能看见的战场。</p>
+        </div>
+        <button onClick={showReplay}>
+          战役复盘 <ChevronRight />
+        </button>
+      </section>
+    )
+  if (!u) {
+    const start = s.minute === 0 && open
+    const headline = start
+      ? '首要任务 · ' + place(s, open.at)
+      : enemies
+        ? '发现 ' + enemies + ' 支敌军'
+        : '战场侦察'
+    const text =
+      start && engagedGoal === open.at
+        ? '按 Z 拉近交战点，J 看夹击方向。按战区编组后选中集团军，Ctrl 加右键指定集火。'
+        : start
+          ? (room.rules ?? 0) >= 5
+            ? '框选部队，按 F 画防线或 A 画进攻线。按住 Shift 从空地拖画下一阶段。'
+            : '框选部队，按 F 画防线或 A 画进攻线。松开执行，房主点播放开始。'
+          : contact
+            ? '点选敌军查看估计兵力。可让炮兵在 2–4 格距离提供支援。'
+            : '深色区域在观察范围外。派骑兵前出，再点「展开侦察」获取敌情。'
+    return (
+      <section className="brief-dock">
+        <Portrait kind={pick.kind} />
+        <div>
+          <h3>{headline}</h3>
+          <p>{text}</p>
+        </div>
+        {open && (
+          <button className="pin-goal" onClick={() => focus(open.at)}>
+            <Target />
+            定位目标
+          </button>
+        )}
+        <button
+          onClick={() => {
+            o.choose(pick)
+            focus(pick.at)
+          }}
+        >
+          选中{pick.name}
+          <ChevronRight />
+        </button>
+      </section>
+    )
+  }
+  if (!o.own)
+    return (
+      <section className="brief-dock enemy-card">
+        <Crosshair />
+        <div>
+          <h3>
+            敌军 · {kinds[u.kind]}　{place(s, u.at)}
+          </h3>
+          <p>
+            目测兵力 {Math.max(1, u.hp - 24)}–{u.hp}% 。番号、补给和后续行动未知。
+          </p>
+        </div>
+        <button onClick={() => o.choose()}>
+          取消选中 <X />
+        </button>
+      </section>
+    )
+  const active = !u.autoAim && u.stance === actionByKind[u.kind]
+  const Special = u.kind === 'infantry' ? Shield : u.kind === 'cavalry' ? Binoculars : Crosshair
+  const cooldown = u.autoAim ? '' : waitFor(u, s.minute)
+  const remaining = (u.until ?? 0) - s.minute
+  const r = receipt && 'unitId' in receipt.order && receipt.order.unitId === u.id ? receipt : null
+  const end = u.path?.at(-1)
+  const land = (room.rules ?? 0) >= 5
+  const readout = s.battles?.find((b) => b.unitId === u.id)
+  const reorg = (u.regroupUntil ?? 0) > s.minute
+  const tail = u.waypoints?.length ?? 0
+  const msg = mode
+    ? target === null
+      ? mode === 'withdraw'
+        ? '选择相邻空格撤离，途中仍会受击'
+        : mode === 'barrage'
+          ? u.autoAim
+            ? '手动改瞄将重新校射 8 分钟，不重复消耗补给。注意避开友军。'
+            : explain.artillery
+          : '点选目标格预览，右键直接行军'
+      : o.invalid ||
+        place(s, target) + ' · ' + o.range + ' 格' + (s.visible?.[target] === false ? ' · 视野外' : '')
+    : r?.status === 'rejected' || r?.status === 'awaiting'
+      ? r.message
+      : reorg
+        ? '重整还需 ' + (u.regroupUntil! - s.minute) + ' 分钟 · 可按 R 撤至相邻空格'
+        : u.stance
+          ? status(u, s.minute, speed) +
+            (remaining > 0 ? ' · 余 ' + remaining + ' 分钟' : '') +
+            (u.stance === 'barrage' ? ' · ' + place(s, u.aim!) : '')
+          : u.autoBarrage && end === undefined
+            ? automaticStatus(s, u)
+            : readout
+              ? '正面 ' +
+                readout.width +
+                ' · ' +
+                [
+                  readout.supporting ? '超宽支援' : '',
+                  readout.flank ? '夹击' : '',
+                  readout.combined ? '步炮协同' : '',
+                  '战术与组织效率 ' + readout.power + '%（未计兵力）',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : u.fighting
+                ? '正在交战，若要移动请先选择撤离'
+                : end !== undefined
+                  ? (speed ? '行军中' : '已接令 · 待推进') +
+                    ' → ' +
+                    place(s, end) +
+                    ' · 预计 ' +
+                    clock(s.minute + travelTime(s, u)) +
+                    ' 抵达' +
+                    (tail ? ' · 后续 ' + tail + ' 站' : land ? ' · Shift + 右键续行' : '')
+                  : u.cutOff
+                    ? '补给中断，向己方据点靠拢'
+                    : s.minute === 0 && open
+                      ? '点选「' + place(s, open.at) + '」确认行军，或右键直接下令'
+                      : explain[u.kind]
+  return (
+    <section className="command-dock">
+      <Portrait kind={u.kind} />
+      <div className="readout">
+        <div className="readout-name">
+          <h3>{u.name}</h3>
+          <span>
+            {kinds[u.kind]} · {status(u, s.minute, speed)}
+          </span>
+          {u.cutOff && (
+            <b>
+              <TriangleAlert size={13} />
+              断供
+            </b>
+          )}
+          <button className="deselect" aria-label="取消选中" onClick={() => o.choose()}>
+            <X size={16} />
+          </button>
+        </div>
+        <div className={'vitals' + (land ? ' land-vitals' : '')}>
+          {[
+            ['兵力', u.hp],
+            ...(land ? [['组织', 100 - (u.disruption ?? 0)]] : []),
+            ['士气', u.morale],
+            ['补给', u.supply],
+          ].map(([t, v]) => (
+            <div key={t}>
+              <span>
+                {t}
+                <b>{v}</b>
+              </span>
+              <div>
+                <i style={{ width: v + '%' }} />
+              </div>
+            </div>
+          ))}
+        </div>
+        <OfficerBar unit={u} state={s} appoint={(n) => o.command('appoint', n)} />
+        {(s.funds?.[side] !== undefined || u.routed) && (
+          <Reinforcement state={s} side={side} unit={u} receipt={receipt}
+            reinforce={(_, amount) => o.command('reinforce', amount)} />
+        )}
+      </div>
+      <div className="issuing">
+        <div className="command-keys">
+          <button
+            aria-label="行军"
+            title={s.victoryTarget ? '单击选择目标，或右键目标格行军' : undefined}
+            disabled={u.routed || reorg}
+            aria-pressed={mode === 'move'}
+            onClick={() => o.aim('move')}
+          >
+            <Footprints />
+            行军<kbd>{s.victoryTarget ? '右键' : 'M'}</kbd>
+          </button>
+          <button
+            aria-pressed={active || mode === 'barrage'}
+            className="special"
+            title={explain[u.kind]}
+            disabled={u.routed || reorg || (!active && !!cooldown)}
+            aria-label={active ? '解除姿态' : u.autoAim ? '手动改瞄' : labels[actionByKind[u.kind]]}
+            onClick={o.special}
+          >
+            <Special />
+            {active ? '解除姿态' : u.autoAim ? '手动改瞄' : cooldown || labels[actionByKind[u.kind]]}
+            <kbd>Q</kbd>
+          </button>
+          <button aria-label="撤离" disabled={u.routed} aria-pressed={mode === 'withdraw'} onClick={() => o.aim('withdraw')}>
+            <MoveLeft />
+            撤离<kbd>R</kbd>
+          </button>
+          <button
+            aria-label="停止行军"
+            onClick={() => o.command(u.stance ? 'cancel' : 'move')}
+            disabled={u.routed || reorg || (!u.path?.length && !u.stance)}
+          >
+            <Square />
+            停止<kbd>S</kbd>
+          </button>
+        </div>
+        <div
+          className={'action-readback ' + (o.invalid || (!mode && r?.status === 'rejected') ? 'rejected' : '')}
+          role="status"
+        >
+          <span>
+            {u.routed
+              ? u.routTo === undefined ? '溃退中 · 等待可用的己方城镇' : '溃退至 ' + place(s, u.routTo) + ' 后重整'
+              : msg}
+          </span>
+          {mode ? (
+            <div>
+              <button onClick={o.reset}>取消</button>
+              {target !== null && (
+                <button className="confirm-action" disabled={!!o.invalid} onClick={o.confirm}>
+                  <Check size={13} />
+                  确认{labels[mode]}
+                </button>
+              )}
+            </div>
+          ) : tail > 0 ? (
+            <button title="撤回最后一个途经点 · Ctrl + Z" onClick={() => o.command('undo-waypoint')}>
+              撤回末站
+            </button>
+          ) : !speed && isHost && (u.path?.length || u.stance) ? (
+            <button className="start-advance" onClick={() => changeSpeed(1)}>
+              推进时间 <ChevronRight size={14} />
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  )
+}

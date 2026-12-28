@@ -1,0 +1,104 @@
+import { ArrowRight, Plus, Undo2 } from 'lucide-react'
+import { coords } from './common'
+import type { Formation } from './formation'
+import type { ArmyStage, State } from './types'
+import './operations.css'
+
+const tactics = [
+  ['careful', '稳进', '常规火力 85%，开火消耗 1 组织，节约补给'],
+  ['balanced', '均衡', '常规火力 100%，开火消耗 3 组织'],
+  ['assault', '强攻', '常规火力 120%，开火消耗 6 组织，多用 2 点补给'],
+] as const
+
+export function OperationsBar({ f, state }: { f: Formation; state: State }) {
+  const a = f.active
+  if (!f.landRules || !a) return null
+  const mode = a.mode
+  const line = mode === 'defend' ? a.front : a.offensive
+  const stages: ArmyStage[] = mode !== 'idle' && line ? [{ mode, line }, ...(a.queue ?? [])] : []
+  return (
+    <div className="operation-row">
+      <div className="battle-posture" role="group" aria-label="集团军战法">
+        {tactics.map(([key, n, hint]) => (
+          <button
+            key={key}
+            type="button"
+            title={hint}
+            aria-label={n + '战法'}
+            aria-pressed={(a.doctrine ?? 'balanced') === key}
+            disabled={f.busy}
+            onClick={() => f.issue(`doctrine-${key}`)}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+      {stages.length > 0 ? (
+        <div className="order-stages" aria-label="作战阶段">
+          {stages.map(({ mode, line }, i) => {
+            const goal = line.find((at) => state.cells[at].objective) ?? line[Math.floor(line.length / 2)]
+            const name = state.cells[goal].name || coords(goal, state.width)
+            const description = '第' + (i + 1) + '阶段 · ' + (mode === 'attack' ? '进攻' : '固守') + ' ' + name
+            return (
+              <button
+                key={i}
+                className={'order-stage ' + mode}
+                title={description + ' · 点击定位'}
+                aria-label={description}
+                aria-current={i === 0 ? 'step' : undefined}
+                onClick={() => f.focus(goal, line)}
+              >
+                <b>{i + 1}</b>
+                {mode === 'attack' ? '攻' : '守'}
+              </button>
+            )
+          })}
+          {f.queued < 3 && (
+            <button
+              className="push-stage"
+              disabled={f.busy}
+              title="追加进攻线 · Shift + A，追加防线 · Shift + F"
+              aria-label="追加阶段"
+              onClick={() => f.line('attack', true)}
+            >
+              <Plus size={13} />
+              <span>阶段</span>
+            </button>
+          )}
+          {f.queued > 0 && (
+            <>
+              <button
+                className="pop-stage"
+                title="撤回末段 · Ctrl + Z"
+                aria-label="撤回末段"
+                disabled={f.busy}
+                onClick={() => f.issue('undo-stage')}
+              >
+                <Undo2 size={14} />
+                <span>撤末</span>
+              </button>
+              <button
+                className="skip-stage"
+                title="提前进入下一阶段 · Shift + Enter"
+                aria-label="提前进入下一阶段"
+                disabled={a.paused || f.busy}
+                onClick={() => f.issue('next-stage')}
+              >
+                <span>提前执行</span>
+                <ArrowRight size={14} />
+              </button>
+            </>
+          )}
+        </div>
+      ) : (
+        <small>
+          {a.doctrine === 'assault'
+            ? '火力增强 · 消耗加快'
+            : a.doctrine === 'careful'
+              ? '保留组织 · 节约补给'
+              : '选战法，再画第一条线'}
+        </small>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,382 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Army, ArmyOrder, FieldOrders, LineMode, Room, Side, Unit } from './types'
+import type { Command, Receipt } from './session'
+import { sectorFor, sectorsFor } from './victory'
+import type { useOrders } from './Orders'
+import { playCue } from './sound'
+
+export function armyName(id: number) {
+  return '第' + '一二三四五六七八'[id - 1] + '集团军'
+}
+export function formationStatus(a: Army) {
+  if (a.mode === 'idle') return '待命'
+  if (a.paused) return '已暂停'
+  return a.mode === 'attack' ? '进攻' : '布防'
+}
+const slots = Array.from({ length: 8 }, (_, i) => i + 1)
+
+export function useFormation(
+  room: Room,
+  side: Side,
+  single: ReturnType<typeof useOrders>,
+  send: (command: Command) => void,
+  receipt: Receipt | null,
+  focus: (at: number, overview?: number[]) => void,
+  notify: (msg: string) => void,
+) {
+  const s = room.state
+  const own = s.units.filter((u) => u.side === side)
+  const armies = (s.armies ?? []).filter((a) => a.side === side).sort((a, b) => a.id - b.id)
+  const [activeId, setActiveId] = useState<number | null>(null)
+  const [batch, setBatch] = useState<string[]>([])
+  const [drawing, draw] = useState<LineMode | null>(null)
+  const [appending, setAppending] = useState(false)
+  const [box, setBox] = useState(false)
+  const pending = useRef<ArmyOrder | null>(null)
+  const active = armies.find((a) => a.id === activeId)
+  const landRules = (room.rules ?? 0) >= 5
+  const hasPlan = !!active && active.mode !== 'idle'
+  const queued = active?.queue?.length ?? 0
+  const group = own.filter((u) => (active?.members ?? batch).includes(u.id))
+  const ids = group.length ? group.map((u) => u.id) : single.own ? [single.sel!.id] : []
+  const available = slots.find((id) => !armies.some((a) => a.id === id))
+  const labels = sectorsFor(s)
+  const sectors = [0, 1, 2].map((n) => own.filter((u) => sectorFor(s, u.at) === n).length)
+  const canOrganize = !armies.length && !own.some((u) => u.general) && sectors.filter(Boolean).length > 1
+  function organize() {
+    if (canOrganize) order({ type: 'army', action: 'organize', armyId: 0 })
+  }
+  const owner = (id: string) => armies.find((a) => a.members.includes(id))
+  const busy = receipt?.order.type === 'army' && receipt.status === 'awaiting'
+  // 选中一支、临时选区、整军和未选中时的全军共用一个开关。
+  const guns = own.filter((u) => u.kind === 'artillery' && (!ids.length || ids.includes(u.id)))
+  const autoCount = guns.filter((u) => u.autoBarrage).length
+  const fireScope = active ? '本军' : ids.length === 1 ? '本部' : ids.length ? '所选' : '全军'
+  const fireBusy =
+    busy ||
+    (receipt?.status === 'awaiting' &&
+      receipt.order.type === 'tactic' &&
+      receipt.order.action === 'auto-barrage')
+  function toggleFire() {
+    if (!guns.length || fireBusy || drawing || s.winner) return
+    const enable = autoCount !== guns.length
+    if (!active && ids.length === 1) {
+      send({ type: 'tactic', unitId: guns[0].id, action: 'auto-barrage', target: enable ? 1 : 0 })
+      return
+    }
+    order({
+      type: 'army',
+      armyId: active?.id ?? 0,
+      action: enable ? 'fire-on' : 'fire-off',
+      ...(!active ? { unitIds: guns.map((u) => u.id) } : {}),
+    })
+  }
+  const isBatch = group.length > 0
+  const engaged = !!(isBatch || drawing)
+  const canIssue = ids.length > 0 && !!(active || available)
+  function clear() {
+    setActiveId(null)
+    setBatch([])
+    setBox(false)
+    draw(null)
+    setAppending(false)
+    pending.current = null
+  }
+  function selectSingle(u?: Unit) {
+    clear()
+    single.choose(u)
+  }
+  function selectArmy(a: Army, center = false) {
+    clear()
+    single.choose()
+    setActiveId(a.id)
+    if (center) {
+      const units = own.filter((u) => a.members.includes(u.id))
+      const commander = units.find((u) => u.fighting) ?? units[Math.floor(units.length / 2)]
+      if (commander) focus(commander.at)
+    }
+    playCue('select')
+  }
+  function select(unitIds: string[], additive = false) {
+    const next = new Set(additive ? ids : [])
+    for (const id of new Set(unitIds)) {
+      if (additive && next.has(id)) next.delete(id)
+      else next.add(id)
+    }
+    const members = own.filter((u) => next.has(u.id))
+    const same = armies.find(
+      (a) => a.members.length === members.length && a.members.every((id) => next.has(id)),
+    )
+    if (same) {
+      selectArmy(same)
+      return
+    }
+    if (members.length <= 1) {
+      selectSingle(members[0])
+      return
+    }
+    clear()
+    single.choose()
+    setBatch(members.map((u) => u.id))
+    playCue('select')
+  }
+  function order(cmd: ArmyOrder) {
+    if (s.winner || busy) return
+    pending.current = cmd
+    send(cmd)
+  }
+  function issue(action: ArmyOrder['action'], params: Partial<ArmyOrder> = {}) {
+    if (!active) return
+    if (action !== 'appoint') cancelInput()
+    order({ type: 'army', action, armyId: active.id, ...params })
+  }
+  function form() {
+    if (active || !ids.length) return
+    if (!available) {
+      notify('已编满 8 个集团军，可将选中的部队编入现有集团军')
+      return
+    }
+    order({ type: 'army', action: 'form', armyId: available, unitIds: ids })
+  }
+  function assign(a: Army) {
+    const additions = ids.filter((id) => !a.members.includes(id))
+    if (additions.length) order({ type: 'army', action: 'assign', armyId: a.id, unitIds: additions })
+  }
+  function line(mode: LineMode, append = false) {
+    if (!ids.length) {
+      notify('先框选己方部队，或从下方选择集团军')
+      return
+    }
+    if (!canIssue) {
+      notify('已编满 8 个集团军，请先选择一个集团军')
+      return
+    }
+    if (append && hasPlan && !canAppend()) return
+    const next = hasPlan && append
+    if (drawing === mode && next === appending) {
+      cancelInput()
+      return
+    }
+    single.reset()
+    setBox(false)
+    setAppending(next)
+    draw(mode)
+  }
+  function canAppend() {
+    if (!landRules) notify('房间使用旧版规则，不能追加阶段')
+    else if (queued >= 3) notify('已排满四个阶段，按 Ctrl + Z 撤回末段')
+    else return true
+    return false
+  }
+  function onDraw(
+    path: number[],
+    append = false,
+    mode: LineMode | null = drawing ?? (append ? 'attack' : null),
+  ) {
+    if (!mode || !canIssue) return
+    if (busy) {
+      notify('前一道军令正在同步，请稍后再画')
+      return
+    }
+    const later = (append || appending) && hasPlan
+    if (appending && !hasPlan) {
+      cancelInput()
+      notify('原计划已取消，请重新画线')
+      return
+    }
+    if (later && !canAppend()) return
+    if (!path.length || path.length > 96 || path.every((at) => s.cells[at]?.terrain === 'river')) {
+      notify('请画一条经过陆地或桥梁的线，最多 96 格')
+      return
+    }
+    order({
+      type: 'army',
+      action: later ? `queue-${mode}` : mode,
+      armyId: active?.id ?? available!,
+      line: path,
+      ...(!active ? { unitIds: ids } : {}),
+    })
+    cancelInput()
+  }
+  function cancelInput() {
+    draw(null)
+    setAppending(false)
+    setBox(false)
+  }
+  function cancel() {
+    if (drawing || box) cancelInput()
+    else if (isBatch) selectSingle()
+  }
+  function toggleBox() {
+    draw(null)
+    setAppending(false)
+    single.reset()
+    setBox((v) => !v)
+  }
+  // 仅处理本机仍在等待的命令。收到回执前玩家若已改选，保持新的选择。
+  useEffect(() => {
+    if (
+      !receipt ||
+      receipt.order.type !== 'army' ||
+      receipt.order !== pending.current ||
+      receipt.status === 'awaiting'
+    )
+      return
+    pending.current = null
+    if (receipt.status === 'rejected') return
+    const cmd = receipt.order
+    if (cmd.action === 'fire-on' || cmd.action === 'fire-off') return
+    if (cmd.action === 'queue-attack' || cmd.action === 'queue-defend') {
+      notify('已追加' + (cmd.action === 'queue-attack' ? '进攻线' : '防线') + '，当前阶段站稳后执行')
+    } else if (cmd.action === 'undo-stage') notify('已撤回末段，当前任务照常执行')
+    if (cmd.action === 'organize') {
+      clear()
+      single.choose()
+      notify(
+        armies
+          .map((a) => labels[a.id - 1] + ' · 第' + a.id + '军 ' + a.members.length + ' 支')
+          .join('　'),
+      )
+      return
+    }
+    const a = armies.find((item) => item.id === cmd.armyId)
+    if (!a) {
+      clear()
+      return
+    }
+    if (cmd.unitIds && cmd.action !== 'remove') selectArmy(a)
+  }, [receipt])
+  useEffect(() => {
+    if (s.winner || (activeId !== null && !active) || (!ids.length && drawing)) clear()
+  }, [s.winner, activeId, active?.id, ids.length, drawing])
+  function handleCell(at: number, right: boolean, append = false) {
+    if (s.winner) return false
+    if (drawing) {
+      if (right) cancel()
+      else onDraw([at], append)
+      return true
+    }
+    if (!right && !single.mode && !single.own && !s.units.some((u) => u.at === at)) {
+      const plans = armies.filter(
+        (a) =>
+          a.front?.includes(at) ||
+          a.offensive?.includes(at) ||
+          a.queue?.some((stage) => stage.line.includes(at)),
+      )
+      if (plans.length) {
+        const index = plans.findIndex((a) => a === active)
+        selectArmy(plans[(index + 1) % plans.length])
+        return true
+      }
+    }
+    if (!isBatch) return false
+    if (right) onDraw([at], append, append ? 'attack' : 'defend')
+    else selectSingle(s.units.find((u) => u.at === at))
+    return true
+  }
+  function hotkey(e: KeyboardEvent) {
+    if (s.winner || e.altKey || e.metaKey) return false
+    const k = e.key.toLowerCase()
+    if (e.ctrlKey) {
+      if (k === 'z' && !e.shiftKey && active && queued && !drawing) {
+        issue('undo-stage')
+        return true
+      }
+      if (k !== 'a') return false
+      select(own.map((u) => u.id))
+      return true
+    }
+    if (k === 'escape' && (engaged || box)) {
+      cancel()
+      return true
+    }
+    if (k === 'b') {
+      toggleBox()
+      return true
+    }
+    if (k === 't' && guns.length && !single.mode && !drawing) {
+      toggleFire()
+      return true
+    }
+    if (/^[1-8]$/.test(k)) {
+      const a = armies.find((a) => a.id === Number(k))
+      if (a) selectArmy(a, true)
+      return true
+    }
+    if (k === 'g') {
+      form()
+      return true
+    }
+    if (k === 'f' || k === 'a') {
+      line(k === 'f' ? 'defend' : 'attack', e.shiftKey)
+      return true
+    }
+    if (k === 'enter' && e.shiftKey && active && queued && !drawing) {
+      if (active.paused) notify('先恢复计划才能进入下一阶段')
+      else issue('next-stage')
+      return true
+    }
+    if (k === 'c' && ids.length) {
+      const positions = own.filter((u) => ids.includes(u.id)).map((u) => u.at)
+      focus(positions[0], positions)
+      return true
+    }
+    if (k === 's' && active && active.mode !== 'idle') {
+      issue(active.paused ? 'resume' : 'pause')
+      return true
+    }
+    return false
+  }
+  const field: FieldOrders = {
+    appending,
+    quickStage: landRules && hasPlan && !box ? 'attack' : undefined,
+    selected: isBatch || drawing ? ids : [],
+    activeId: active?.id ?? null,
+    drawing,
+    box,
+    onSelect: select,
+    onDraw,
+    cancel,
+  }
+  return {
+    landRules,
+    queued,
+    appending,
+    focus,
+    armies,
+    active,
+    own,
+    ids,
+    group,
+    drawing,
+    box,
+    field,
+    engaged,
+    owner,
+    isBatch,
+    canIssue,
+    busy,
+    available,
+    selectSingle,
+    selectArmy,
+    select,
+    issue,
+    form,
+    assign,
+    line,
+    cancel,
+    toggleBox,
+    hotkey,
+    handleCell,
+    canOrganize,
+    sectors,
+    labels,
+    organize,
+    guns,
+    autoCount,
+    fireScope,
+    fireBusy,
+    toggleFire,
+  }
+}
+export type Formation = ReturnType<typeof useFormation>

@@ -1,0 +1,135 @@
+package engine
+
+type Cell struct {
+	Terrain   string `json:"terrain"`
+	Name      string `json:"name,omitempty"`
+	Road      bool   `json:"road,omitempty"`
+	Objective bool   `json:"objective,omitempty"`
+	Owner     string `json:"owner,omitempty"`
+	VP        int    `json:"vp,omitempty"`
+	HQ        string `json:"hq,omitempty"`
+	Sea       bool   `json:"sea,omitempty"`
+}
+type Unit struct {
+	Waypoints    []int   `json:"waypoints,omitempty"`
+	Disruption   int     `json:"disruption,omitempty"`
+	Routed       bool    `json:"routed,omitempty"`
+	RoutTo       *int    `json:"routTo,omitempty"`
+	RegroupUntil int     `json:"regroupUntil,omitempty"`
+	AutoBarrage  bool    `json:"autoBarrage,omitempty"`
+	AutoAim      bool    `json:"autoAim,omitempty"`
+	XP           int     `json:"xp,omitempty"`
+	General      int     `json:"general,omitempty"`
+	Stance       string  `json:"stance,omitempty"`
+	Until        int     `json:"until,omitempty"`
+	Aim          int     `json:"aim"`
+	ReadyAt      int     `json:"readyAt,omitempty"`
+	CutOff       bool    `json:"cutOff,omitempty"`
+	ID           string  `json:"id"`
+	Name         string  `json:"name"`
+	Side         string  `json:"side"`
+	Kind         string  `json:"kind"`
+	At           int     `json:"at"`
+	HP           int     `json:"hp"`
+	Morale       int     `json:"morale"`
+	Supply       int     `json:"supply"`
+	Path         []int   `json:"path"`
+	Progress     float64 `json:"progress"`
+	Fighting     bool    `json:"fighting"`
+}
+type Scenario struct {
+	VictoryTarget int    `json:"victoryTarget,omitempty"`
+	Theater       string `json:"theater,omitempty"`
+	Name          string `json:"name"`
+	Width         int    `json:"width"`
+	Height        int    `json:"height"`
+	Cells         []Cell `json:"cells"`
+	Units         []Unit `json:"units"`
+}
+type Event struct {
+	Audience string `json:"audience,omitempty"`
+	From     *int   `json:"from,omitempty"`
+	At       *int   `json:"at,omitempty"`
+	Minute   int    `json:"minute"`
+	Text     string `json:"text"`
+}
+type Contact struct {
+	At     int    `json:"at"`
+	Kind   string `json:"kind"`
+	Minute int    `json:"minute"`
+}
+type IntelLog struct {
+	Seen map[string]Contact `json:"seen"`
+}
+type Muster struct {
+	Side    string `json:"side"`
+	At      int    `json:"at"`
+	Until   int    `json:"until"`
+	ReadyAt int    `json:"readyAt"`
+}
+
+type ArmyStage struct {
+	Mode string `json:"mode"`
+	Line []int  `json:"line"`
+}
+
+// 只在己方视图中计算，与推进军令使用同一套判据。
+type StageProgress struct {
+	Reason string `json:"reason"`
+	Ready  int    `json:"ready"`
+	Need   int    `json:"need"`
+	At     *int   `json:"at,omitempty"`
+}
+
+// 战斗读数由本方可见信息计算，不写入权威存档。
+type BattleInfo struct {
+	UnitID     string `json:"unitId"`
+	At         int    `json:"at"`
+	Width      int    `json:"width"`
+	Supporting bool   `json:"supporting,omitempty"`
+	Flank      bool   `json:"flank,omitempty"`
+	Combined   bool   `json:"combined,omitempty"`
+	Power      int    `json:"power"`
+}
+
+// 用阵营和槽号定位集团军。作战计划只包含该阵营可见的信息。
+type Army struct {
+	Progress  *StageProgress `json:"progress,omitempty"`
+	FireAt    *int           `json:"fireAt,omitempty"`
+	Queue     []ArmyStage    `json:"queue,omitempty"`
+	Doctrine  string         `json:"doctrine,omitempty"`
+	ID        int            `json:"id"`
+	Side      string         `json:"side"`
+	Members   []string       `json:"members"`
+	General   int            `json:"general"`
+	Front     []int          `json:"front,omitempty"`
+	Offensive []int          `json:"offensive,omitempty"`
+	Mode      string         `json:"mode"`
+	Paused    bool           `json:"paused"`
+	Targets   map[string]int `json:"targets,omitempty"`
+	Manual    []string       `json:"manual,omitempty"`
+}
+type ArmyOrder struct {
+	ArmyID  int      `json:"armyId"`
+	Action  string   `json:"action"`
+	UnitIDs []string `json:"unitIds,omitempty"`
+	Line    []int    `json:"line,omitempty"`
+	General int      `json:"general"`
+}
+type State struct {
+	Scenario
+	Settlement  *Settlement          `json:"settlement,omitempty"`
+	Funds       map[string]int       `json:"funds,omitempty"`
+	Battles     []BattleInfo         `json:"battles,omitempty"`
+	Armies      []Army               `json:"armies,omitempty"`
+	Musters     []Muster             `json:"musters,omitempty"`
+	Intel       map[string]*IntelLog `json:"intel,omitempty"`
+	Visible     []bool               `json:"visible,omitempty"`
+	Contacts    []Contact            `json:"contacts,omitempty"`
+	HoldSide    string               `json:"holdSide"`
+	HoldMinutes int                  `json:"holdMinutes"`
+	Minute      int                  `json:"minute"`
+	Winner      string               `json:"winner"`
+	Surrendered string               `json:"surrendered,omitempty"`
+	Events      []Event              `json:"events"`
+}

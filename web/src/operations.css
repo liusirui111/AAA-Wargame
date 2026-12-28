@@ -1,0 +1,163 @@
+.formation-actions:has(.operation-row) {
+  container: orders / inline-size;
+}
+.formation-actions:has(.operation-row) .formation-keys button {
+  min-height: 34px;
+}
+.formation-actions:has(.operation-row) .plan-note {
+  margin-top: 5px;
+  min-height: 19px;
+  font-size: 12px;
+}
+.stage-status {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stage-status button {
+  margin-left: 5px;
+  color: var(--gold-hi);
+}
+.operation-row,
+.order-stages,
+.battle-posture,
+.order-stages button,
+.battle-posture button {
+  display: flex;
+  align-items: center;
+}
+.operation-row {
+  gap: 13px;
+  margin-top: 7px;
+  color: #dce4d5;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.operation-row small {
+  font-size: 12px;
+  color: #b7c3b6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.battle-posture {
+  border: 1px solid #ddc99159;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.battle-posture button {
+  height: 24px;
+  padding-inline: 10px;
+  background: #0b1d175e;
+  border-inline-end: 1px solid #fff1da29;
+}
+.battle-posture button:last-child {
+  border: 0;
+}
+.battle-posture button[aria-pressed='true'] {
+  color: #142318;
+  background: #dfc38d;
+  font-weight: 600;
+}
+.battle-posture button[aria-pressed='true']:first-child {
+  background: #9cd4bf;
+}
+.battle-posture button[aria-pressed='true']:last-child {
+  background: #f1a680;
+}
+.order-stages {
+  gap: 5px;
+  flex: 1;
+}
+.order-stages button {
+  justify-content: center;
+  gap: 4px;
+  min-height: 26px;
+  padding-inline: 7px;
+  background: #b7c2a910;
+  border: 1px solid #cdc9ab4a;
+  border-radius: 2px;
+}
+.order-stages .order-stage {
+  border-style: dashed;
+  color: #d1dbcf;
+}
+.order-stages .order-stage b {
+  font:
+    700 14px Georgia,
+    serif;
+  color: #f6b396;
+}
+.order-stage.defend b {
+  color: #a1dfd0;
+}
+.order-stages .order-stage[aria-current] {
+  border: 1px solid #dfca94bc;
+  background: #d3b16429;
+  color: #fff4d3;
+}
+.order-stages .push-stage {
+  color: #f2d597;
+}
+.order-stages .pop-stage {
+  margin-left: auto;
+}
+.order-stages .skip-stage {
+  color: #ffdf97;
+}
+.operation-row button:hover:enabled:not([aria-pressed='true']) {
+  border-color: #efe2b1;
+  background: #ddd0a438;
+  color: #fff0c4;
+}
+.operation-row button:disabled {
+  opacity: 0.45;
+}
+@container orders (max-width:595px) {
+  .operation-row {
+    gap: 8px;
+  }
+  .order-stages {
+    gap: 4px;
+  }
+  .operation-row button {
+    padding-inline: 6px;
+  }
+  .pop-stage span,
+  .skip-stage span {
+    display: none;
+  }
+}
+@container orders (max-width:430px) {
+  .operation-row {
+    font-size: 11px;
+    gap: 6px;
+  }
+  .order-stages {
+    gap: 3px;
+  }
+  .operation-row button {
+    padding-inline: 4px;
+    gap: 2px;
+  }
+  .push-stage span {
+    display: none;
+  }
+}
+@container orders (max-width:310px) {
+  .operation-row {
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+  .battle-posture {
+    flex-shrink: 0;
+  }
+}
+@media (max-height: 600px) {
+  .operation-row {
+    margin-top: 4px;
+  }
+  .formation-actions:has(.operation-row) .formation-keys button {
+    min-height: 27px;
+  }
+}

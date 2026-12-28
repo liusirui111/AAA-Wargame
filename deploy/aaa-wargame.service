@@ -1,0 +1,28 @@
+[Unit]
+Description=Frontline 1914 real-time game server
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=aaa-wargame
+StateDirectoryMode=0700
+WorkingDirectory=/opt/aaa-wargame/current
+ExecStart=/opt/aaa-wargame/current/wargame -web web -addr 127.0.0.1:19146 -data /var/lib/aaa-wargame/rooms
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+MemoryMax=384M
+TasksMax=96
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

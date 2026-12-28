@@ -1,0 +1,383 @@
+import { useState } from 'react'
+import { Building2, ChevronRight, Flag, Medal, Package, Search, Shield, Swords } from 'lucide-react'
+import { coords, grounds, Modal } from './common'
+import type { Army, Side, State, Unit } from './types'
+import { armyName } from './formation'
+import { cityName, factionFor, opposing, pointsFor } from './victory'
+import './staff.css'
+
+const specialties = [
+  { icon: Swords, bonus: '攻击 +15%' },
+  { icon: Shield, bonus: '所受伤害 −15%' },
+  { icon: Package, bonus: '每轮开火少消耗 2 补给' },
+]
+
+export const officers = {
+  blue: [
+    { name: '莱昂·瓦勒纳', bio: '由步兵连长升任，习惯把预备队留到交战最紧的一刻。' },
+    { name: '伊蕾娜·莫尔塞', bio: '曾负责河镇守备，擅长组织轮换，让守军稳住阵地。' },
+    { name: '埃米尔·德桑瓦', bio: '铁路调度官出身，能够用有限的车队维持前线补给。' },
+  ],
+  red: [
+    { name: '奥斯卡·芬岑', bio: '早年领过骑兵队，善于让分散的部队在同一时刻投入战斗。' },
+    { name: '格蕾塔·施泰伦', bio: '曾任工兵教官，专长是阵地布置与守军轮换。' },
+    { name: '马提亚斯·霍尔文', bio: '由军需部门调任，熟悉各路车队的载量和周转时间。' },
+  ],
+} satisfies Record<Side, { name: string; bio: string }[]>
+
+const easternOfficers: typeof officers = {
+  blue: [
+    { name: '米哈伊尔·韦利科夫', bio: '曾在维尔纳带领步兵，喜欢让先遣队摸清林间通路，再把预备队投入缺口。' },
+    { name: '安德烈·德罗宁', bio: '在科夫诺负责要塞守备，熟悉河岸阵地和轮换，能为退下来的部队争取整顿时间。' },
+    { name: '谢尔盖·维利亚申', bio: '华沙军区铁路军需官出身，按车站的卸载能力分配列车和马车。' },
+  ],
+  red: [
+    { name: '康拉德·冯·埃伦费尔', bio: '由东普鲁士步兵团调任，擅长让各纵队按约定时刻会合，在局部集中火力。' },
+    { name: '马特亚什·科瓦罗茨', bio: '曾在加利西亚指挥工兵，熟悉河谷与木桥，常把后备阵地布置在山脊背面。' },
+    { name: '弗朗茨·施托尔纳', bio: '克拉科夫军需处出身，擅长在铁路终点调集车队，为离开干线的部队持续送补给。' },
+  ],
+}
+
+export function officersFor(state: Pick<State, 'theater'>) {
+  return state.theater === 'east' ? easternOfficers : officers
+}
+
+function OfficerAppointment({
+  command,
+  state,
+  appoint,
+}: {
+  command: Army | Unit
+  state: State
+  appoint: (n: number) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const isArmy = 'members' in command
+  const general = command.general ?? 0
+  const roster = officersFor(state)[command.side]
+  const current = roster[general - 1]
+  const name = isArmy ? armyName(command.id) : command.name
+  const title = isArmy ? '任命集团军将领' : '任命将领'
+  const blocked = state.winner ? '战局已结束' : !isArmy && command.fighting ? '所选部队正在交战' : ''
+  const armies = (state.armies ?? []).filter((army) => army.side === command.side)
+  const members = new Set(armies.flatMap((army) => army.members))
+  const close = () => setOpen(false)
+  const choose = (n: number) => {
+    appoint(n)
+    close()
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className={isArmy ? 'staff-appoint staff-army-appoint' : 'staff-appoint'}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={(isArmy ? name + ' · ' : '') + title + (current ? '，现任' + current.name : '')}
+        onClick={() => setOpen(true)}
+      >
+        {isArmy && <Flag size={14} aria-hidden="true" />}
+        <span>{current?.name ?? (isArmy ? '未任命将领' : '任命将领')}</span>
+        <ChevronRight size={13} aria-hidden="true" />
+      </button>
+      {open && (
+        <Modal title={title} close={close}>
+          <div className="staff-dossier">
+            <p className="staff-context">
+              <strong>{name}</strong>
+              <span>
+                {blocked ||
+                  (isArmy ? '加成由全军共享，转任会解除将领原职。' : '将领可在独立部队和集团军之间转任。')}
+              </span>
+            </p>
+            <ul className="staff-roster">
+              {roster.map((officer, index) => {
+                const number = index + 1
+                const { icon: Icon, bonus } = specialties[index]
+                const army = armies.find((a) => a.general === number)
+                const unit = state.units.find(
+                  (u) => u.side === command.side && u.general === number && !members.has(u.id),
+                )
+                const holder = army ? armyName(army.id) : unit?.name
+                const selected = general === number
+                const armyFighting =
+                  !isArmy &&
+                  army &&
+                  state.units.some((u) => u.side === command.side && u.fighting && army.members.includes(u.id))
+                const transferBlocked = armyFighting
+                  ? '现任集团军有部队正在交战'
+                  : unit?.fighting
+                    ? '现任部队正在交战'
+                    : ''
+                const locked = blocked || transferBlocked
+                return (
+                  <li key={officer.name} className="staff-officer" data-current={selected}>
+                    <span className="staff-badge">
+                      <Icon size={19} aria-hidden="true" />
+                    </span>
+                    <div className="staff-details">
+                      <h3>{officer.name}</h3>
+                      <strong>{bonus}</strong>
+                      <p>{officer.bio}</p>
+                      {holder && !selected && (
+                        <small>
+                          现任 · {holder}
+                          {transferBlocked ? ' · 交战中' : ''}
+                        </small>
+                      )}
+                    </div>
+                    {selected ? (
+                      <span className="staff-current">现任</span>
+                    ) : (
+                      <button
+                        className="staff-action"
+                        type="button"
+                        disabled={!!locked}
+                        title={locked || undefined}
+                        aria-label={(holder ? '转任' : '任命') + officer.name}
+                        onClick={() => choose(number)}
+                      >
+                        {holder ? '转任' : '任命'}
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+            {current && (
+              <button className="staff-dismiss" type="button" disabled={!!blocked} onClick={() => choose(0)}>
+                解除 {current.name} 的任命
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}
+
+export function ArmyOfficer({
+  army,
+  state,
+  appoint,
+}: {
+  army: Army
+  state: State
+  appoint: (n: number) => void
+}) {
+  return <OfficerAppointment key={army.side + ':' + army.id} command={army} state={state} appoint={appoint} />
+}
+
+export function OfficerBar({
+  unit,
+  state,
+  appoint,
+}: {
+  unit: Unit
+  state: State
+  appoint: (n: number) => void
+}) {
+  const xp = unit.xp ?? 0
+  const level = Math.floor(xp / 25)
+  const army = state.armies?.find((a) => a.side === unit.side && a.members.includes(unit.id))
+  const commander = army && officersFor(state)[unit.side][army.general - 1]
+
+  return (
+    <div className="staff-bar">
+      <span className="staff-level" title={'经验 ' + xp + ' / 100 · 攻击 +' + level * 5 + '%'}>
+        <Medal size={13} aria-hidden="true" />
+        {level} 级
+      </span>
+      <span className="staff-meter">
+        <meter min={0} max={100} value={xp} aria-label="部队经验" />
+        <span>{xp}/100</span>
+      </span>
+      {army ? (
+        <span className="staff-appoint staff-inherited" title={'由' + armyName(army.id) + '任命将领'}>
+          <Flag size={12} aria-hidden="true" />
+          <span>{commander?.name ?? '由集团军任命'}</span>
+        </span>
+      ) : (
+        <OfficerAppointment key={unit.side + ':' + unit.id} command={unit} state={state} appoint={appoint} />
+      )}
+    </div>
+  )
+}
+
+const trainingMinutes = 45
+const cooldownMinutes = 180
+const trainingLimit = 2
+const armyLimit = 32
+const townFilters = { all: '全部', headquarters: '战略中枢', recruitable: '可征兵', enemy: '敌控' }
+type TownFilter = keyof typeof townFilters
+
+export function TownList({
+  state,
+  side,
+  focus,
+  recruit,
+}: {
+  state: State
+  side: Side
+  focus: (at: number) => void
+  recruit: (at: number) => void
+}) {
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<TownFilter>('all')
+  const factions = factionFor(state)
+  const weighted = (state.victoryTarget ?? 0) > 0
+  const searchable = weighted || state.width >= 40 || state.height >= 30
+  const musters = (state.musters ?? []).filter((m) => m.side === side)
+  const trainingCount = musters.filter((m) => m.until > 0).length
+  const unitCount = state.units.filter((unit) => unit.side === side).length
+  const recruitBlocked =
+    state.winner || unitCount === 0
+      ? '战局已结束'
+      : trainingCount >= trainingLimit
+        ? '训练名额已满'
+        : unitCount + trainingCount >= armyLimit
+          ? '部队名额已满'
+          : ''
+  const objectives = state.cells.flatMap((cell, at) => {
+    if (!cell.objective) return []
+    const ownTown = cell.terrain === 'town' && cell.owner === side
+    const record = ownTown ? musters.find((m) => m.at === at) : undefined
+    const training = !!record && record.until > 0
+    const remaining = training ? Math.max(0, record.until - state.minute) : 0
+    const cooling = record ? Math.max(0, record.readyAt - state.minute) : 0
+    const canRecruit = ownTown && !training && !cooling && !recruitBlocked
+    const rank = canRecruit ? 0 : training ? 1 : ownTown ? 2 : 3
+    return [{ at, cell, name: cityName(cell, at), ownTown, training, remaining, cooling, canRecruit, rank }]
+  })
+  objectives.sort((a, b) => a.rank - b.rank || (weighted
+    ? Number(!!b.cell.hq) - Number(!!a.cell.hq) || pointsFor(b.cell) - pointsFor(a.cell)
+    : 0))
+  const needle = query.trim().normalize('NFKC').toLowerCase()
+  const shown = searchable ? objectives.filter((objective) => {
+    if (!objective.name.normalize('NFKC').toLowerCase().includes(needle)) return false
+    if (filter === 'headquarters') return !!objective.cell.hq
+    if (filter === 'recruitable') return objective.canRecruit
+    if (filter === 'enemy') return objective.cell.owner === opposing(side)
+    return true
+  }) : objectives
+
+  return (
+    <div className="staff-towns">
+      {searchable && (
+        <div className="staff-town-controls">
+          <label className="staff-town-search">
+            <Search size={14} aria-hidden="true" />
+            <input type="search" aria-label="查找城市或据点" placeholder="查找城市或据点"
+              value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          <div className="staff-town-filters" role="group" aria-label="据点筛选">
+            {(Object.keys(townFilters) as TownFilter[]).map((key) => (
+              <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
+                {townFilters[key]}
+              </button>
+            ))}
+          </div>
+          <small className="staff-town-count" role="status">{shown.length} / {objectives.length} 个据点</small>
+        </div>
+      )}
+      {objectives.some((objective) => objective.ownTown) && (
+        <div className="staff-muster-summary">
+          <span>
+            训练{' '}
+            <b>
+              {trainingCount}/{trainingLimit}
+            </b>
+          </span>
+          <span>
+            部队{' '}
+            <b>
+              {unitCount}/{armyLimit}
+            </b>
+          </span>
+        </div>
+      )}
+      {shown.length ? (
+        <ul className="staff-objectives">
+          {shown.map(({ at, cell, name, ownTown, training, remaining, cooling, canRecruit }) => {
+            const Icon = cell.terrain === 'town' ? Building2 : Flag
+            return (
+              <li key={at} className="staff-objective" data-own-town={ownTown}>
+                <button
+                  type="button"
+                  className="staff-locate"
+                  aria-label={'定位' + name}
+                  title={'定位' + name}
+                  onClick={() => focus(at)}
+                >
+                  <span className="staff-town-sign">
+                    <Icon size={17} aria-hidden="true" />
+                  </span>
+                  <span className="staff-town-name">
+                    <strong>{name}</strong>
+                    <small>
+                      {grounds[cell.terrain]} · {coords(at, state.width)}
+                    </small>
+                    {weighted && (
+                      <span className="staff-town-values">
+                        <span className="staff-victory-points">{pointsFor(cell)} 分</span>
+                        {cell.hq && <span className="staff-hq">{factions[cell.hq]}战略中枢</span>}
+                      </span>
+                    )}
+                  </span>
+                  <span className="staff-owner" data-side={cell.owner || 'neutral'}>
+                    {weighted && <small>控制方</small>}
+                    {cell.owner ? factions[cell.owner] : '中立'}
+                  </span>
+                  <ChevronRight size={14} aria-hidden="true" />
+                </button>
+                {ownTown && (
+                  <div className="staff-muster">
+                    {training ? (
+                      <div className="staff-training">
+                        <span>{remaining ? '步兵训练中' : '训练完成 · 等待部署'}</span>
+                        {remaining > 0 && <span>余 {remaining} 分钟</span>}
+                        <progress
+                          aria-label={name + '步兵训练进度'}
+                          max={trainingMinutes}
+                          value={Math.max(0, trainingMinutes - remaining)}
+                        />
+                      </div>
+                    ) : (
+                      <>
+                        <span>
+                          {cooling
+                            ? '征兵冷却 · 余 ' + cooling + ' 分钟'
+                            : recruitBlocked || '训练步兵 · 45 分钟'}
+                        </span>
+                        <button
+                          type="button"
+                          className="staff-action"
+                          disabled={!canRecruit}
+                          aria-label={'在' + name + '征兵'}
+                          title={
+                            canRecruit
+                              ? '步兵：兵力 70，士气 75，补给 80。冷却从开训起 ' + cooldownMinutes + ' 分钟。'
+                              : undefined
+                          }
+                          onClick={() => recruit(at)}
+                        >
+                          征兵
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="staff-empty">
+          {!objectives.length ? '本地图没有据点' : filter === 'recruitable' && !needle
+            ? '当前没有可立即征兵的城镇' : '没有符合条件的据点'}
+        </p>
+      )}
+    </div>
+  )
+}

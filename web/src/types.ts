@@ -1,0 +1,183 @@
+export type Side = 'red' | 'blue'
+export type Terrain = 'plain' | 'forest' | 'hill' | 'river' | 'bridge' | 'town' | 'trench'
+export type Kind = 'infantry' | 'cavalry' | 'artillery'
+export interface Cell {
+  vp?: number
+  hq?: Side
+  sea?: boolean
+  terrain: Terrain
+  name?: string
+  road?: boolean
+  objective?: boolean
+  owner?: Side | ''
+}
+export interface Unit {
+  routed?: boolean
+  routTo?: number
+  waypoints?: number[]
+  disruption?: number
+  regroupUntil?: number
+  xp?: number
+  general?: number
+  autoBarrage?: boolean
+  autoAim?: boolean
+  stance?: 'dig' | 'scout' | 'barrage' | 'withdraw'
+  until?: number
+  aim?: number
+  readyAt?: number
+  cutOff?: boolean
+  id: string
+  name: string
+  side: Side
+  kind: Kind
+  at: number
+  hp: number
+  morale: number
+  supply: number
+  path: number[] | null
+  progress: number
+  fighting: boolean
+}
+export interface Scenario {
+  theater?: 'east'
+  victoryTarget?: number
+  name: string
+  width: number
+  height: number
+  cells: Cell[]
+  units: Unit[]
+}
+export type ArmyMode = 'idle' | 'defend' | 'attack'
+export type LineMode = 'defend' | 'attack'
+export type Doctrine = 'balanced' | 'assault' | 'careful'
+export type ArmyStage = { mode: LineMode; line: number[] }
+export type BattleInfo = {
+  unitId: string
+  at: number
+  width: number
+  supporting?: boolean
+  flank?: boolean
+  combined?: boolean
+  power: number
+}
+export interface Army {
+  fireAt?: number
+  progress?: {
+    reason: 'objective' | 'contact' | 'anchor' | 'assembly' | 'unavailable' | 'paused' | 'ready'
+    ready: number
+    need: number
+    at?: number
+  }
+  queue?: ArmyStage[]
+  doctrine?: Exclude<Doctrine, 'balanced'>
+  id: number
+  side: Side
+  members: string[]
+  general: number
+  front?: number[]
+  offensive?: number[]
+  mode: ArmyMode
+  paused: boolean
+  targets?: Record<string, number>
+  manual?: string[]
+}
+export type ArmyOrder = {
+  type: 'army'
+  armyId: number
+  action:
+    | 'organize'
+    | 'fire-on'
+    | 'fire-off'
+    | 'focus-fire'
+    | 'clear-focus'
+    | 'form'
+    | 'assign'
+    | 'remove'
+    | 'disband'
+    | 'appoint'
+    | 'defend'
+    | 'attack'
+    | 'queue-attack'
+    | 'queue-defend'
+    | 'undo-stage'
+    | 'next-stage'
+    | 'doctrine-balanced'
+    | 'doctrine-assault'
+    | 'doctrine-careful'
+    | 'pause'
+    | 'resume'
+    | 'clear'
+  unitIds?: string[]
+  line?: number[]
+  general?: number
+}
+export interface FieldOrders {
+  proposal?: { target: number; line: number[]; mode: LineMode; armyId: number; append?: boolean }
+  appending?: boolean
+  quickStage?: LineMode
+  selected: string[]
+  activeId: number | null
+  drawing: LineMode | null
+  box: boolean
+  onSelect: (ids: string[], additive: boolean) => void
+  onDraw: (line: number[], append?: boolean) => void
+  cancel: () => void
+}
+// 仅记录创建时覆盖的条件。省略沿用剧本，显式零表示关闭。
+export type Settlement = { scoreTarget?: number; timeLimit?: number; holdMinutes?: number }
+export interface State extends Scenario {
+  settlement?: Settlement
+  funds?: Partial<Record<Side, number>>
+  surrendered?: Side
+  battles?: BattleInfo[]
+  armies?: Army[]
+  musters?: { side: Side; at: number; until: number; readyAt: number }[]
+  visible?: boolean[]
+  contacts?: { at: number; kind: Kind; minute: number }[]
+  holdSide: Side | ''
+  holdMinutes: number
+  minute: number
+  winner: Side | 'draw' | ''
+  events: { minute: number; text: string; at?: number; from?: number }[] | null
+}
+export interface MapProps {
+  terrainOnly?: boolean
+  miniatures?: boolean
+  overlay?: 'normal' | 'supply' | 'frontage'
+  field?: FieldOrders
+  aimMode?: 'move' | 'barrage' | 'withdraw' | null
+  plannedAt?: number | null
+  scenario: Scenario
+  selectedId: string | null
+  side: Side
+  grid: boolean
+  editing: boolean
+  focus: {
+    action: 'in' | 'out' | 'reset' | 'center' | 'locate'
+    at?: number
+    overview?: number[]
+    closeUp?: boolean
+    seq: number
+  } | null
+  onCell: (index: number, rightClick: boolean, append?: boolean, concentrate?: boolean) => void
+  onHover: (index: number | null) => void
+  onZoom?: (scale: number) => void
+  onViewport?: (bounds: { x: number; y: number; width: number; height: number }) => void
+}
+export interface Player {
+  id: string
+  name: string
+  side: Side
+  online: boolean
+}
+export interface Room {
+  surrenderVotes?: string[]
+  rules?: number
+  type: 'state'
+  code: string
+  hostId: string
+  solo: boolean
+  speed: number
+  players: Player[]
+  state: State
+}

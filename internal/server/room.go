@@ -1,0 +1,356 @@
+package server
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/gorilla/websocket"
+	"wargame/internal/engine"
+)
+
+type room struct {
+	mu                   sync.Mutex
+	dir, code, hostID    string
+	solo, removed, dirty bool
+	speed                int
+	seats                []seat
+	state                *engine.State
+	lastActive           time.Time
+}
+
+// 只把凭证摘要写入存档。连接对象属于当前进程，不参与序列化。
+type seat struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Side   string `json:"side"`
+	Digest string `json:"digest"`
+	conn   *client
+	// 意愿仅在本次连接期间有效，不写入存档。
+	voted bool
+}
+
+func checkPlayer(name, side string) string {
+	if name == "" || utf8.RuneCountInString(name) > 20 || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return "invalid name"
+	}
+	if side != "blue" && side != "red" {
+		return "invalid side"
+	}
+	return ""
+}
+
+func digest(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// 下列房间内的成员变更都在房间锁内完成，写盘成功后才向客户端确认。
+func (r *room) admit(c *client, req hello) string {
+	var current *seat
+	token := req.Token
+	if req.Type == "resume" {
+		hash := digest(token)
+		for i := range r.seats {
+			if r.seats[i].Digest == hash {
+				current = &r.seats[i]
+				break
+			}
+		}
+		if current == nil {
+			return "invalid session"
+		}
+	} else {
+		if req.Type == "join" && r.solo {
+			return "solo room"
+		}
+		if msg := checkPlayer(req.Name, req.Side); msg != "" {
+			return msg
+		}
+		if len(r.seats) >= maxPlayers {
+			return "room is full"
+		}
+		token = rand.Text()
+		id := rand.Text()
+		r.seats = append(r.seats, seat{ID: id, Name: req.Name, Side: req.Side, Digest: digest(token)})
+		current = &r.seats[len(r.seats)-1]
+		if req.Type == "create" {
+			r.hostID = id
+		}
+	}
+	previous := current.conn
+	current.conn = c
+	if err := r.save(); err != nil {
+		current.conn = previous
+		if req.Type != "resume" {
+			r.seats = r.seats[:len(r.seats)-1]
+		}
+		logSaveError(err)
+		return "storage error"
+	}
+	if req.Type != "resume" || previous != nil {
+		r.clearVotes(current.Side)
+	}
+	if previous != nil {
+		previous.finish("session replaced")
+	}
+	c.sendJSON(map[string]string{"type": "welcome", "code": r.code, "id": current.ID, "token": token})
+	r.broadcast()
+	return ""
+}
+
+func (r *room) online() bool {
+	for _, p := range r.seats {
+		if p.conn != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *room) disconnect(c *client) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, p := range r.seats {
+		if p.conn != c {
+			continue
+		}
+		r.seats[i].conn = nil
+		r.clearVotes(p.Side)
+		if r.hostID == p.ID {
+			r.speed = 0
+		}
+		empty := !r.online()
+		if empty {
+			r.lastActive = time.Now().UTC()
+		}
+		if r.hostID == p.ID || empty {
+			r.dirty = true
+			r.flush()
+		}
+		r.broadcast()
+		return
+	}
+}
+
+func (r *room) leave(i int) string {
+	if len(r.seats) == 1 {
+		if err := r.remove(); err != nil {
+			logSaveError(err)
+			return "storage error"
+		}
+		r.seats = nil
+		return ""
+	}
+	oldSeats, oldHost, oldSpeed, last := r.seats, r.hostID, r.speed, r.lastActive
+	r.seats = slices.Delete(slices.Clone(r.seats), i, i+1)
+	if oldSeats[i].ID == oldHost {
+		r.speed = 0
+		r.hostID = r.seats[0].ID
+		for _, p := range r.seats {
+			if p.conn != nil {
+				r.hostID = p.ID
+				break
+			}
+		}
+	}
+	if !r.online() {
+		r.lastActive = time.Now().UTC()
+	}
+	if err := r.save(); err != nil {
+		r.seats, r.hostID, r.speed, r.lastActive = oldSeats, oldHost, oldSpeed, last
+		logSaveError(err)
+		return "storage error"
+	}
+	r.clearVotes(oldSeats[i].Side)
+	r.broadcast()
+	return ""
+}
+
+// 每次操作都核对当前连接，避免旧会话在被替换后仍能发令或释放新会话的席位。
+func (r *room) command(c *client, req command) (bool, string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	i := slices.IndexFunc(r.seats, func(p seat) bool { return p.conn == c })
+	if i < 0 {
+		return false, "session replaced"
+	}
+	p := r.seats[i]
+	if len(req.Settlement) != 0 || req.Type == "settlement" {
+		return false, "settlement locked"
+	}
+	if req.Type == "leave" {
+		msg := r.leave(i)
+		return r.removed, msg
+	}
+	if req.Type == "tactic" && req.Action == "reinforce" {
+		return false, r.reinforce(c, p.Side, req)
+	}
+	if r.state.Winner != "" {
+		return false, "game over"
+	}
+	switch req.Type {
+	case "surrender":
+		return false, r.surrender(i, req)
+	case "speed":
+		if p.ID != r.hostID {
+			return false, "host only"
+		}
+		if req.Speed == nil {
+			return false, "invalid speed"
+		}
+		switch *req.Speed {
+		case 0, 1, 2, 4, 8:
+			r.speed = *req.Speed
+		default:
+			return false, "invalid speed"
+		}
+	case "order", "tactic", "army":
+		if msg := r.issue(p.Side, req); msg != "" {
+			return false, msg
+		}
+		r.dirty = true
+		// 旧版命令需要双端同步。可追踪的命令只同步给同阵营，避免对手从收包时间推断调动。
+		// 军令即使未带编号，也不能通知敌方有编组或计划变化。
+		if req.Type == "army" || req.RequestID != 0 {
+			r.sendViews(p.Side)
+			if req.RequestID != 0 {
+				c.respond(req.RequestID, "")
+			}
+		} else {
+			r.broadcast()
+		}
+		return false, ""
+	default:
+		return false, "invalid request"
+	}
+	r.broadcast()
+	return false, ""
+}
+
+// 阵营始终取自当前席位。编组及图线交给引擎一次性裁决，避免逐支下令留下半份计划。
+func (r *room) issue(side string, req command) string {
+	var err error
+	if req.Type == "army" {
+		order := engine.ArmyOrder{ArmyID: req.ArmyID, Action: req.Action, UnitIDs: req.UnitIDs}
+		if req.General != nil {
+			order.General = *req.General
+		} else if req.Action == "appoint" {
+			return "Invalid general"
+		}
+		// 格号零和将领卸任编号零都有效，不能把空值解成零。
+		if len(req.Line) > 0 {
+			order.Line = make([]int, len(req.Line))
+			for i, at := range req.Line {
+				if at == nil {
+					return "Invalid line"
+				}
+				order.Line[i] = *at
+			}
+		}
+		err = r.state.CommandArmy(side, order)
+	} else {
+		if req.Target == nil || req.UnitID == "" || req.Type == "tactic" && req.Action == "" {
+			return "invalid request"
+		}
+		if req.Type == "order" {
+			err = r.state.Order(side, req.UnitID, *req.Target)
+		} else {
+			err = r.state.Tactic(side, req.UnitID, req.Action, *req.Target)
+		}
+	}
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+func (r *room) step() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.removed || r.speed == 0 || r.state.Winner != "" {
+		return
+	}
+	aiSide := ""
+	if r.solo {
+		aiSide = "red"
+		if r.seats[0].Side == "red" {
+			aiSide = "blue"
+		}
+	}
+	for range r.speed {
+		r.state.Step(aiSide)
+		r.dirty = true
+		if r.state.Winner != "" {
+			r.speed = 0
+			r.clearVotes("")
+			r.flush()
+			break
+		}
+	}
+	r.broadcast()
+}
+
+func (r *room) broadcast() {
+	r.sendViews("")
+}
+
+// 每个阵营的全量快照只编码一次。只投递不可变字节，实际写网络时不占用房间锁。
+func (r *room) sendViews(side string) {
+	if !r.online() {
+		return
+	}
+	type player struct {
+		ID     string `json:"id"`
+		Name   string `json:"name"`
+		Side   string `json:"side"`
+		Online bool   `json:"online"`
+	}
+	players := make([]player, len(r.seats))
+	recipients := make(map[string][]*client, 2)
+	for i, p := range r.seats {
+		players[i] = player{p.ID, p.Name, p.Side, p.conn != nil}
+		if p.conn != nil && (side == "" || p.Side == side) {
+			recipients[p.Side] = append(recipients[p.Side], p.conn)
+		}
+	}
+	for team, clients := range recipients {
+		view := map[string]any{
+			"type": "state", "code": r.code, "hostId": r.hostID, "solo": r.solo,
+			"speed": r.speed, "players": players, "state": r.state.ViewFor(team), "rules": 5,
+		}
+		if r.state.VictoryTarget > 0 {
+			view["rules"] = 6
+			var votes []string
+			for _, p := range r.seats {
+				if p.Side == team && p.voted {
+					votes = append(votes, p.ID)
+				}
+			}
+			if len(votes) > 0 {
+				view["surrenderVotes"] = votes
+			}
+		}
+		data, err := json.Marshal(view)
+		msg := packet{data: data}
+		// 同阵营多人共用一份预制消息，实际压缩在网络写入协程中进行。
+		if err == nil && len(clients) > 1 {
+			msg.prepared, err = websocket.NewPreparedMessage(websocket.TextMessage, data)
+			msg.data = nil
+		}
+		for _, c := range clients {
+			if err != nil {
+				c.finish("invalid scenario")
+				continue
+			}
+			c.enqueue(msg)
+		}
+	}
+}

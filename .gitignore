@@ -1,0 +1,63 @@
+# 本机联机地址与私有配置
+/cmd/desktop/endpoint_local_windows.go
+*.local.*
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.kdbx
+/.secrets/
+
+# 对局、个人配置和临时工作目录
+/data/
+/rooms/
+/saves/
+/work/
+/output/
+/.playwright-cli/
+/test-results/
+/playwright-report/
+*.log
+*.tmp
+*.bak
+*.sqlite*
+*.db
+
+# 构建结果及本地依赖
+/bin/
+/dist/
+/web/dist/
+node_modules/
+*.tsbuildinfo
+*.exe
+*.test
+*.out
+*.zip
+*.tar
+*.tar.gz
+/wargame
+/coverage/
+/.cache/
+
+# 编辑器和操作系统
+/.idea/
+/.vscode/
+/.codex/
+.DS_Store
+Thumbs.db
+
+# 本机协作约定、内部部署记录和验收材料
+/CONTRACT.md
+/V[0-9]*.md
+/docs/本地开发.md
+/docs/服务器部署.md
+/docs/*交接.md
+/docs/*实测.md
+/docs/*验收.md
+/docs/分工与取舍.md
+/docs/评审-*.md
+/docs/设计评议.md

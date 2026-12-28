@@ -1,0 +1,273 @@
+import { desktop } from './Desktop'
+import { useEffect, useRef, useState } from 'react'
+import type { Room, Scenario, Settlement, Side, ArmyOrder } from './types'
+
+const messages: Record<string, string> = {
+  'invalid settlement': '结算设置无效，请检查本局规则',
+  'invalid score target': '获胜分数线须超过总分一半和双方开局控制分，且不能超过总分',
+  'invalid time limit': '整局时限无效，请输入战场分钟数或选择不限时',
+  'invalid hold minutes': '过半连续守时无效，只有普通剧本可设置守时',
+  'settlement locked': '房间的结算规则已锁定',
+  'insufficient funds': '军费不足，请按当前余额调整补员数量',
+  'invalid reinforcement': '补员数量无效，请重新查看当前缺额',
+  'reinforcement unavailable': '请在己方城镇据点静止脱战，并等部队结束重整',
+  'unit routed': '部队正在溃退，抵达己方城镇并重整后才能下令',
+  'already voted': '你已经同意投降，等待同阵营其他指挥官表决',
+  'not voted': '表决已清除，当前没有需要撤回的投票',
+  'surrender unavailable': '本剧本未启用投降规则',
+  'opponent required': '需要先有敌方指挥官加入战局',
+  'invalid victory target': '胜利目标须高于总分一半且不超过总分',
+  'invalid victory points': '请检查据点分值及胜利点模式',
+  'invalid headquarters': '战略中枢必须是己方的城镇据点',
+  'invalid headquarters owner': '中枢的起始归属必须和驻军一致',
+  'scenario starts with a winner': '开局就满足胜利条件，请调整胜利目标或部署',
+  'already organized': '己方已有编制或将领，请直接选择要调整的部队',
+  'invalid army': '集团军编号无效',
+  'army not found': '集团军已不存在，请重新选择',
+  'army slot occupied': '该编号已分配，请重新编组',
+  'invalid army members': '部队已减员或转隶，请重新框选',
+  'invalid line': '请在可通行的区域连续画线，最长 96 格',
+  'invalid army order': '军令无效，请重新下令',
+  'no active plan': '请先绘制作战计划',
+  'no queued stage': '当前没有后续阶段',
+  'stage queue full': '最多能安排四个阶段，请先撤回末段',
+  'focus target unavailable': '集火需要本军射程内的目视敌军',
+  'plan is paused': '先恢复计划才能进入下一阶段',
+  'unit regrouping': '部队正在重整，目前只能撤往相邻空格',
+  'no queued waypoint': '当前没有后续途经点',
+  'waypoint queue full': '最多追加六站，按 Ctrl + Z 撤回末站',
+  'repeated destination': '相邻两站不能相同',
+  'use army appointment': '请从所属集团军任命将领',
+  'town already recruiting': '该城镇已有征兵计划',
+  'town on cooldown': '该城镇的兵源尚未恢复',
+  'recruitment limit reached': '最多同时在两座城镇征兵',
+  'unit limit reached': '己方部队数量已达上限',
+  'not your town': '只能在己方控制的城镇据点征兵',
+  'unit in combat': '交战中的部队无法调换将领',
+  'invalid general': '请选择现有将领',
+  'invalid request': '请求格式有误',
+  'invalid name': '请填写 1 至 20 字的指挥官名称',
+  'invalid side': '阵营无效',
+  'invalid scenario': '地图数据不完整',
+  'room not found': '找不到这个房间，请核对房间码',
+  'room is full': '房间已满',
+  'solo room': '单人推演不开放加入',
+  'invalid session': '席位已失效，请重新加入',
+  'host only': '仅房主可以控制时间',
+  'invalid speed': '不支持这个推演速度',
+  'game over': '战役已经结束',
+  'order rejected': '此命令无法执行',
+  'too many requests': '请求太频繁，请稍后再试',
+  'server busy': '服务器已满，请稍后再试',
+  'storage error': '存档失败',
+  'session replaced': '该席位已在其他窗口接管',
+  'invalid map dimensions or cell count': '地图尺寸或格子数量不符合要求',
+  'invalid scenario name': '请检查剧本名',
+  'invalid terrain': '地图包含未知地形',
+  'invalid cell name': '请检查地名',
+  'invalid owner': '请检查归属阵营',
+  'invalid objective': '据点设置无效',
+  'at least one objective is required': '请至少放置一处据点',
+  'invalid unit count': '部队总数需在 2 至 64 支之间',
+  'invalid unit': '请检查单位设置',
+  'invalid unit position': '部队位置无效',
+  'both sides require units': '请为双方部署部队',
+  'unreachable units or objectives': '部队或据点不连通，请检查桥梁',
+  'unit not found': '部队已不在战场',
+  'not your unit': '只能指挥本阵营部队',
+  'invalid target': '无法抵达目标',
+  'river crossing requires a bridge': '河面不可通行，请从桥梁过河',
+  'occupied by friendly unit': '此处已有友军驻扎',
+  'no route': '道路被阻断，请改换路线',
+  'tactic already active': '部队正在执行这项任务',
+  'wrong unit kind': '这项指令不适用于当前兵种',
+  'barrage out of range': '炮击目标应在 2 至 4 格内',
+  'use withdrawal': '正在交战，请选择撤离并指定相邻的安全格',
+  'invalid withdrawal': '请选择相邻且没有驻军的可通行格',
+  'invalid tactic': '战术指令无效',
+  'tactic on cooldown': '部队正在整备，请稍候',
+  'insufficient supply': '补给不足，先恢复补给线并休整',
+}
+export type Start =
+  | { type: 'create'; name: string; side: Side; solo: boolean; scenario?: Scenario; settlement?: Settlement }
+  | { type: 'join'; name: string; side: Side; code: string }
+
+type PublicRules = {
+  rules: 5 | 6
+  scenarioName: string
+  victoryTarget?: number
+  hasHeadquarters: boolean
+  settlement: Required<Settlement>
+}
+
+// 桌面端的普通接口只服务本机推演，联机房间预览与联机连接共用专用转接。
+export async function loadPublicSettlement(code: string, signal: AbortSignal): Promise<PublicRules> {
+  const url = new URL(desktop ? './online/room-rules' : './api/room-rules', location.href)
+  url.searchParams.set('code', code)
+  const response = await fetch(url, { signal, cache: 'no-store', credentials: desktop ? 'same-origin' : 'omit' })
+  if (!response.ok) throw Error('Room rules unavailable')
+  const room: PublicRules = await response.json()
+  const rules = room.settlement
+  if (
+    (room.rules !== 5 && room.rules !== 6) ||
+    typeof room.scenarioName !== 'string' || !room.scenarioName.trim() ||
+    typeof room.hasHeadquarters !== 'boolean' ||
+    (room.rules === 6) !== ((room.victoryTarget ?? 0) > 0) ||
+    !rules || [rules.scoreTarget, rules.timeLimit, rules.holdMinutes].some((n) => !Number.isSafeInteger(n) || n < 0)
+  ) throw Error('Invalid room rules')
+  return room
+}
+
+export type Tactic =
+  | 'reinforce'
+  | 'waypoint'
+  | 'undo-waypoint'
+  | 'dig'
+  | 'scout'
+  | 'barrage'
+  | 'withdraw'
+  | 'cancel'
+  | 'appoint'
+  | 'recruit'
+  | 'auto-barrage'
+export type Command =
+  | ArmyOrder
+  | { type: 'surrender'; action: 'vote' | 'withdraw' }
+  | { type: 'speed'; speed: number }
+  | { type: 'order'; unitId: string; target: number }
+  | { type: 'tactic'; unitId: string; action: Tactic; target: number }
+export type Receipt = {
+  order: Exclude<Command, { type: 'speed' }>
+  status: 'awaiting' | 'accepted' | 'rejected'
+  message: string
+  requestId: number
+}
+type Ticket = { type: 'resume'; token: string; code: string; localGame?: boolean }
+const currentKey = 'front1914.session'
+const lastKey = 'front1914.last'
+export function useRoom(notify: (s: string) => void) {
+  const socket = useRef<WebSocket | null>(null)
+  const [room, setRoom] = useState<Room | null>(null)
+  const [id, setId] = useState('')
+  const [connection, setConnection] = useState<'idle' | 'connecting' | 'online' | 'lost'>('idle')
+  const [ticket, setTicket] = useState<Ticket | null>(() => JSON.parse(localStorage.getItem(lastKey) ?? 'null'))
+  const current = useRef<Ticket | null>(null)
+  const serial = useRef(0)
+  const [receipt, setReceipt] = useState<Receipt | null>(null)
+  const stop = (forget: boolean) => {
+    const ws = socket.current
+    socket.current = null
+    ws?.close()
+    if (forget && current.current?.token === JSON.parse(localStorage.getItem(lastKey) ?? 'null')?.token) {
+      localStorage.removeItem(lastKey)
+      setTicket(null)
+    }
+    current.current = null
+    sessionStorage.removeItem(currentKey)
+    setRoom(null)
+    setReceipt(null)
+    setId('')
+    setConnection('idle')
+  }
+  const connect = (hello: Start | Ticket) => {
+    if (socket.current) return
+    if (hello.type === 'resume') current.current = hello
+    setConnection('connecting')
+    const localGame = hello.type === 'create' ? hello.solo : hello.type === 'resume' && hello.localGame
+    const endpoint = new URL(desktop && !localGame ? './online' : './ws', location.href)
+    endpoint.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+    const ws = new WebSocket(endpoint)
+    socket.current = ws
+    const timer = window.setTimeout(() => {
+      if (socket.current === ws) ws.close()
+    }, 12000)
+    let joined = false
+    ws.onopen = () =>
+      ws.send(
+        JSON.stringify(
+          hello.type === 'resume' ? { type: hello.type, code: hello.code, token: hello.token } : hello,
+        ),
+      )
+    ws.onmessage = ({ data }) => {
+      if (socket.current !== ws) return
+      const packet = JSON.parse(data)
+      if (packet.type === 'ack') {
+        setReceipt((prev) =>
+          prev && prev.requestId === packet.requestId
+            ? { ...prev, status: 'accepted', message: '已接令' }
+            : prev,
+        )
+      } else if (packet.type === 'error') {
+        const error = packet.message.toLowerCase()
+        const reason = messages[error] ?? '命令未生效，请检查当前战况'
+        if (packet.requestId)
+          setReceipt((prev) =>
+            prev && prev.requestId === packet.requestId
+              ? { ...prev, status: 'rejected', message: reason }
+              : prev,
+          )
+        notify(reason)
+        if (!joined || error === 'session replaced') stop(['room not found', 'invalid session'].includes(error))
+      } else if (packet.type === 'welcome') {
+        const t: Ticket = { type: 'resume', code: packet.code, token: packet.token, localGame }
+        current.current = t
+        setTicket(t)
+        localStorage.setItem(lastKey, JSON.stringify(t))
+        sessionStorage.setItem(currentKey, JSON.stringify(t))
+        setId(packet.id)
+        joined = true
+        if (location.search) history.replaceState(null, '', location.pathname)
+      } else if (packet.type === 'state') {
+        window.clearTimeout(timer)
+        setRoom(packet)
+        setConnection('online')
+      }
+    }
+    ws.onclose = () => {
+      window.clearTimeout(timer)
+      if (socket.current !== ws) return
+      socket.current = null
+      setReceipt(null)
+      if (current.current) setConnection('lost')
+      else {
+        stop(false)
+        notify('无法连接战场，请检查网络后重试')
+      }
+    }
+  }
+  useEffect(() => {
+    const session = sessionStorage.getItem(currentKey)
+    if (session && !new URLSearchParams(location.search).has('room')) connect(JSON.parse(session))
+    return () => {
+      socket.current?.close()
+      socket.current = null
+    }
+  }, [])
+  const send = (command: Command) => {
+    if (socket.current?.readyState !== WebSocket.OPEN) return
+    if (command.type === 'speed') {
+      socket.current.send(JSON.stringify(command))
+      return
+    }
+    const requestId = ++serial.current
+    setReceipt({ order: command, requestId, status: 'awaiting', message: '命令发送中' })
+    socket.current.send(JSON.stringify({ ...command, requestId }))
+  }
+  return {
+    room,
+    id,
+    connection,
+    connect,
+    ticket,
+    send,
+    receipt,
+    retry() {
+      if (current.current) connect(current.current)
+    },
+    exit(leave: boolean) {
+      if (leave && socket.current?.readyState === WebSocket.OPEN)
+        socket.current.send(JSON.stringify({ type: 'leave' }))
+      stop(leave)
+    },
+  }
+}
