@@ -241,15 +241,52 @@ func TestTickSpeeds(t *testing.T) {
 	r := storedRoom(t)
 	host := &client{out: make(chan packet, 16)}
 	r.seats[0].conn = host
-	for _, speed := range []int{0, 1, 2, 4, 8} {
+	for speed := 0; speed <= 32; speed++ {
+		// 每档从相同剧本开始，避免前一档积累的占领时间触发终局。
+		r.state = engine.New(engine.DefaultScenario())
+		start := r.state.Minute
 		if _, msg := r.command(host, command{Type: "speed", Speed: &speed}); msg != "" {
 			t.Fatal(msg)
 		}
-		start := r.state.Minute
-		count := len(host.out)
+		if r.speed != speed || r.state.Minute != start || len(host.out) != 1 {
+			t.Fatalf("unexpected clock or broadcast on setting speed %d", speed)
+		}
+		<-host.out
 		r.step()
-		if r.state.Minute != start+speed || len(host.out) != count+min(speed, 1) {
+		if r.state.Minute != start+speed || len(host.out) != min(speed, 1) {
 			t.Fatalf("invalid tick at speed %d", speed)
+		}
+		if speed > 0 {
+			<-host.out
+		}
+	}
+}
+
+func TestSpeedChangeAndPause(t *testing.T) {
+	r := storedRoom(t)
+	host := &client{out: make(chan packet, 16)}
+	r.seats[0].conn = host
+	for _, tc := range []struct {
+		speed, active, minute int
+		err                   string
+	}{
+		{3, 3, 3, ""},
+		{33, 3, 6, "invalid speed"},
+		{17, 17, 23, ""},
+		{-1, 17, 40, "invalid speed"},
+		{0, 0, 40, ""},
+		{32, 32, 72, ""},
+	} {
+		before := len(host.out)
+		if _, msg := r.command(host, command{Type: "speed", Speed: &tc.speed}); msg != tc.err || r.speed != tc.active {
+			t.Fatalf("unexpected speed change for %d: %d %q", tc.speed, r.speed, msg)
+		}
+		if tc.err != "" && len(host.out) != before {
+			t.Fatal("rejected speed produced a broadcast")
+		}
+		r.step()
+		if r.state.Minute != tc.minute {
+			t.Fatalf("expected minute %d, got %d", tc.minute, r.state.Minute)
 		}
 	}
 }

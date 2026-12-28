@@ -1,8 +1,10 @@
 import { gameUrl, WindowControl } from './Desktop'
-import { TownList } from './Staff'
+import { TownList, TownRecruitment } from './Staff'
+import { SpeedInput } from './SpeedInput'
 import { useFormation } from './formation'
 import { CommandDesk, useMission } from './CommandDesk'
-import { Engagements, sectorsOfFire } from './Engagements'
+import { CombatBubbleLayer, Engagements, sectorsOfFire } from './Engagements'
+import { Casualties } from './Casualties'
 import { ArmyBadge, DrawBanner, FormationBar, FormationDock } from './FormationDock'
 import { useState, useEffect, useRef } from 'react'
 import {
@@ -108,6 +110,11 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   )
   const lastFire = useRef(-1)
   const [wide, setWide] = useState(false)
+  const [town, setTown] = useState<number | null>(null)
+  const lastSpeed = useRef(1)
+  useEffect(() => {
+    if (speed > 0) lastSpeed.current = speed
+  }, [speed])
   const expanded = wide && !winner
   const [sector, setSector] = useState(0)
   const sectorOf = (at: number) => 1 + sectorFor(state, at)
@@ -127,6 +134,13 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   const f = useFormation(room, side, orders, send, receipt, focus, notify)
   const hq = useMission(state, f, tab === 'hq', focus, notify)
   const strategyBlocked = !!(hq.draft || f.drawing)
+  const recruit = (at: number) => send({ type: 'tactic', unitId: 'town', action: 'recruit', target: at })
+  const townOwner = town === null ? undefined : cells[town].owner
+  useEffect(() => {
+    if (townOwner !== side || winner || f.engaged || f.box || hq.draft || (sel && sel.at !== town && !orders.mode)) {
+      setTown(null)
+    }
+  }, [townOwner, side, winner, f.engaged, f.box, hq.draft, sel?.at, town, orders.mode])
   const openStrategy = () => setModal('strategy')
   const showResult = !!winner && !review
   const submitVote = (action: 'vote' | 'withdraw') => {
@@ -229,13 +243,17 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     setTab('combat')
   }
   const onCell = (at: number, right: boolean, append = false, concentrate = false) => {
+    setTown(null)
     if (hq.handleCell(at, right)) return
     if (right && concentrate && !winner && !f.drawing && !f.box) {
       concentrateAt(at)
       return
     }
     if (f.handleCell(at, right, append)) return
-    if (
+    const cell = cells[at]
+    if (!right && !winner && !orders.mode && !f.box && cell.objective && cell.terrain === 'town' && cell.owner === side) {
+      setTown(at)
+    } else if (
       !right &&
       !orders.own &&
       cells[at].objective &&
@@ -267,6 +285,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
         return
       // 总图打开后由图内的按键监听关闭，战场只负责进入总图。
       if (modal || document.querySelector('dialog[open]')) return
+      if (e.key === 'Escape') setTown(null)
       if (weighted && !e.ctrlKey && e.key.toLowerCase() === 'm') {
         if (!showResult && !strategyBlocked) {
           e.preventDefault()
@@ -333,7 +352,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
       if (!f.engaged) orders.key(e.key.toLowerCase())
       if (e.code === 'Space' && isHost && !winner) {
         e.preventDefault()
-        changeSpeed(speed ? 0 : 1)
+        changeSpeed(speed ? 0 : lastSpeed.current)
       }
     }
     window.addEventListener('keydown', handle)
@@ -388,10 +407,12 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                 )}
               </button>
             ))}
+            <SpeedInput speed={speed} disabled={!isHost || !!winner} onChange={changeSpeed} />
           </div>
         </div>
         <div className="commands">
           <WindowControl />
+          <Casualties state={state} side={side} />
           {!winner && (
             <button
               className="icon-btn wide-map-toggle"
@@ -442,6 +463,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               plannedAt={orders.target}
               field={winner ? undefined : { ...f.field, proposal: hq.draft }}
             />
+            <CombatBubbleLayer s={state} side={side} locate={closeUp} />
             {expanded && weighted && (
               <div className="wide-victory">
                 <button className="wide-score" aria-label="展开胜利点战况" onClick={() => setWide(false)}>
@@ -487,7 +509,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
             )}
             {!winner && <DrawBanner f={f} />}
             {(!speed || winner) && !f.drawing && !f.box && !hq.draft && (
-              <button className="pause-tag" disabled={!isHost || !!winner} onClick={() => changeSpeed(1)}>
+              <button className="pause-tag" disabled={!isHost || !!winner} onClick={() => changeSpeed(lastSpeed.current)}>
                 {winner ? (
                   '战役结束'
                 ) : isHost ? (
@@ -518,6 +540,10 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               </div>
             )}
           </div>
+          {!winner && town !== null && townOwner === side && (
+            <TownRecruitment state={state} side={side} at={town} recruit={recruit} receipt={receipt}
+              close={() => setTown(null)} />
+          )}
           {!winner && <FormationBar f={f} sector={sector} />}
           {!winner && f.engaged ? (
             <FormationDock f={f} state={state} planning={!!hq.draft} />
@@ -715,7 +741,8 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                 state={state}
                 side={side}
                 focus={focus}
-                recruit={(at) => send({ type: 'tactic', unitId: 'town', action: 'recruit', target: at })}
+                recruit={recruit}
+                receipt={receipt}
               />
             )}
             {tab === 'intel' && (
@@ -858,6 +885,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
             <Flag />
             <h2>{winner === 'draw' ? '平局' : factions[winner] + '获胜'}</h2>
             <VictoryScore state={state} board={board} side={side} />
+            <Casualties state={state} side={side} result />
             <p>
               {state.surrendered ? factions[state.surrendered] + '主动投降，战役结束。' : events[0]?.text}
               <br />

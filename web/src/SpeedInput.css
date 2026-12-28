@@ -1,0 +1,40 @@
+.speed .speed-input {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  flex: none;
+  background: #101e19;
+  border-left: 1px solid #b7a57463;
+  color: #dabc80;
+  font-size: 12px;
+}
+.speed .speed-input input {
+  box-sizing: border-box;
+  width: 32px;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #ffedc4;
+  font: inherit;
+  text-align: center;
+  outline-offset: -2px;
+}
+.speed-input input::placeholder { color: #bbc3b4; }
+.speed-input input:invalid { box-shadow: inset 0 -2px #ef9077; }
+.speed-input input:disabled { opacity: .65; }
+.battle .command-bar .speed .speed-input button {
+  width: 26px;
+  height: 100%;
+  padding: 0;
+  color: #e5cf97;
+  outline-offset: -2px;
+}
+@media (max-width: 1060px) {
+  .battle .time-panel:has(.speed-input) { gap: 5px; }
+  .battle .command-bar .speed:has(.speed-input) > button { width: clamp(24px, 6.8vw, 30px); }
+}
+@media (max-width: 390px) and (orientation: portrait) {
+  .battle .time-panel:has(.speed-input) .clock small { display: none; }
+}

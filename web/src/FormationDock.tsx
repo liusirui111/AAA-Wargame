@@ -64,7 +64,7 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
         <Users size={14} />
         全选
       </button>
-      {f.canOrganize && !f.ids.length && (
+      {f.canOrganize && (
         <button
           className="field-select organize"
           onClick={f.organize}
@@ -75,7 +75,7 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
           }
         >
           <ListChecks size={15} />
-          按战区编组
+          一键按战区编组
         </button>
       )}
       <div className="formation-slots">
@@ -302,9 +302,9 @@ export function FormationDock({ f, state, planning }: { f: Formation; state: Sta
     ? '点地图旗标换目标，确认后下达军令。右键或 Esc 撤销预案。'
     : f.drawing
       ? f.appending
-        ? '拖画' + order + '，排在当前任务之后。右键或 Esc 取消。'
-        : f.landRules && plan
-          ? '普通画线替换计划，Shift 拖画追加下一阶段。'
+        ? '点一格或拖画' + order + '，排在当前任务之后。右键或 Esc 取消。'
+        : a
+          ? '点一格下令，拖动可画线。' + (plan ? '替换原计划，Shift 追加。' : '') + '右键或 Esc 取消。'
           : '在地图上按住左键拖画' + order + '，松开执行。右键或 Esc 取消。'
       : f.busy
         ? '正在同步军令…'
@@ -320,7 +320,7 @@ export function FormationDock({ f, state, planning }: { f: Formation; state: Sta
       <div className="formation-summary">
         <div className="formation-head">
           {a ? <ArmyBadge army={a} /> : <Users size={20} />}
-          <h3>{a ? armyName(a.id) : '选中 ' + troops.length + ' 支部队'}</h3>
+          <h3>{a ? armyName(a.id) + ' · ' + troops.length + ' 支' : '选中 ' + troops.length + ' 支部队'}</h3>
           <small>{a ? formationStatus(a) : '待编组'}</small>
           <button title="取消选中 · Esc" aria-label="取消选中" onClick={() => f.selectSingle()}>
             <X size={16} />
@@ -367,23 +367,25 @@ export function FormationDock({ f, state, planning }: { f: Formation; state: Sta
           )}
           <button
             aria-label="防线"
+            className={a ? 'point-defend' : undefined}
             aria-pressed={f.drawing === 'defend'}
             disabled={!f.canIssue || f.busy}
-            title="画防线 · F，追加防线 · Shift + F"
+            title="点选固守或拖画防线 · F，追加防线 · Shift + F"
             onClick={(e) => f.line('defend', e.shiftKey || f.appending)}
           >
             <Shield />
-            防线<kbd>F</kbd>
+            {a ? '点选固守' : '防线'}<kbd>F</kbd>
           </button>
           <button
             aria-label="进攻线"
+            className={a ? 'point-attack' : undefined}
             aria-pressed={f.drawing === 'attack'}
             disabled={!f.canIssue || f.busy}
-            title="画进攻线 · A，追加进攻线 · Shift + A"
+            title="点选进攻或拖画进攻线 · A，追加进攻线 · Shift + A"
             onClick={(e) => f.line('attack', e.shiftKey || f.appending)}
           >
             <ArrowUpRight />
-            进攻线<kbd>A</kbd>
+            {a ? '点选进攻' : '进攻线'}<kbd>A</kbd>
           </button>
           {a && (
             <button disabled={!plan || f.busy} title="S" onClick={() => f.issue(a.paused ? 'resume' : 'pause')}>
@@ -432,11 +434,10 @@ export function DrawBanner({ f }: { f: Formation }) {
     <div className="draw-banner" role="status">
       {f.drawing ? <Flag size={15} /> : <MousePointer2 size={15} />}
       {f.drawing
-        ? f.appending
-          ? '追加第 ' + (f.queued + 2) + ' 阶段 · 拖画' + drawingName(f)
-          : '拖画' +
-            drawingName(f) +
-            (f.landRules && f.active && f.active.mode !== 'idle' ? ' · 替换 / Shift 追加' : ' · 松开执行')
+        ? f.active
+          ? armyName(f.active.id) + ' · ' + f.ids.length + ' 支 · ' +
+            (f.appending ? '追加' : '') + (f.drawing === 'attack' ? '进攻' : '固守') + ' · 点目标或拖画'
+          : '拖画' + drawingName(f) + ' · 松开执行'
         : '拖动框选己方部队'}
       <button aria-label="取消绘制" onClick={f.cancel}>
         Esc <X size={13} />

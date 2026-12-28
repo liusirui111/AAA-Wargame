@@ -203,15 +203,10 @@ func (r *room) command(c *client, req command) (bool, string) {
 		if p.ID != r.hostID {
 			return false, "host only"
 		}
-		if req.Speed == nil {
+		if req.Speed == nil || *req.Speed < 0 || *req.Speed > 32 {
 			return false, "invalid speed"
 		}
-		switch *req.Speed {
-		case 0, 1, 2, 4, 8:
-			r.speed = *req.Speed
-		default:
-			return false, "invalid speed"
-		}
+		r.speed = *req.Speed
 	case "order", "tactic", "army":
 		if msg := r.issue(p.Side, req); msg != "" {
 			return false, msg

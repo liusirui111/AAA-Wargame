@@ -128,6 +128,8 @@ export type Settlement = { scoreTarget?: number; timeLimit?: number; holdMinutes
 export interface State extends Scenario {
   settlement?: Settlement
   funds?: Partial<Record<Side, number>>
+  casualties?: Partial<Record<Side, { hp: number; units: number }>>
+  casualtiesSince?: number
   surrendered?: Side
   battles?: BattleInfo[]
   armies?: Army[]
@@ -138,7 +140,7 @@ export interface State extends Scenario {
   holdMinutes: number
   minute: number
   winner: Side | 'draw' | ''
-  events: { minute: number; text: string; at?: number; from?: number }[] | null
+  events: { minute: number; text: string; at?: number; from?: number; calc?: string }[] | null
 }
 export interface MapProps {
   terrainOnly?: boolean

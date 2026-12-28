@@ -147,15 +147,24 @@ func TestLandRegroupTimeLimit(t *testing.T) {
 	// 撤走敌军，单独检查重整和爬坡在同一分钟到期。
 	// 新规则下爬坡与进城分开结算，走完整段路线后才开始计时。
 	s.Units[0].At = 47
-	advance(t, s, 60)
+	// 野炮越丘耗时七十五分钟，抵达丘顶前不能开始重整。
+	advance(t, s, 74)
+	if u.At != 18 || u.Progress != 74.0/75 || u.RegroupUntil != 0 || !u.Routed {
+		t.Fatalf("Artillery crossed the hill early: %+v", u)
+	}
+	advance(t, s, 1)
 	if u.At != 17 || u.RegroupUntil != 0 || !u.Routed {
 		t.Fatalf("Regrouped in the hills: %+v", u)
 	}
 	advance(t, s, 30)
-	if u.At != 16 || u.RegroupUntil != 125 || u.Routed {
+	if u.At != 16 || u.RegroupUntil != 140 || u.Routed {
 		t.Fatalf("Wrong arrival time: %+v", u)
 	}
-	advance(t, s, 30)
+	advance(t, s, 29)
+	if u.RegroupUntil != 140 || u.Disruption != 100 {
+		t.Fatalf("Regrouping ended before minute 140: %+v", u)
+	}
+	advance(t, s, 1)
 	if u.RegroupUntil != 0 || u.Disruption != 40 || u.Stance != "" || u.At == 18 {
 		t.Fatalf("Regrouping did not finish with the retreat: %+v", u)
 	}

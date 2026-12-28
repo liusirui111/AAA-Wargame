@@ -203,6 +203,44 @@ func TestHTTPContract(t *testing.T) {
 	response.Body.Close()
 }
 
+func TestSpeedInputAndTerminalTick(t *testing.T) {
+	game := startGame(t, t.TempDir())
+	host, guest := game.connect(t), game.connect(t)
+	w, _ := host.enter(request{"type": "create", "name": "甲", "side": "blue", "scenario": customScenario(),
+		"settlement": request{"timeLimit": 35}})
+	guest.enter(request{"type": "join", "name": "乙", "side": "red", "code": w.Code})
+	host.next()
+	for _, speed := range []any{nil, -1, 33, 1000} {
+		host.send(request{"type": "speed", "speed": speed})
+		host.receipt(0, "invalid speed")
+	}
+	host.send(request{"type": "speed"})
+	host.receipt(0, "invalid speed")
+	for _, speed := range []any{1.5, "3", true, []int{2}} {
+		host.send(request{"type": "speed", "speed": speed})
+		host.receipt(0, "invalid request")
+	}
+	for _, speed := range []int{0, 3, 32} {
+		guest.send(request{"type": "speed", "speed": speed})
+		guest.receipt(0, "host only")
+	}
+	// 先同步速度，再逐批同步战场。第二批只剩三分钟，双方必须在同一分钟停表。
+	host.send(request{"type": "speed", "speed": 32})
+	for _, want := range []struct {
+		speed, minute int
+		winner        string
+	}{{32, 0, ""}, {32, 32, ""}, {0, 35, "draw"}} {
+		for _, player := range []playerConn{host, guest} {
+			got := player.next()
+			if got.Type != "state" || got.Speed != want.speed || got.State.Minute != want.minute || got.State.Winner != want.winner {
+				t.Fatalf("unexpected clock at minute %d: %s speed=%d", want.minute, got.Type, got.Speed)
+			}
+		}
+	}
+	host.send(request{"type": "speed", "speed": 3})
+	host.receipt(0, "game over")
+}
+
 func TestRoomLeadershipAndRestoration(t *testing.T) {
 	dir := t.TempDir()
 	game := startGame(t, dir)
@@ -247,7 +285,7 @@ func TestRoomLeadershipAndRestoration(t *testing.T) {
 	}
 	guest.send(request{"type": "speed", "speed": 4})
 	guest.expectError("host only")
-	host.send(request{"type": "speed", "speed": 3})
+	host.send(request{"type": "speed", "speed": 33})
 	host.expectError("invalid speed")
 	host.send(request{"type": "speed", "speed": 4})
 	guest.until(func(m reply) bool { return m.Type == "state" && m.Speed == 4 && m.State.Minute >= 4 })

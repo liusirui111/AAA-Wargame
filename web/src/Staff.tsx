@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Building2, ChevronRight, Flag, Medal, Package, Search, Shield, Swords } from 'lucide-react'
+import { Building2, ChevronRight, Flag, Medal, Package, Search, Shield, Swords, X } from 'lucide-react'
 import { coords, grounds, Modal } from './common'
 import type { Army, Side, State, Unit } from './types'
+import type { Receipt } from './session'
 import { armyName } from './formation'
 import { cityName, factionFor, opposing, pointsFor } from './victory'
 import './staff.css'
@@ -212,22 +213,7 @@ const armyLimit = 32
 const townFilters = { all: '全部', headquarters: '战略中枢', recruitable: '可征兵', enemy: '敌控' }
 type TownFilter = keyof typeof townFilters
 
-export function TownList({
-  state,
-  side,
-  focus,
-  recruit,
-}: {
-  state: State
-  side: Side
-  focus: (at: number) => void
-  recruit: (at: number) => void
-}) {
-  const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<TownFilter>('all')
-  const factions = factionFor(state)
-  const weighted = (state.victoryTarget ?? 0) > 0
-  const searchable = weighted || state.width >= 40 || state.height >= 30
+function musterStatus(state: State, side: Side) {
   const musters = (state.musters ?? []).filter((m) => m.side === side)
   const trainingCount = musters.filter((m) => m.until > 0).length
   const unitCount = state.units.filter((unit) => unit.side === side).length
@@ -239,16 +225,117 @@ export function TownList({
         : unitCount + trainingCount >= armyLimit
           ? '部队名额已满'
           : ''
-  const objectives = state.cells.flatMap((cell, at) => {
-    if (!cell.objective) return []
-    const ownTown = cell.terrain === 'town' && cell.owner === side
+  function status(at: number, ownTown: boolean) {
     const record = ownTown ? musters.find((m) => m.at === at) : undefined
     const training = !!record && record.until > 0
     const remaining = training ? Math.max(0, record.until - state.minute) : 0
     const cooling = record ? Math.max(0, record.readyAt - state.minute) : 0
     const canRecruit = ownTown && !training && !cooling && !recruitBlocked
+    return { training, remaining, cooling, canRecruit, recruitBlocked }
+  }
+  return { trainingCount, unitCount, status }
+}
+
+type RecruitmentProps = {
+  at: number
+  recruit: (at: number) => void
+  receipt?: Receipt | null
+}
+
+function MusterAction({ at, name, info, recruit, receipt }: RecruitmentProps & {
+  name: string
+  info: ReturnType<ReturnType<typeof musterStatus>['status']>
+}) {
+  const { training, remaining, cooling, canRecruit, recruitBlocked } = info
+  const order = receipt?.order
+  const reply = order?.type === 'tactic' && order.action === 'recruit' && order.target === at ? receipt : null
+  const pending = reply?.status === 'awaiting'
+  return (
+    <>
+      <div className="staff-muster">
+        {training ? (
+          <div className="staff-training">
+            <span>{remaining ? '步兵训练中' : '训练完成 · 等待部署'}</span>
+            {remaining > 0 && <span>余 {remaining} 分钟</span>}
+            <progress
+              aria-label={name + '步兵训练进度'}
+              max={trainingMinutes}
+              value={Math.max(0, trainingMinutes - remaining)}
+            />
+          </div>
+        ) : (
+          <>
+            <span>
+              {cooling
+                ? '征兵冷却 · 余 ' + cooling + ' 分钟'
+                : recruitBlocked || '训练步兵 · 45 分钟'}
+            </span>
+            <button
+              type="button"
+              className="staff-action"
+              disabled={!canRecruit || pending}
+              aria-label={'在' + name + '征兵'}
+              title={
+                canRecruit
+                  ? '步兵：兵力 70，士气 75，补给 80。冷却从开训起 ' + cooldownMinutes + ' 分钟。'
+                  : undefined
+              }
+              onClick={() => recruit(at)}
+            >
+              {pending ? '发送中' : '征兵'}
+            </button>
+          </>
+        )}
+      </div>
+      {reply && <small className="staff-receipt" role="status" data-rejected={reply.status === 'rejected'}>
+        {reply.status === 'accepted' ? '征兵已确认' : reply.message}
+      </small>}
+    </>
+  )
+}
+
+export function TownRecruitment({ state, side, at, close, ...action }: RecruitmentProps & {
+  state: State
+  side: Side
+  close: () => void
+}) {
+  const name = cityName(state.cells[at], at)
+  const { status } = musterStatus(state, side)
+  return (
+    <section className="staff-city-order" aria-label={name + '征兵操作'}>
+      <Building2 size={16} />
+      <strong title={name}>{name}</strong>
+      <MusterAction at={at} name={name} info={status(at, true)} {...action} />
+      <button type="button" aria-label="关闭城市征兵" onClick={close}><X size={16} /></button>
+    </section>
+  )
+}
+
+export function TownList({
+  state,
+  side,
+  focus,
+  recruit,
+  receipt,
+}: {
+  state: State
+  side: Side
+  focus: (at: number) => void
+  recruit: (at: number) => void
+  receipt?: Receipt | null
+}) {
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<TownFilter>('all')
+  const factions = factionFor(state)
+  const weighted = (state.victoryTarget ?? 0) > 0
+  const searchable = weighted || state.width >= 40 || state.height >= 30
+  const { trainingCount, unitCount, status } = musterStatus(state, side)
+  const objectives = state.cells.flatMap((cell, at) => {
+    if (!cell.objective) return []
+    const ownTown = cell.terrain === 'town' && cell.owner === side
+    const { training, canRecruit } = status(at, ownTown)
     const rank = canRecruit ? 0 : training ? 1 : ownTown ? 2 : 3
-    return [{ at, cell, name: cityName(cell, at), ownTown, training, remaining, cooling, canRecruit, rank }]
+    return [{ at, cell, name: cityName(cell, at), ownTown, canRecruit, rank }]
   })
   objectives.sort((a, b) => a.rank - b.rank || (weighted
     ? Number(!!b.cell.hq) - Number(!!a.cell.hq) || pointsFor(b.cell) - pointsFor(a.cell)
@@ -299,7 +386,7 @@ export function TownList({
       )}
       {shown.length ? (
         <ul className="staff-objectives">
-          {shown.map(({ at, cell, name, ownTown, training, remaining, cooling, canRecruit }) => {
+          {shown.map(({ at, cell, name, ownTown }) => {
             const Icon = cell.terrain === 'town' ? Building2 : Flag
             return (
               <li key={at} className="staff-objective" data-own-town={ownTown}>
@@ -332,41 +419,7 @@ export function TownList({
                   <ChevronRight size={14} aria-hidden="true" />
                 </button>
                 {ownTown && (
-                  <div className="staff-muster">
-                    {training ? (
-                      <div className="staff-training">
-                        <span>{remaining ? '步兵训练中' : '训练完成 · 等待部署'}</span>
-                        {remaining > 0 && <span>余 {remaining} 分钟</span>}
-                        <progress
-                          aria-label={name + '步兵训练进度'}
-                          max={trainingMinutes}
-                          value={Math.max(0, trainingMinutes - remaining)}
-                        />
-                      </div>
-                    ) : (
-                      <>
-                        <span>
-                          {cooling
-                            ? '征兵冷却 · 余 ' + cooling + ' 分钟'
-                            : recruitBlocked || '训练步兵 · 45 分钟'}
-                        </span>
-                        <button
-                          type="button"
-                          className="staff-action"
-                          disabled={!canRecruit}
-                          aria-label={'在' + name + '征兵'}
-                          title={
-                            canRecruit
-                              ? '步兵：兵力 70，士气 75，补给 80。冷却从开训起 ' + cooldownMinutes + ' 分钟。'
-                              : undefined
-                          }
-                          onClick={() => recruit(at)}
-                        >
-                          征兵
-                        </button>
-                      </>
-                    )}
-                  </div>
+                  <MusterAction at={at} name={name} info={status(at, ownTown)} recruit={recruit} receipt={receipt} />
                 )}
               </li>
             )

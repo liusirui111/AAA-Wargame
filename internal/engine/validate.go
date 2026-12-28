@@ -203,6 +203,17 @@ func ValidateState(s *State) error {
 	if err := s.Settlement.resolve(s.VictoryTarget).checkStored(s); err != nil {
 		return err
 	}
+	if s.CasualtiesSince < 0 || s.CasualtiesSince > s.Minute {
+		return errors.New("Invalid casualty start minute")
+	}
+	// 每分钟最多六十四支部队各损失一百点兵力。用除法检查上界，避免长局乘法溢出。
+	elapsed := s.Minute - s.CasualtiesSince
+	for _, c := range []CasualtyCount{s.Casualties.Blue, s.Casualties.Red} {
+		if !c.tracked || c.Units < 0 || c.HP < c.Units || c.HP > math.MaxInt-6400 ||
+			c.HP > 0 && (c.HP-1)/6400 >= elapsed || c.Units > 0 && (c.Units-1)/64 >= elapsed {
+			return errors.New("Invalid casualty counts")
+		}
+	}
 	if len(s.Events) > 4*eventLimit {
 		return errors.New("Too many events")
 	}
@@ -215,6 +226,17 @@ func ValidateState(s *State) error {
 		counts[e.Audience]++
 		if e.From != nil && ((e.Audience != "blue" && e.Audience != "red") || e.At == nil || *e.From < 0 || *e.From >= len(s.Cells) || *e.From == *e.At) {
 			return errors.New("Invalid fire event")
+		}
+		// 旧战报没有计算明细。新明细只允许在带落点的阵营私有战报中按行保存。
+		if e.Calc != "" {
+			if e.At == nil || (e.Audience != "blue" && e.Audience != "red") || utf8.RuneCountInString(e.Calc) > 512 {
+				return errors.New("Invalid combat calculation")
+			}
+			for line := range strings.SplitSeq(e.Calc, "\n") {
+				if !validText(line, 256) {
+					return errors.New("Invalid combat calculation")
+				}
+			}
 		}
 		if counts[e.Audience] > eventLimit || e.At != nil && (*e.At < 0 || *e.At >= len(s.Cells)) {
 			return errors.New("Invalid event")

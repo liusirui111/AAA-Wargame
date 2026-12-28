@@ -1,5 +1,7 @@
 package engine
 
+import "fmt"
+
 // 每支部队自动瞄准射程内最近的敌人，同距时优先攻击兵力较少者。
 // 遭受远程炮击也标记为交战，但只有拥有射击目标的部队才会停步。
 func (s *State) contacts() []int {
@@ -25,10 +27,16 @@ func (s *State) contacts() []int {
 }
 
 func (s *State) damage(u, v *Unit) int {
-	return s.directDamage(u, v, organizationPower(u))
+	return s.directShot(u, v, organizationPower(u)).hit
 }
 
-func (s *State) directDamage(u, v *Unit, efficiency int) int {
+type shotResult struct {
+	base, power, terrain, hit int
+	// 保留地形与敌方私有防护生效前的分子，展示时不从实际伤害反推敌情。
+	strength int64
+}
+
+func (s *State) directShot(u, v *Unit, efficiency int) shotResult {
 	power := 12
 	switch u.Kind {
 	case "cavalry":
@@ -39,14 +47,17 @@ func (s *State) directDamage(u, v *Unit, efficiency int) int {
 			power = 6
 		}
 	}
+	base := power
 	if u.Stance == "scout" || (u.Stance == "dig" && s.Minute < u.Until) {
 		power /= 2
 	}
-	return s.scaledStrike(power, u, v, efficiency)
+	shot := s.scaledStrike(power, u, v, efficiency)
+	shot.base = base
+	return shot
 }
 
 func (s *State) strike(power int, u, v *Unit) int {
-	return s.scaledStrike(power, u, v, organizationPower(u))
+	return s.scaledStrike(power, u, v, organizationPower(u)).hit
 }
 
 // 密集火力的超额部分按尚在阵位的兵力折算伤亡，压制仍按全部来火结算。
@@ -57,7 +68,7 @@ func casualties(hp, pressure int) int {
 	return 10 + ((pressure-10)*hp+99)/100
 }
 
-func (s *State) scaledStrike(power int, u, v *Unit, efficiency int) int {
+func (s *State) scaledStrike(power int, u, v *Unit, efficiency int) shotResult {
 	cover := 100
 	switch s.Cells[v.At].Terrain {
 	case "forest", "hill":
@@ -67,6 +78,7 @@ func (s *State) scaledStrike(power int, u, v *Unit, efficiency int) int {
 	case "trench":
 		cover = 55
 	}
+	shot := shotResult{power: power, terrain: cover}
 	if v.Stance == "dig" && s.Minute >= v.Until {
 		cover = cover * 60 / 100
 	}
@@ -76,8 +88,56 @@ func (s *State) scaledStrike(power int, u, v *Unit, efficiency int) int {
 	if u.HP < 25 {
 		power = power * u.HP / 25
 	}
-	raw := int64(power*(100+u.Supply)*cover) * int64(efficiency) / 100
-	return adjustedDamage(int(raw), u, v)
+	shot.strength = int64(power*(100+u.Supply)) * int64(efficiency)
+	shot.hit = adjustedDamage(int(shot.strength*int64(cover)/100), u, v)
+	return shot
+}
+
+// 只披露射手自身和公开地形。用无私有防护的目标计算原始火力，避免泄露敌方将领和工事。
+func (shot shotResult) calculation(u *Unit, info BattleInfo, order fireOrder) string {
+	raw := adjustedDamage(int(shot.strength*int64(shot.terrain)/100), u, &Unit{})
+	tactics := ""
+	if info.Flank {
+		tactics += "，夹击 +20%"
+	}
+	if info.Combined {
+		tactics += "，步炮协同 +15%"
+	}
+	if info.Supporting {
+		tactics += "，超宽支援 ×45%"
+	}
+	attack := 100
+	if u.General == 1 {
+		attack = 115
+	}
+	line := fmt.Sprintf("直射基础 %d，姿态修正后 %d\n兵力 ×%d/200，士气 ×%d/200，补给 ×%d/200", shot.base, shot.power, 100+u.HP, 100+u.Morale, 100+u.Supply)
+	if u.HP < 25 {
+		line += fmt.Sprintf("，残部再乘 %d/25", u.HP)
+	}
+	return line + fmt.Sprintf("\n正面宽度 %d%s\n军令 ×%d%%，组织效率 ×%d%%，综合射击效率 %d%%\n经验加成 +%d%%，将领 ×%d%%，地形 ×%d%%\n命中原始火力 %d，未计敌方工事、防御将领与伤亡折减",
+		info.Width, tactics, order.power, organizationPower(u), info.Power, u.XP/25*5, attack, shot.terrain, raw)
+}
+
+// 受击报告不记录来火方向、射手或每一笔火力，避免从合计反查视野外的部署。
+type hitReport struct {
+	total, dispersed, suppressed int
+	firing, shock, bridge        int
+	collapse                     bool
+}
+
+func (r hitReport) calculation(u *Unit, loss, fatigue int) string {
+	line := fmt.Sprintf("受击合计 %d，密集火力减伤 %d\n转为压制 %d，额外损失组织度 %d", r.total, r.dispersed, r.suppressed, 2*r.suppressed)
+	if r.collapse {
+		line += "\n触发溃退保护，组织度耗尽，限制本轮伤亡"
+	} else if u.Routed && len(u.Path) > 0 {
+		line += "\n撤离途中伤亡按四分之一向上取整"
+	}
+	line += fmt.Sprintf("\n兵力 %d → %d，实际损失 %d", u.HP, u.HP-loss, loss)
+	if u.HP == loss {
+		return line + "\n部队被歼灭，停止结算组织度"
+	}
+	return line + fmt.Sprintf("\n开火消耗 %d，受击冲击 %d，桥面额外消耗 %d\n组织度 %d → %d", r.firing, r.shock, r.bridge,
+		100-u.Disruption, max(0, 100-u.Disruption-fatigue))
 }
 
 func (s *State) battle(targets []int, arrivals map[int]bool) {
@@ -116,17 +176,18 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 		v := &s.Units[j]
 		info, order := s.landFire(i, targets)
 		orders[i] = order
-		loss := s.directDamage(u, v, info.Power)
+		shot := s.directShot(u, v, info.Power)
 		// 后撤途中仍承受火力，区域炮击覆盖全格，与常规射击分别累计。
-		direct[j] += loss
+		direct[j] += shot.hit
 		sources[j]++
-		losses[j] += loss
+		losses[j] += shot.hit
 		from, at := u.At, v.At
-		s.addEvent(Event{Minute: s.Minute, Audience: u.Side, From: &from, At: &at, Text: u.Name + "向目视敌军开火。"})
+		s.addEvent(Event{Minute: s.Minute, Audience: u.Side, From: &from, At: &at, Text: u.Name + "向目视敌军开火。", Calc: shot.calculation(u, info, order)})
 	}
 	survivors := s.Units[:0]
 	broken := false
 	for i, u := range s.Units {
+		beforeHP := u.HP
 		// 先计军令差额，再扣除常规射击消耗。后勤将领每轮已只消耗一点，不能再减免。
 		order := orders[i]
 		if order.extraSupply > 0 || u.General != 3 {
@@ -139,36 +200,51 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 		if losses[i] > 0 {
 			// 普通交火每轮受击损失两点组织，单轮超过十点伤亡的部分另计冲击。
 			// 这里先计入散开隐蔽前的伤亡压力，随后单独折算实际兵员损失。
-			order.fatigue += 2 + max(0, losses[i]-10)
+			report := hitReport{total: losses[i], firing: order.fatigue, shock: 2 + max(0, losses[i]-10)}
+			order.fatigue += report.shock
 			// 桥面狭窄，守军无处疏散，持续受火更容易失去组织。
 			if s.Cells[u.At].Terrain == "bridge" {
-				order.fatigue += 3
+				report.bridge = 3
+				order.fatigue += report.bridge
 			}
 			loss := losses[i]
 			// 只有散开的步兵能降低多股直射火力造成的密集伤亡，炮车与骑兵受击面积更大。
 			if u.Kind == "infantry" && sources[i] > 1 {
-				loss = loss - direct[i] + casualties(u.HP, direct[i])
+				report.dispersed = direct[i] - casualties(u.HP, direct[i])
+				loss -= report.dispersed
 			}
 			// 队列开始混乱后，士兵就地寻找掩护，后续部分火力转为压制。
 			// 脱离阵位的人员损失组织度，不计为伤亡，溃退和重整不重复享受减伤。
 			if u.Disruption > 0 && !u.Routed && u.RegroupUntil == 0 {
-				suppressed := loss / 2
-				order.fatigue += 2 * suppressed
-				loss -= suppressed
+				report.suppressed = loss / 2
+				order.fatigue += 2 * report.suppressed
+				loss -= report.suppressed
 			}
 			// 集火首先击溃成建制部队，已经散开的残兵仍会被追击消灭。
 			if u.Routed && len(u.Path) > 0 {
 				loss = (loss + 3) / 4
 			} else if !u.Routed && u.RegroupUntil == 0 && u.HP > 10 && (loss >= 50 || u.HP-loss <= 10) {
+				report.collapse = true
 				order.fatigue = 100
 				loss = min(loss, 50, u.HP-5)
 			}
-			s.reportAt(u.Side, u.At, "%s遭受火力打击，损失%d点兵力。", u.Name, min(loss, u.HP))
+			at, actual := u.At, min(loss, u.HP)
+			s.addEvent(Event{Minute: s.Minute, Audience: u.Side, At: &at,
+				Text: fmt.Sprintf("%s遭受火力打击，损失%d点兵力。", u.Name, actual),
+				Calc: report.calculation(&u, actual, order.fatigue)})
 			u.HP -= loss
 			u.Morale = max(0, u.Morale-(loss+1)/2)
 		} else if u.Routed && len(u.Path) == 0 && !arrivals[i] && volley {
 			// 被围且找不到收容城镇的溃兵持续掉队，不能无限拖延战局。
 			u.HP--
+		}
+		// 统一计入直接杀伤、友伤和溃退掉队，过量伤害只扣剩余兵力，补员不会冲销历史战损。
+		if u.HP < beforeHP {
+			count := s.Casualties.forSide(u.Side)
+			count.HP += beforeHP - max(0, u.HP)
+			if u.HP <= 0 {
+				count.Units++
+			}
 		}
 		if u.HP <= 0 {
 			s.reportAt(u.Side, u.At, "%s被歼灭。", u.Name)

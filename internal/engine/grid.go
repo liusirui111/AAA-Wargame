@@ -42,24 +42,25 @@ func (m *Scenario) passable(i int) bool {
 
 // 按完整跨格时间寻路，避免最短格数和实际最快路线不一致。
 func (m *Scenario) travel(kind string, from, to int) int {
-	minutes := 24
+	// 平原、连续道路、林地或战壕、丘陵分别计时。马挽野炮在良路上快于步兵。
+	plain, road, rough, hill := 24, 16, 36, 48
 	switch kind {
 	case "cavalry":
-		minutes = 14
+		plain, road, rough, hill = 14, 9, 28, 35
 	case "artillery":
-		minutes = 30
+		plain, road, rough, hill = 30, 12, 60, 75
 	}
 	next := m.Cells[to]
 	if m.Cells[from].Road && next.Road {
-		return minutes * 2 / 3
+		return road
 	}
 	switch next.Terrain {
 	case "hill":
-		return minutes * 2
+		return hill
 	case "forest", "trench":
-		return minutes * 3 / 2
+		return rough
 	}
-	return minutes
+	return plain
 }
 
 type waypoint struct {

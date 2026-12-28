@@ -287,7 +287,7 @@ window.addEventListener('load', async () => {
       'Army artillery toggle failed',
     )
     await wait(
-      () => document.querySelector('.formation-head h3')?.textContent === '第二集团军',
+      () => /^第二集团军 · [1-9]\d* 支$/.test(document.querySelector('.formation-head h3')?.textContent),
       'Sector selection failed',
     )
     await click('将军模式')

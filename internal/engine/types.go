@@ -52,6 +52,7 @@ type Event struct {
 	At       *int   `json:"at,omitempty"`
 	Minute   int    `json:"minute"`
 	Text     string `json:"text"`
+	Calc     string `json:"calc,omitempty"`
 }
 type Contact struct {
 	At     int    `json:"at"`
@@ -116,8 +117,24 @@ type ArmyOrder struct {
 	Line    []int    `json:"line,omitempty"`
 	General int      `json:"general"`
 }
+
+// 两方计数按值复制。已统计的零战损仍要显示，未公开的阵营则整个省略。
+type CasualtyCount struct {
+	HP      int `json:"hp"`
+	Units   int `json:"units"`
+	tracked bool
+}
+
+type Casualties struct {
+	Blue CasualtyCount `json:"blue,omitzero"`
+	Red  CasualtyCount `json:"red,omitzero"`
+}
+
 type State struct {
 	Scenario
+	Casualties      Casualties `json:"casualties,omitzero"`
+	CasualtiesSince int        `json:"casualtiesSince,omitempty"`
+
 	Settlement  *Settlement          `json:"settlement,omitempty"`
 	Funds       map[string]int       `json:"funds,omitempty"`
 	Battles     []BattleInfo         `json:"battles,omitempty"`

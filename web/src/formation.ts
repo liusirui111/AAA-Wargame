@@ -174,6 +174,11 @@ export function useFormation(
     mode: LineMode | null = drawing ?? (append ? 'attack' : null),
   ) {
     if (!mode || !canIssue) return
+    // 队友在选点时解散了本军，禁止把军令转给剩余选区或单兵。
+    if (activeId !== null && !active) {
+      cancelInput()
+      return
+    }
     if (busy) {
       notify('前一道军令正在同步，请稍后再画')
       return

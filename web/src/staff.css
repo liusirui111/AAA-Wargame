@@ -441,3 +441,69 @@ button.staff-appoint:hover,
 .staff-empty {
   padding: 14px 2px;
 }
+
+.staff-city-order {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px;
+  border-top: 1px solid #bda26280;
+  background: linear-gradient(105deg, #354537, #142720);
+  color: var(--gold-hi);
+  font-size: 13px;
+}
+.staff-city-order strong {
+  max-width: 32%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.staff-city-order .staff-muster {
+  flex: 1;
+  max-width: 320px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+}
+.staff-city-order > button {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  min-width: 30px;
+  min-height: 30px;
+}
+.staff-city-order > button:hover { background: #f8e4af18; }
+@media (max-width: 720px) and (max-height: 740px) and (orientation: portrait) {
+  .war-table:has(.staff-city-order, .combat-bubble) {
+    overflow-y: auto;
+  }
+  .command-field:has(.staff-city-order, .combat-bubble) {
+    flex: 1 0 auto;
+  }
+  .command-field:has(.staff-city-order, .combat-bubble) .map-frame {
+    min-height: 204px;
+  }
+}
+.staff-receipt {
+  display: block;
+  margin: 0 8px 4px;
+  color: var(--gold);
+  font-size: 11px;
+}
+.staff-receipt[data-rejected='true'] { color: #ffb79e; }
+@media (max-width: 900px) {
+  .staff-city-order {
+    padding: 3px 6px;
+    flex-wrap: wrap;
+    gap: 2px 5px;
+  }
+  .staff-city-order > svg { display: none; }
+  .staff-city-order .staff-muster { font-size: 11px; }
+  .staff-city-order .staff-receipt {
+    order: 1;
+    flex-basis: 100%;
+    margin: 0;
+  }
+}

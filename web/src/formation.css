@@ -303,6 +303,39 @@
   background: #d1b77c;
   color: #11231c;
 }
+.formation-bar .field-select.organize {
+  order: -1;
+  color: #17271e;
+  background: #e4c888;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.formation-bar .field-select.organize:hover {
+  background: #fae1a6;
+  color: #17271e;
+}
+.formation-slot button[aria-pressed='true'] {
+  box-shadow: inset 0 -3px #f1ce80;
+  font-weight: 700;
+}
+.formation-keys .point-attack,
+.formation-keys .point-defend {
+  color: #fff5dd;
+  font-weight: 700;
+  flex-grow: 1.25;
+  border-color: #d8bc8a80;
+}
+.formation-keys .point-attack {
+  order: -1;
+  background: #853e2d;
+}
+.formation-keys .point-defend {
+  background: #295571;
+}
+.formation-keys .point-attack[aria-pressed='true'],
+.formation-keys .point-defend[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px #ecc777;
+}
 .formation-keys .erase-plan {
   flex: 0 0 41px;
 }

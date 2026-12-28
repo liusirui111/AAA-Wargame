@@ -133,6 +133,15 @@ func (s *State) ViewFor(side string) *State {
 		Visible:     s.Vision(side),
 	}
 	player := side == "blue" || side == "red"
+	if player || s.Winner != "" {
+		totals, since := s.casualtyTotals()
+		view.CasualtiesSince = since
+		if s.Winner != "" {
+			view.Casualties = totals
+		} else {
+			*view.Casualties.forSide(side) = *totals.forSide(side)
+		}
+	}
 	for _, e := range s.Events {
 		if e.Audience != "" && (!player || e.Audience != side) {
 			continue

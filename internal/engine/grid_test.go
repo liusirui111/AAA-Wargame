@@ -169,11 +169,16 @@ func TestTravelMinutes(t *testing.T) {
 		{"artillery", "plain", false, false, 30},
 		{"infantry", "forest", false, true, 36},
 		{"infantry", "trench", false, false, 36},
-		{"cavalry", "hill", false, false, 28},
-		{"artillery", "hill", false, false, 60},
+		{"infantry", "hill", true, false, 48},
+		{"cavalry", "forest", true, false, 28},
+		{"cavalry", "trench", false, true, 28},
+		{"cavalry", "hill", false, false, 35},
+		{"artillery", "forest", false, true, 60},
+		{"artillery", "trench", true, false, 60},
+		{"artillery", "hill", false, false, 75},
 		{"infantry", "town", true, true, 16},
 		{"cavalry", "bridge", true, true, 9},
-		{"artillery", "hill", true, true, 20},
+		{"artillery", "hill", true, true, 12},
 	} {
 		t.Run(tc.kind+"-"+tc.terrain, func(t *testing.T) {
 			m := testBoard()
@@ -181,6 +186,9 @@ func TestTravelMinutes(t *testing.T) {
 			m.Cells[27].Owner = "blue"
 			m.Cells[0].Road = tc.fromRoad
 			m.Cells[1] = Cell{Terrain: tc.terrain, Road: tc.toRoad}
+			if got := m.travel(tc.kind, 0, 1); got != tc.duration {
+				t.Fatalf("Travel took %d minutes, want %d", got, tc.duration)
+			}
 			s := New(m)
 			issue(t, s, 0, 1)
 			advance(t, s, tc.duration-1)
@@ -191,6 +199,42 @@ func TestTravelMinutes(t *testing.T) {
 			advance(t, s, 1)
 			if u.At != 1 || u.Progress != 0 || len(u.Path) != 0 || u.Supply != 99 {
 				t.Fatalf("Expected arrival and supply cost: %+v", u)
+			}
+		})
+	}
+}
+
+// 同一出发地与目的地，步兵走两格平原与绕行三格道路同耗时，骑兵和野炮绕行更快。
+func TestTravelFastestRoute(t *testing.T) {
+	m := testBoard()
+	for _, at := range []int{0, 8, 9, 2} {
+		m.Cells[at].Road = true
+	}
+	for _, tc := range []struct {
+		kind           string
+		minimum, total int
+		path           []int
+	}{
+		{"infantry", 16, 48, []int{1, 2}},
+		{"cavalry", 9, 27, []int{8, 9, 2}},
+		{"artillery", 12, 36, []int{8, 9, 2}},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			m.Units[0].Kind = tc.kind
+			s := New(m)
+			issue(t, s, 0, 2)
+			u := &s.Units[0]
+			if !slices.Equal(u.Path, tc.path) || s.marchTime(u, u.Path) != tc.total {
+				t.Fatalf("Unexpected fastest route: %v", u.Path)
+			}
+			// 检查地图上每个终点的距离下界，避免更快的道路路线被高估。
+			occupied := s.KnownOccupancy(u.Side)
+			for at := range s.Cells {
+				route := s.route(u, at, occupied)
+				minutes := s.marchTime(u, route)
+				if bound := s.distance(u.At, at) * tc.minimum; bound > minutes {
+					t.Fatalf("Distance bound %d exceeded route time %d to %d", bound, minutes, at)
+				}
 			}
 		})
 	}

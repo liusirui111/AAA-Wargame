@@ -254,9 +254,9 @@ async function multiplayer(map) {
   const red = orderFor(map, 'red')
   guest.send({ type: 'speed', speed: 4 })
   await guest.expectError(/^host only$/i)
-  host.send({ type: 'speed', speed: 3 })
+  host.send({ type: 'speed', speed: -1 })
   await host.expectError(/^invalid speed$/i)
-  host.send({ type: 'speed', speed: 16 })
+  host.send({ type: 'speed', speed: 33 })
   await host.expectError(/^invalid speed$/i)
   const planned = await host.command(blue)
   const blueUnit = unit(planned, blue.unitId)
@@ -322,6 +322,14 @@ async function multiplayer(map) {
   check(promoted.speed === 0 && isDeepStrictEqual(promoted.state, restoredRed.state), 'Game changed during host transfer')
   guest.send({ type: 'speed', speed: 1 })
   await guest.receive('state', r => r.speed === 1 && r.state.minute > promoted.state.minute)
+  // 房主交接后再测自选倍速，保持前面行军与断线用例的时间顺序。
+  for (const speed of [3, 16, 32]) {
+    stage = `Custom ${speed}x clock`
+    guest.send({ type: 'speed', speed })
+    const started = await guest.receive('state', r => r.speed === speed)
+    const next = await guest.receive('state', r => r.state.minute > started.state.minute)
+    check(next.speed === speed && next.state.minute === started.state.minute + speed, 'Wrong custom clock increment')
+  }
   await finishRoom(guest)
   console.log('[PASS] Host transfer, new host controls and multiplayer room removal')
 }

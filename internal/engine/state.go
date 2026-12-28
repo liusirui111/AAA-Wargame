@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -17,10 +18,56 @@ func New(m Scenario) *State {
 	return newState(m, nil)
 }
 
+// 初次投影与读档采用同一统计起点，未开始统计的旧状态不追算历史损失。
+func (s *State) casualtyTotals() (Casualties, int) {
+	if s.Casualties == (Casualties{}) && len(s.Visible) == 0 {
+		return Casualties{Blue: CasualtyCount{tracked: true}, Red: CasualtyCount{tracked: true}}, s.Minute
+	}
+	return s.Casualties, s.CasualtiesSince
+}
+
+// 旧档没有完整战损历史，按读档时的战场分钟起算，不从残兵或截断的战报推测。
+// 同一结构也用于读取阵营视图，不能给未公开的一方补出零战损。
+func (s *State) UnmarshalJSON(data []byte) error {
+	type state State
+	var saved struct {
+		state
+		Casualties map[string]struct {
+			HP    *int `json:"hp"`
+			Units *int `json:"units"`
+		} `json:"casualties"`
+	}
+	if err := json.Unmarshal(data, &saved); err != nil {
+		return err
+	}
+	if saved.Casualties == nil && len(saved.Visible) == 0 {
+		if saved.CasualtiesSince != 0 {
+			return fmt.Errorf("Missing casualty counts")
+		}
+		saved.state.Casualties, saved.CasualtiesSince = (*State)(&saved.state).casualtyTotals()
+	}
+	for side, count := range saved.Casualties {
+		if count.HP == nil || count.Units == nil || side != "blue" && side != "red" {
+			return fmt.Errorf("Invalid casualty counts")
+		}
+		*saved.state.Casualties.forSide(side) = CasualtyCount{HP: *count.HP, Units: *count.Units, tracked: true}
+	}
+	*s = State(saved.state)
+	return nil
+}
+
+func (c *Casualties) forSide(side string) *CasualtyCount {
+	if side == "blue" {
+		return &c.Blue
+	}
+	return &c.Red
+}
+
 func newState(m Scenario, options *Settlement) *State {
 	m.Cells = slices.Clone(m.Cells)
 	m.Units = slices.Clone(m.Units)
 	s := &State{Scenario: m, Settlement: options.normalized(m.VictoryTarget)}
+	s.Casualties, s.CasualtiesSince = s.casualtyTotals()
 	rules := s.Settlement.resolve(s.VictoryTarget)
 	s.InitFunds()
 	for i := range s.Units {

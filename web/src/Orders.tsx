@@ -19,6 +19,7 @@ import type { Room, Side, State, Unit, Kind } from './types'
 import type { Command, Receipt, Tactic } from './session'
 import { clock, coords, grounds, kinds } from './common'
 import { playCue } from './sound'
+import { marchEstimate } from './march'
 
 type Mode = 'move' | 'withdraw' | 'barrage'
 const actionByKind = { infantry: 'dig', cavalry: 'scout', artillery: 'barrage' } as const
@@ -77,21 +78,6 @@ function automaticStatus(s: State, gun: Unit) {
   if (clear.every((v) => friends.some((u) => u.stance === 'barrage' && u.aim === v.at)))
     return '自动炮击 · 目标已由友军瞄准'
   return '自动炮击 · 发现可用目标，等待校射'
-}
-function travelTime(s: State, u: Unit) {
-  let from = u.at,
-    minutes = 0
-  u.path?.forEach((at, i) => {
-    const dest = s.cells[at]
-    const normal = { infantry: 24, cavalry: 14, artillery: 30 }[u.kind]
-    const t =
-      s.cells[from].road && dest.road
-        ? Math.floor((normal * 2) / 3)
-        : normal * (dest.terrain === 'hill' ? 2 : ['forest', 'trench'].includes(dest.terrain) ? 1.5 : 1)
-    minutes += i === 0 ? Math.round(t * (1 - u.progress)) : t
-    from = at
-  })
-  return minutes
 }
 export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, notify: (m: string) => void) {
   const { state: s } = room
@@ -350,6 +336,7 @@ export function CommandStrip({
   const remaining = (u.until ?? 0) - s.minute
   const r = receipt && 'unitId' in receipt.order && receipt.order.unitId === u.id ? receipt : null
   const end = u.path?.at(-1)
+  const march = marchEstimate(s.cells, u)
   const land = (room.rules ?? 0) >= 5
   const readout = s.battles?.find((b) => b.unitId === u.id)
   const reorg = (u.regroupUntil ?? 0) > s.minute
@@ -394,7 +381,7 @@ export function CommandStrip({
                     ' → ' +
                     place(s, end) +
                     ' · 预计 ' +
-                    clock(s.minute + travelTime(s, u)) +
+                    clock(s.minute + march.total) +
                     ' 抵达' +
                     (tail ? ' · 后续 ' + tail + ' 站' : land ? ' · Shift + 右键续行' : '')
                   : u.cutOff
@@ -421,6 +408,11 @@ export function CommandStrip({
             <X size={16} />
           </button>
         </div>
+        <small className="march-estimate">
+          {kinds[u.kind]} · {end === undefined ? '本格' : '下一格'}{grounds[march.terrain]}
+          {march.road ? '沿路' : ''} · {end === undefined ? '基础 ' : ''}{march.duration} 分钟
+          {end !== undefined && '，余 ' + march.remaining + ' 分'}
+        </small>
         <div className={'vitals' + (land ? ' land-vitals' : '')}>
           {[
             ['兵力', u.hp],

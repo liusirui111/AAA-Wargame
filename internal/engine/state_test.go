@@ -242,6 +242,10 @@ func TestContestedMarneBridge(t *testing.T) {
 		if err := ValidateState(s); err != nil {
 			t.Fatalf("Invalid state at minute %d: %v", s.Minute, err)
 		}
+		// 骑兵连续走三格道路，第二十七分钟才抵达桥头。
+		if s.Minute == 26 && s.Cells[bridge].Owner != "" {
+			t.Fatal("Bridge occupied before three road moves")
+		}
 		if s.Minute == 27 {
 			if s.Cells[bridge].Owner == "" || s.HoldSide != s.Cells[bridge].Owner || s.HoldMinutes != 0 {
 				t.Fatal("Cavalry failed to take the bridge in three road moves")

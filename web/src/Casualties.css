@@ -1,0 +1,49 @@
+button.loss-trigger {
+  flex: none;
+  border: 1px solid #b7a57475;
+  border-radius: 4px;
+  background: #142720;
+  color: #e6cf9e;
+  padding: 0 7px;
+  font-size: 13px;
+  line-height: 28px;
+  white-space: nowrap;
+}
+button.loss-trigger:hover,
+button.loss-trigger:focus-visible { background: #34483a; }
+.loss-report {
+  min-width: 0;
+  margin-block: 8px;
+  text-align: left;
+  color: #bfcbbe;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.loss-report table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  background: #0b19154d;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.loss-report th, .loss-report td {
+  padding: 6px;
+  text-align: right;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid #b7a57438;
+}
+.loss-report th:first-child { width: 40%; text-align: left; }
+.loss-report thead th { color: #dec899; font-size: 12px; font-weight: 500; }
+.loss-report [data-team="blue"] th { color: #84b9e5; }
+.loss-report [data-team="red"] th { color: #e49c8b; }
+.loss-report small { display: inline-block; margin-left: 5px; font-size: 11px; }
+.loss-report td { color: #f2ebdb; }
+.loss-report .loss-status { color: #b1bdb3; }
+.loss-report .loss-since { color: #e1c489; }
+@media (max-width: 440px) {
+  .loss-report table { font-size: 12px; }
+  .loss-report th, .loss-report td { padding: 5px 2px; }
+  button.loss-trigger { padding-inline: 4px; }
+}
