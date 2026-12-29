@@ -122,11 +122,12 @@ type Army struct {
 	Manual    []string       `json:"manual,omitempty"`
 }
 type ArmyOrder struct {
-	ArmyID  int      `json:"armyId"`
-	Action  string   `json:"action"`
-	UnitIDs []string `json:"unitIds,omitempty"`
-	Line    []int    `json:"line,omitempty"`
-	General int      `json:"general"`
+	ArmyID   int      `json:"armyId"`
+	Action   string   `json:"action"`
+	UnitIDs  []string `json:"unitIds,omitempty"`
+	BaseLine []int    `json:"baseLine,omitempty"`
+	Line     []int    `json:"line,omitempty"`
+	General  int      `json:"general"`
 }
 
 // 两方计数按值复制。已统计的零战损仍要显示，未公开的阵营则整个省略。

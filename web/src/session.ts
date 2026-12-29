@@ -27,6 +27,7 @@ const messages: Record<string, string> = {
   'army slot occupied': '该编号已分配，请重新编组',
   'invalid army members': '部队已减员或转隶，请重新框选',
   'invalid line': '请在可通行的区域连续画线，最长 96 格',
+  'front changed': '防线已变更，请重新打开调整防线后再下令',
   'invalid army order': '军令无效，请重新下令',
   'no active plan': '请先绘制作战计划',
   'no queued stage': '当前没有后续阶段',

@@ -153,6 +153,9 @@ func (s *State) CommandArmy(side string, cmd ArmyOrder) error {
 	if side != "blue" && side != "red" {
 		return errors.New("Invalid army")
 	}
+	if cmd.Action != "edit-front" && cmd.BaseLine != nil {
+		return errors.New("Invalid army order")
+	}
 	if cmd.Action == "organize" {
 		return s.organizeSectors(side, cmd)
 	}
@@ -188,6 +191,9 @@ func (s *State) CommandArmy(side string, cmd ArmyOrder) error {
 		return errors.New("Invalid army")
 	}
 	a := s.armySlot(side, cmd.ArmyID)
+	if cmd.Action == "edit-front" {
+		return s.editFront(a, cmd)
+	}
 	if err := s.checkArmyOrder(side, a, cmd); err != nil {
 		return err
 	}

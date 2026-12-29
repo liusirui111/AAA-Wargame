@@ -244,15 +244,12 @@ func (r *room) issue(side string, req command) string {
 		} else if req.Action == "appoint" {
 			return "Invalid general"
 		}
-		// 格号零和将领卸任编号零都有效，不能把空值解成零。
-		if len(req.Line) > 0 {
-			order.Line = make([]int, len(req.Line))
-			for i, at := range req.Line {
-				if at == nil {
-					return "Invalid line"
-				}
-				order.Line[i] = *at
-			}
+		var ok bool
+		if order.Line, ok = armyLine(req.Line); !ok {
+			return "Invalid line"
+		}
+		if order.BaseLine, ok = armyLine(req.BaseLine); !ok {
+			return "Invalid line"
 		}
 		err = r.state.CommandArmy(side, order)
 	} else {
@@ -269,6 +266,21 @@ func (r *room) issue(side string, req command) string {
 		return err.Error()
 	}
 	return ""
+}
+
+// 格号零和将领卸任编号零都有效，不能把空值解成零。
+func armyLine(raw []*int) ([]int, bool) {
+	if raw == nil {
+		return nil, true
+	}
+	line := make([]int, len(raw))
+	for i, at := range raw {
+		if at == nil {
+			return nil, false
+		}
+		line[i] = *at
+	}
+	return line, true
 }
 
 func (r *room) step() {

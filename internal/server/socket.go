@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -34,8 +35,36 @@ type command struct {
 	ArmyID               int       `json:"armyId"`
 	UnitIDs              []string  `json:"unitIds"`
 	General              *int      `json:"general"`
+	BaseLine             []*int    `json:"baseLine"`
 	Line                 []*int    `json:"line"`
 	Settlement           json.RawMessage
+}
+
+// 通用解码会忽略未知字段，且不能区分某些零值和缺省参数。微调只接受这六个字段各一次。
+func validFrontFields(data []byte) bool {
+	d := json.NewDecoder(bytes.NewReader(data))
+	if token, err := d.Token(); err != nil || token != json.Delim('{') {
+		return false
+	}
+	seen := make(map[string]bool, 6)
+	for d.More() {
+		key, err := d.Token()
+		if err != nil {
+			return false
+		}
+		name := key.(string)
+		switch name {
+		case "type", "action", "armyId", "baseLine", "line", "requestId":
+		default:
+			return false
+		}
+		var value json.RawMessage
+		if seen[name] || d.Decode(&value) != nil {
+			return false
+		}
+		seen[name] = true
+	}
+	return true
 }
 
 type requestID int
@@ -277,6 +306,12 @@ func (s *Server) readLoop(c *client) {
 		if err := json.Unmarshal(data, &req); err != nil {
 			c.respond(req.receiptID(), "invalid request")
 			continue
+		}
+		if req.Action == "edit-front" || req.BaseLine != nil {
+			if req.Type != "army" || req.Action != "edit-front" || !validFrontFields(data) {
+				c.respond(req.receiptID(), "Invalid army order")
+				continue
+			}
 		}
 		removed, msg := r.command(c, req)
 		if removed {

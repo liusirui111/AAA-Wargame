@@ -1,0 +1,41 @@
+.command-staff:has(.edit-front-open) { flex-wrap: wrap; }
+.front-editor { padding: 10px clamp(8px, 3vw, 18px) 14px; font-size: 13px; color: #dcdcc7; }
+.front-editor header { line-height: 1.5; }
+.front-editor button {
+  padding: 6px 3px;
+  min-height: 33px;
+  border: 1px solid #b89b6659;
+  background: #263c33;
+  color: #eee2c3;
+}
+.front-editor button:disabled { opacity: .62; background: #162820; }
+.front-editor button:enabled:hover { border-color: #ecd293; }
+.front-editor button[aria-pressed=true], .front-editor footer button:last-child:enabled {
+  background: #e0c181; color: #15251e;
+}
+.front-ends, .front-editor footer { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+.front-compass {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  margin: 8px 0;
+}
+.front-compass > * { grid-column: span 2; display: grid; align-content: center; text-align: center; gap: 1px; }
+.front-compass > :nth-child(1) { grid-area: 2 / 5 / 3 / 7; }
+.front-compass > :nth-child(2) { grid-area: 3 / 4 / 4 / 6; }
+.front-compass > :nth-child(3) { grid-area: 3 / 2 / 4 / 4; }
+.front-compass > :nth-child(4) { grid-area: 2 / 1 / 3 / 3; }
+.front-compass > :nth-child(5) { grid-area: 1 / 2 / 2 / 4; }
+.front-compass > :nth-child(6) { grid-area: 1 / 4 / 2 / 6; }
+.front-compass > div { grid-area: 2 / 3 / 3 / 5; color: #ebcd93; }
+.front-compass small { font-size: 11px; overflow-wrap: anywhere; }
+.front-compass span { font-variant-numeric: tabular-nums; }
+.front-shorten { width: 100%; }
+.front-preview { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; padding-top: 9px; }
+.front-preview span { width: 100%; font-size: 12px; }
+.front-preview strong { color: #ffb893; }
+@media (max-height: 600px) {
+  .front-editor { padding-block: 5px; font-size: 12px; }
+  .front-compass { margin-block: 4px; }
+  .front-compass button { padding-block: 3px; }
+}

@@ -112,8 +112,10 @@ export type ArmyOrder = {
     | 'pause'
     | 'resume'
     | 'return-unit'
+    | 'edit-front'
     | 'clear'
   unitIds?: string[]
+  baseLine?: number[]
   line?: number[]
   general?: number
 }

@@ -22,6 +22,7 @@ import { Modal, coords, kinds } from './common'
 import type { Army, State, Unit } from './types'
 import { ArmyOfficer } from './Staff'
 import { OperationsBar } from './OperationsBar'
+import { FrontEditor } from './FrontEditor'
 import { armyColor } from './armyColors'
 import { armyName, formationStatus, type Formation } from './formation'
 import './formation.css'
@@ -429,6 +430,7 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
 }) {
   const a = f.active
   const [manage, setManage] = useState(false)
+  const [editing, setEditing] = useState<{ armyId: number; baseLine: number[] } | null>(null)
   const troops = f.own.filter((u) => f.ids.includes(u.id))
   const shown = troops.reduce((n, u) => n + u.hp, 0)
   const average = Math.round(shown / troops.length)
@@ -489,6 +491,10 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
               <ListChecks size={14} />
               管理编制
             </button>
+            {detailsOpen && a.mode === 'defend' && !!a.front?.length && (
+              <button type="button" className="edit-front-open" disabled={planning || !!f.drawing || f.box || f.busy}
+                onClick={() => setEditing({ armyId: a.id, baseLine: [...a.front!] })}>调整防线</button>
+            )}
           </div>
         )}
       </div>
@@ -563,6 +569,11 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
         </div>
       </div>
       {manage && a && <UnitRoster key={a.id} army={a} f={f} close={() => setManage(false)} />}
+      {editing && a && editing.armyId === a.id && (
+        <FrontEditor army={a} state={state} baseLine={editing.baseLine} close={() => setEditing(null)}
+          busy={f.busy || planning || !!f.drawing || f.box}
+          submit={line => f.issue('edit-front', { baseLine: editing.baseLine, line })} />
+      )}
     </section>
   )
 }
