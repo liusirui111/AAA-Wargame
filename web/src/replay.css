@@ -510,6 +510,18 @@
 
 .replay-loss { padding:10px 12px; border-top:1px solid var(--archive-line); font-size:12px; line-height:1.65; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
 .replay-loss strong { color:var(--archive-gold) }
+.replay-kind-loss {
+  width:100%;
+  table-layout:fixed;
+  border-collapse:collapse;
+  border-top:1px dashed var(--archive-line);
+  margin-top:5px;
+  text-align:right;
+}
+.replay-kind-loss th, .replay-kind-loss td { padding:1px 3px; text-align:inherit; }
+.replay-kind-loss th:first-child { text-align:left; width:5em; }
+.replay-kind-loss thead { color:var(--archive-gold); }
+.replay-kind-loss tbody th, .replay-kind-note { font-weight:400; color:var(--archive-muted); }
 .replay-loss button { margin: 3px 0 3px 6px; padding: 6px 8px; min-height: 32px; color: var(--archive-gold); font-size: 12px; }
 @media (max-width: 440px) {
   .replay-loss button { display: block; margin-left: 0; }

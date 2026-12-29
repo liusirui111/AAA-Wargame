@@ -1,7 +1,7 @@
 import { OfficerBar, RecruitCheck } from './Staff'
 import { createPortal } from 'react-dom'
 import { Reinforcement } from './Reinforcement'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState, type ButtonHTMLAttributes } from 'react'
 import { SupplyConnection, SupplyLabel } from './SupplyLabel'
 import {
   Binoculars,
@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Room, Side, State, Unit, Kind } from './types'
-import { appliedVersion, type SendCommand, type Receipt, type Tactic } from './session'
+import { appliedVersion, type SendCommand, type Receipt, type Tactic, type ExpectedBarrage } from './session'
 import { clock, day, coords, grounds, kinds, Modal } from './common'
 import { estimateSupply } from './map/operations'
 import './supply-status.css'
@@ -32,6 +32,9 @@ import { status } from './map/unitStatus'
 import { recentMarchStop } from './map/marchHistory'
 
 type Mode = 'move' | 'withdraw' | 'barrage'
+type Intent =
+  | { mode: 'move' | 'withdraw' }
+  | { mode: 'barrage'; automatic: boolean; expectedAutoUntil: number | null; aim?: number }
 const actionByKind = { infantry: 'dig', cavalry: 'scout', artillery: 'barrage' } as const
 const labels = {
   dig: '构筑工事',
@@ -41,6 +44,8 @@ const labels = {
   cancel: '解除姿态',
   move: '行军',
 }
+const retargetHint = '手动改瞄将重新校射 8 分钟，不重复消耗补给。冷却从改瞄起重计 60 分钟。注意避开友军。'
+const tacticCost = { infantry: 0, cavalry: 15, artillery: 25 }
 const explain = {
   infantry: '原地构筑 30 分钟，完成后减少所受伤害。移动会放弃工事。',
   cavalry: '原地侦察 45 分钟，视野扩大 2 格。消耗 15 补给，90 分钟后可再用。',
@@ -61,8 +66,16 @@ function waitFor(u: Unit, minute: number) {
   if (u.kind === 'infantry') return ''
   const wait = (u.readyAt ?? 0) - minute
   if (wait > 0) return '整备 ' + wait + ' 分'
-  const cost = u.kind === 'cavalry' ? 15 : 25
-  return u.supply < cost ? '补给不足' : ''
+  return u.supply < tacticCost[u.kind] ? '补给不足' : ''
+}
+function stanceHint(u: Unit, minute: number) {
+  if (u.stance === 'dig') return minute < (u.until ?? 0) ? ' · 解除会放弃构筑进度' : ' · 解除会失去工事防护'
+  if (u.stance !== 'scout' && u.stance !== 'barrage') return ''
+  // 作用时长与冷却分别计时。自动校射中仍可改瞄，不能按一般冷却禁用。
+  const left = (u.readyAt ?? 0) - minute
+  const cancel = u.autoAim ? '停止会关闭自动炮击，' : '解除后'
+  return (left > 0 ? ' · 冷却余 ' + left + ' 分钟' : '') +
+    ' · ' + cancel + '不退 ' + tacticCost[u.kind] + ' 补给' + (left > 0 ? '，冷却继续' : '')
 }
 function automaticStatus(s: State, gun: Unit) {
   const wait = waitFor(gun, s.minute)
@@ -84,13 +97,22 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
   const [selection, setSelection] = useState<{ token: object; version?: number }>()
   const selectedRevision = selection?.version
   const [id, setId] = useState<string | null>(null)
-  const [mode, setMode] = useState<Mode | null>(null)
+  const [intent, setIntent] = useState<Intent | null>(null)
   const [aimed, setTarget] = useState<{ at: number; crossing: boolean } | null>(null)
-  const target = aimed?.at ?? null
   const sel = s.units.find((u) => u.id === id)
   const own = sel?.side === side
+  // 打开选点时锁定炮击方式与校射轮次。过期的这一帧就撤下目标和确认，不能转成收费炮击。
+  const expired = intent?.mode === 'barrage' && own && !sel.routed && !s.winner && (
+    intent.automatic !== !!sel.autoBarrage ||
+    (intent.expectedAutoUntil === null
+      ? !!sel.autoAim || sel.stance === 'barrage'
+      : !sel.autoAim || sel.stance !== 'barrage' || sel.until !== intent.expectedAutoUntil ||
+        s.minute >= intent.expectedAutoUntil || sel.aim !== intent.aim)
+  )
+  const mode = expired ? null : intent?.mode ?? null
+  const target = expired ? null : aimed?.at ?? null
   function reset() {
-    setMode(null)
+    setIntent(null)
     setTarget(null)
   }
   function choose(unit?: Unit) {
@@ -102,6 +124,11 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
   useEffect(() => {
     if (!sel || sel.routed || s.winner) reset()
   }, [sel?.id, sel?.routed, s.winner])
+  useEffect(() => {
+    if (!expired) return
+    reset()
+    notify('炮击状态已变化，请重新选定目标')
+  }, [expired])
   function routed() {
     if (!sel?.routed) return false
     notify('部队正在溃退，抵达己方城镇并重整后才能下令')
@@ -113,13 +140,21 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
         notify('重整期间只可撤离')
         return
       }
-      setMode(action)
+      if (action === 'barrage') {
+        const expectedAutoUntil = sel.autoAim ? sel.until : null
+        if (expectedAutoUntil === undefined ||
+            (expectedAutoUntil !== null && (expectedAutoUntil <= s.minute || sel.stance !== 'barrage'))) {
+          notify('炮击状态已变化，请重新选定目标')
+          return
+        }
+        setIntent({ mode: action, automatic: !!sel.autoBarrage, expectedAutoUntil, aim: sel.aim })
+      } else setIntent({ mode: action })
       setTarget(null)
       playCue('select')
     }
   }
   const friendlyEnd = '友军格不能停驻，请点相邻友军跨越或选后方空格'
-  function command(action: Tactic | 'move', at = -1) {
+  function command(action: Tactic | 'move' | ExpectedBarrage, at = -1) {
     if (!sel || !own || s.winner || routed()) return
     if ((sel.regroupUntil ?? 0) > s.minute && action !== 'withdraw' && action !== 'appoint') {
       notify('部队正在重整，可按 R 撤往相邻格')
@@ -142,7 +177,13 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
       action = 'pass-through'
     }
     const unitId = sel.id
+    if (action === 'barrage' && mode !== 'barrage') return
+    const expectedAutoUntil = action === 'barrage' && intent?.mode === 'barrage' ? intent.expectedAutoUntil : null
     const cmd = action === 'move' ? { type: 'order' as const, unitId, target: at }
+      : typeof action === 'object'
+      ? { type: 'tactic' as const, unitId, action: 'cancel-barrage' as const, target: -1 as const, expectedBarrage: action }
+      : expectedAutoUntil !== null
+      ? { type: 'tactic' as const, unitId, action: 'retarget-barrage' as const, target: at, expectedAutoUntil }
       : { type: 'tactic' as const, unitId, action, target: at }
     send(cmd, changes => setSelection(current => {
       if (!current || current.token !== selection?.token) return current
@@ -151,13 +192,39 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
     }))
     reset()
   }
-  function special() {
-    if (!sel || !own || s.winner || routed()) return
-    const action = actionByKind[sel.kind]
-    if (sel.autoAim) {
-      aim('barrage')
+  // 以按下停止时的校射和本部版本为准。松手前切兵、换令或落弹，不能停止新任务。
+  const stopSource = {
+    token: selection?.token, barrage: sel?.stance === 'barrage', autoAim: !!sel?.autoAim,
+    aim: sel?.aim, until: sel?.until, unitRevision: sel && room.rosterRevisions?.units[sel.id],
+  }
+  function stop(pressed = stopSource) {
+    if (pressed.token !== stopSource.token) return
+    if (pressed.barrage || stopSource.barrage) return controlBarrage(pressed, 'stop')
+    command(sel?.stance ? 'cancel' : 'move')
+  }
+  // 改瞄与解除共用技能键，按住期间不能从一种操作变成另一种。
+  function controlBarrage(pressed: typeof stopSource, key: 'special' | 'stop') {
+    const { autoAim, aim: at, until, unitRevision } = pressed
+    const retarget = key === 'special' && autoAim
+    if (!pressed.barrage || !stopSource.barrage || autoAim !== stopSource.autoAim ||
+        at === undefined || at !== stopSource.aim || at < 0 || at >= s.cells.length ||
+        until === undefined || until !== stopSource.until || until <= s.minute ||
+        unitRevision !== stopSource.unitRevision) {
+      notify('炮击状态已变化，请重新核对后操作')
       return
     }
+    if (retarget) return aim('barrage')
+    if (unitRevision === undefined || !Number.isSafeInteger(unitRevision) || unitRevision < 1) {
+      notify('未取得部队版本，无法停止炮击')
+      return
+    }
+    command({ autoAim, aim: at, until, unitRevision })
+  }
+  function special(pressed = stopSource) {
+    if (!sel || !own || s.winner || routed()) return
+    if (pressed.token !== stopSource.token) return
+    if (pressed.barrage || stopSource.barrage) return controlBarrage(pressed, 'special')
+    const action = actionByKind[sel.kind]
     if (sel.stance === action) {
       command('cancel')
       return
@@ -250,14 +317,32 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
     }
     if (!own || !sel || s.winner) return
     if (k === 'q') special()
-    if (k === 's') command(sel.stance ? 'cancel' : 'move')
+    if (k === 's') stop()
     if (k === 'r') aim('withdraw')
     if (k === 'm' && !s.victoryTarget) aim('move')
     if (k === 'enter') confirm()
   }
-  return { sel, selectedRevision, own, choose, mode, aim, reset, confirm, risk, reviewed, special, command, target, range, invalid, crossing, exit, onCell, key }
+  return { sel, selectedRevision, own, choose, mode, aim, reset, confirm, risk, reviewed, special, command, stop, stopSource, target, range, invalid, crossing, exit, onCell, key }
 }
 type Orders = ReturnType<typeof useOrders>
+
+function useOrderPress(source: Orders['stopSource'], run: Orders['stop']): ButtonHTMLAttributes<HTMLButtonElement> {
+  const press = useRef<Orders['stopSource'] | undefined>(undefined)
+  return {
+    onPointerDown(e) { if (e.button === 0 && e.isPrimary) press.current = source },
+    onPointerCancel() { press.current = undefined },
+    onKeyDown(e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      if (e.repeat) e.preventDefault()
+      else press.current = source
+    },
+    onClick() {
+      const pressed = press.current
+      press.current = undefined
+      run(pressed)
+    },
+  }
+}
 
 function Portrait({ kind }: { kind: Kind }) {
   return <div className={'portrait ' + kind} aria-hidden="true" />
@@ -318,7 +403,9 @@ function SupplyStatus({ unit, roomCode, side, troops, select, state, focus }: {
             <strong>如何保住补给线</strong>
             <p>从己方据点向部队打通连续陆路。河面和敌军驻扎格会断路，过河要走桥。</p>
             <p>两支或更多敌军同时邻接无人驻守的空格时，补给无法通过。己方据点和驻军能保住该格的通路。</p>
-            <p>优先派预备队守住桥头或缺口，也可让断供部队向己方据点靠拢。迷雾中可能看不到封锁者。</p>
+            {unit.cutOff && unit.side === side && !state.cells.some(c => c.objective && c.owner === side)
+              ? <p><strong>暂无补给源</strong> · 我方未控制任何据点。先夺取一处据点，再打通通往本部的陆路。</p>
+              : <p>优先派预备队守住桥头或缺口，也可让断供部队向己方据点靠拢。迷雾中可能看不到封锁者。</p>}
             <strong>我方断供 {isolated.length} 支</strong>
             {next && <button className="primary" onClick={locate}>
               {next.id === unit.id ? '定位本部' : '定位下一支'} · {next.name}
@@ -390,6 +477,8 @@ export function CommandStrip({
   const { sel: u, target, mode } = o
   // 确认后推进按钮会出现在原位，只拦截同一部队同位置的快速连点。
   const confirmed = useRef<{ id: string; time: number; x: number; y: number } | null>(null)
+  const stopPress = useOrderPress(o.stopSource, o.stop)
+  const specialPress = useOrderPress(o.stopSource, o.special)
   const troops = s.units.filter((v) => v.side === side)
   const enemies = s.units.length - troops.length
   const goals = s.cells.flatMap((c, at) => (c.objective ? [{ ...c, at }] : []))
@@ -529,7 +618,7 @@ export function CommandStrip({
         ? '选择相邻空格撤离，途中仍会受击'
         : mode === 'barrage'
           ? u.autoAim
-            ? '手动改瞄将重新校射 8 分钟，不重复消耗补给。注意避开友军。'
+            ? retargetHint
             : explain.artillery
           : touch ? '点目标再确认行军 · 点相邻友军预览跨越'
             : '左键相邻友军预览跨越，右键直接跨越'
@@ -539,7 +628,8 @@ export function CommandStrip({
             (s.cells[o.exit.at].name ? ' ' + coords(o.exit.at, s.width) : '') +
             (s.visible?.[o.exit.at] === false ? ' · 视野外，按已知敌情预计' : '')
           : place(s, target) + ' · ' + o.range + ' 格' + (s.visible?.[target] === false ? ' · 视野外' : '') +
-            (mode === 'withdraw' ? ' · 途中仍会受击' : ''))
+            (mode === 'withdraw' ? ' · 途中仍会受击' : '') +
+            (mode === 'barrage' && u.autoAim ? ' · 改瞄不重复消耗补给' : ''))
     : r?.status === 'rejected' || r?.status === 'awaiting'
       ? r.message
       : reorg
@@ -547,7 +637,7 @@ export function CommandStrip({
         : u.stance
           ? status(u, s.minute, speed) +
             (remaining > 0 ? ' · 余 ' + remaining + ' 分钟' : '') +
-            (u.stance === 'barrage' ? ' · ' + place(s, u.aim!) : '')
+            (u.stance === 'barrage' ? ' · ' + place(s, u.aim!) : '') + stanceHint(u, s.minute)
           : u.autoBarrage && end === undefined
             ? automaticStatus(s, u)
             : readout
@@ -632,6 +722,9 @@ export function CommandStrip({
         )}
       </div>
       <div className="issuing">
+        {troops.some(v => v.id !== u.id && v.name === u.name) && (
+          <code style={{ display: 'block', wordBreak: 'break-all', fontSize: 'min(12px, 3.15vw)', lineHeight: 1.3 }}>#{u.id}</code>
+        )}
         <div className="command-keys">
           <button
             aria-label="行军"
@@ -646,10 +739,10 @@ export function CommandStrip({
           <button
             aria-pressed={active || mode === 'barrage'}
             className="special"
-            title={explain[u.kind]}
+            title={u.autoAim ? retargetHint : explain[u.kind]}
             disabled={u.routed || reorg || (!active && !!cooldown)}
             aria-label={active ? '解除姿态' : u.autoAim ? '手动改瞄' : labels[actionByKind[u.kind]]}
-            onClick={o.special}
+            {...specialPress}
           >
             <Special />
             {active ? '解除姿态' : u.autoAim ? '手动改瞄' : cooldown || labels[actionByKind[u.kind]]}
@@ -661,7 +754,7 @@ export function CommandStrip({
           </button>
           <button
             aria-label="停止行军"
-            onClick={() => o.command(u.stance ? 'cancel' : 'move')}
+            {...stopPress}
             disabled={u.routed || reorg || (!u.path?.length && !u.stance)}
           >
             <Square />

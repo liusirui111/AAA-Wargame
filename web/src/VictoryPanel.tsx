@@ -36,12 +36,12 @@ export function VictoryScore({ state, board, side }: ScoreProps) {
       </div>
       <div className="vp-settlement" title={goalSummary(state)}>
         {timeLimit > 0 ? (
-          <span role="timer"><Hourglass size={13} />剩余 {Math.max(0, timeLimit - state.minute)} / {timeLimit} 战场分钟</span>
+          <span role="timer"><Hourglass size={13} />整局剩余 {Math.max(0, timeLimit - state.minute)} / {timeLimit} 战场分钟</span>
         ) : <span><Hourglass size={13} />整局不限时</span>}
         {holdMinutes > 0 && (
           <span>
             {state.holdSide
-              ? names[state.holdSide] + '守时 ' + state.holdMinutes + ' / ' + holdMinutes + ' 分钟'
+              ? names[state.holdSide] + '已连续守时 ' + state.holdMinutes + ' / ' + holdMinutes + ' 分钟'
               : '过半连续守时 ' + holdMinutes + ' 分钟'}
           </span>
         )}

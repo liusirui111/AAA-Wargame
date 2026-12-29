@@ -37,6 +37,8 @@ type seat struct {
 	Side   string `json:"side"`
 	Digest string `json:"digest"`
 	conn   *client
+	// 地图信号按席位冷却，接管或重连沿用，不写入存档。
+	lastPing time.Time
 	// 意愿仅在本次连接期间有效，不写入存档。
 	voted bool
 }
@@ -201,6 +203,8 @@ func (r *room) command(c *client, req command) (bool, string) {
 		return false, "game over"
 	}
 	switch req.Type {
+	case "ping":
+		return false, r.teamPing(i, req.At, time.Now())
 	case "surrender":
 		return false, r.surrender(i, req)
 	case "speed":
@@ -233,7 +237,7 @@ func (r *room) command(c *client, req command) (bool, string) {
 		r.dirty = true
 		// 旧版命令需要双端同步。可追踪的命令只同步给同阵营，避免对手从收包时间推断调动。
 		// 军令即使未带编号，也不能通知敌方有编组或计划变化。
-		if req.Type == "army" || req.isRally() || req.RequestID != 0 {
+		if req.Type == "army" || req.isRally() || req.Action == "retarget-barrage" || req.Action == "cancel-barrage" || req.RequestID != 0 {
 			r.sendViews(p.Side)
 			if req.RequestID != 0 {
 				c.acknowledgeOrder(req.RequestID, before, r.rosters[p.Side].Units)
@@ -327,6 +331,20 @@ func (r *room) issue(side string, req command) string {
 	} else {
 		if req.Target == nil || req.UnitID == "" || req.Type == "tactic" && req.Action == "" {
 			return "invalid request"
+		}
+		if req.Action == "cancel-barrage" || req.ExpectedBarrage != nil {
+			if msg := r.checkCancelBarrage(side, req); msg != "" {
+				return msg
+			}
+			// 自动校射只关闭自动开关，手动校射按原规则解除并更新手操版本。
+			req.Action = "cancel"
+		}
+		if req.Action == "retarget-barrage" || req.ExpectedAutoUntil != nil {
+			if msg := r.checkRetargetBarrage(side, req); msg != "" {
+				return msg
+			}
+			// 仅对当前校射复用原炮击流程，保留手操、版本更新及射程检查。
+			req.Action = "barrage"
 		}
 		manualArmyID, manualOrder := r.manualArmy(side, req)
 		if req.Type == "order" {

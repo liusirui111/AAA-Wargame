@@ -153,7 +153,7 @@ try {
   assert.ok((await button('2 小时').boundingBox()).height >= 44)
   await button('切换剧本').click()
   assert.equal(await rule('过半连续守时').count(), 0)
-  await text('全图 100 分，可设 51–100 分。达到即结算。').waitFor()
+  await text('全图 100 分，可设 51–100 分。按当分钟占点结束后的控制分判定。').waitFor()
   await scoreMode.selectOption('custom')
   await score.fill('50')
   assert.equal(await start.isEnabled(), false)

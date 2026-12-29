@@ -410,6 +410,7 @@ function App() {
               receipt={session.receipt}
               id={id}
               send={session.send}
+              signal={session.signal}
               exit={session.exit}
               notify={notify}
               manual={() => setHow(true)}

@@ -6,6 +6,7 @@ import { ReportFilter, type ReportCategory } from './ReportFilter'
 import { ReportStamp, ReportCalculation } from './ReportStamp'
 import { recentReports, REPORT_LIMIT } from './map/reportFilter'
 import { leadChanges } from './map/replayLead'
+import { kindLossInterval } from './map/replayKindLoss'
 import { lossInterval, peakLossIndex } from './map/replayLoss'
 import { firstDistress } from './map/replayDistress'
 import type { Army, Cell, MapProps, Room, Side, State, Unit } from './types'
@@ -20,6 +21,7 @@ export interface Frame {
   state: Snapshot
   events: Report[]
   armyChanged?: boolean
+  gapBefore?: boolean
   headquarters?: HeadquartersChange[]
 }
 
@@ -250,7 +252,10 @@ function removeCrowdedFrame(frames: RecordedFrame[]) {
       bestScore = score
     }
   }
-  return best === -1 ? undefined : frames.splice(best, 1)[0]
+  if (best === -1) return undefined
+  // 压缩时标明下一条记录缺了直接前帧，不改写已发布的历史对象。
+  frames[best + 1] = { ...frames[best + 1], gapBefore: true }
+  return frames.splice(best, 1)[0]
 }
 
 function limitFrames(frames: RecordedFrame[]) {
@@ -324,6 +329,7 @@ function recordFrame(frames: RecordedFrame[], map: ChronicleMap, previous: State
   const reports = (replace ? [...last.events, ...events] : events).slice(-FRAME_REPORT_LIMIT)
   const frame = map.capture(state, side, reports, armies, armyChanged || !!(replace && last.armyChanged),
     replace && last.headquarters?.length ? [...last.headquarters, ...headquarters] : headquarters)
+  if (replace && last.gapBefore) frame.gapBefore = true
   return limitFrames([...(replace ? frames.slice(0, -1) : frames), frame])
 }
 
@@ -534,6 +540,8 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
   const previous = frames[index - 1]?.state
   const peak = useMemo(() => peakLossIndex(frames, side), [frames, side])
   const interval = lossInterval(previous, state, side)
+  const gap = frames[index].gapBefore
+  const byKind = kindLossInterval(previous, state, side, gap)
   const segments = useMemo(() => phases(frames, side), [frames, side])
   const armyChanges = useMemo(() => frames.flatMap((frame, at) => frame.armyChanged ? [at] : []), [frames])
   const phase = segments.filter((segment) => segment.index <= index).at(-1)
@@ -671,12 +679,23 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
             <strong>我方战损 · 相邻留存帧</strong>
             {peak !== null && <button type="button" onClick={() => seek(peak)}
               title="跳到我方每分钟平均损失最高的留存区间末帧">每分钟损失最高</button>}
+            {(interval || byKind) && <div>第 {previous.minute} → {state.minute} 分 · 共 {state.minute - previous.minute} 分钟</div>}
             {interval ? <>
-              <div>第 {previous.minute} → {state.minute} 分 · 共 {interval.elapsed} 分钟</div>
               <div>损失 {interval.hp} 点 · 被歼 {interval.units} 支</div>
               <div>区间平均 {interval.rate > 0 && interval.rate < 0.01 ? '不足 0.01' : Number(interval.rate.toFixed(2))} 点 / 战场分钟</div>
             </> : <div>{!previous ? '首帧无前序记录' : previous.minute === state.minute
               ? '同分钟留存帧，不计算速率' : '缺少同一起点的有效累计记录'}</div>}
+            {byKind ? (
+              <table className="replay-kind-loss" aria-label={`我方第 ${previous.minute} 至 ${state.minute} 分钟兵种新增战损`}>
+                <thead><tr><th scope="col">本段新增</th><th scope="col">步兵</th><th scope="col">骑兵</th><th scope="col">炮兵</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">兵力损失</th>{byKind.map((r, i) => <td key={i}>{r.hp} 点</td>)}</tr>
+                  <tr><th scope="row">被歼部队</th>{byKind.map((r, i) => <td key={i}>{r.units} 支</td>)}</tr>
+                </tbody>
+              </table>
+            ) : previous && state.minute > previous.minute && (
+              <div className="replay-kind-note">{gap ? '中间帧已精简，不计算兵种增量' : '兵种记录不全或起点不同，无法比较'}</div>
+            )}
           </section>
           <section className="replay-lead" aria-label="比分反超">
             <strong>比分反超 · {changes.length}</strong>

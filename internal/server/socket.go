@@ -29,6 +29,8 @@ type hello struct {
 }
 
 type command struct {
+	ExpectedBarrage        json.RawMessage `json:"expectedBarrage"`
+	ExpectedAutoUntil      json.RawMessage `json:"expectedAutoUntil"`
 	ExpectedRoster         json.RawMessage `json:"expectedRoster"`
 	ExpectedManualRevision json.RawMessage `json:"expectedManualRevision"`
 	ExpectedArmy           json.RawMessage `json:"expectedArmy"`
@@ -37,6 +39,7 @@ type command struct {
 	ExpectedArmyIDs        json.RawMessage `json:"expectedArmyIds"`
 	Type, UnitID, Action   string
 	Target, Speed          *int
+	At                     *int      `json:"at"`
 	RequestID              requestID `json:"requestId"`
 	PreviewID              uint64    `json:"previewId"`
 	ArmyID                 int       `json:"armyId"`
@@ -355,6 +358,24 @@ func (s *Server) readLoop(c *client) (leftID requestID) {
 		if err := json.Unmarshal(data, &req); err != nil {
 			c.respond(req.receiptID(), "invalid request")
 			continue
+		}
+		if req.Type == "ping" && !validCommandFields(data, "type", "at") {
+			c.fail("invalid request")
+			continue
+		}
+		if req.Action == "cancel-barrage" || req.ExpectedBarrage != nil {
+			if req.Type != "tactic" || req.Action != "cancel-barrage" ||
+				!validCommandFields(data, "type", "action", "unitId", "target", "expectedBarrage", "requestId") {
+				c.respond(req.receiptID(), "invalid request")
+				continue
+			}
+		}
+		if req.Action == "retarget-barrage" || req.ExpectedAutoUntil != nil {
+			if req.Type != "tactic" || req.Action != "retarget-barrage" ||
+				!validCommandFields(data, "type", "action", "unitId", "target", "expectedAutoUntil", "requestId") {
+				c.respond(req.receiptID(), "invalid request")
+				continue
+			}
 		}
 		if (req.ExpectedRoster != nil || req.Action == "join-free") && !req.rosterFields(data) {
 			c.respond(req.receiptID(), "Invalid army order")

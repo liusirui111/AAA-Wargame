@@ -76,6 +76,7 @@ const messages: Record<string, string> = {
   'invalid speed': '不支持这个推演速度',
   'game over': '战役已经结束',
   'order rejected': '此命令无法执行',
+  'teammate required': '需要至少一名同方队友在线才能发送提醒',
   'too many requests': '请求太频繁，请稍后再试',
   'server busy': '服务器已满，请稍后再试',
   'storage error': '存档失败',
@@ -101,6 +102,7 @@ const messages: Record<string, string> = {
   'tactic already active': '部队正在执行这项任务',
   'wrong unit kind': '这项指令不适用于当前兵种',
   'barrage out of range': '炮击目标应在 2 至 4 格内',
+  'barrage changed': '炮击状态已变化，请重新选定目标',
   'use withdrawal': '正在交战，请选择撤离并指定相邻的安全格',
   'invalid withdrawal': '请选择相邻且没有驻军的可通行格',
   'invalid tactic': '战术指令无效',
@@ -152,12 +154,15 @@ export type Tactic =
   | 'recruit-cavalry'
   | 'recruit-artillery'
   | 'auto-barrage'
+export type ExpectedBarrage = { autoAim: boolean; aim: number; until: number; unitRevision: number }
 export type Command =
   | ArmyOrder
   | { type: 'surrender'; action: 'vote' | 'withdraw' }
   | { type: 'speed'; speed: number }
   | { type: 'order'; unitId: string; target: number }
   | { type: 'tactic'; unitId: string; action: Tactic; target: number }
+  | { type: 'tactic'; unitId: string; action: 'retarget-barrage'; target: number; expectedAutoUntil: number }
+  | { type: 'tactic'; unitId: string; action: 'cancel-barrage'; target: -1; expectedBarrage: ExpectedBarrage }
   | { type: 'tactic'; unitId: 'town'; action: 'set-rally'; target: number; trainingUntil: number; rallyAt: number }
   | { type: 'tactic'; unitId: 'town'; action: 'clear-rally'; target: number; trainingUntil: number }
 type AppliedUnits = Record<string, { before: number; after: number }>
@@ -176,12 +181,29 @@ export type Receipt = {
   message: string
   requestId: number
 }
+export type TeamSignal = { width: number; send: (at: number) => void; notice: { at: number } | null }
+
+function hasTeammate(room: Room, id: string) {
+  const me = room.players.find(p => p.id === id)
+  return !room.solo && !room.state.winner && me?.online &&
+    room.players.some(p => p.online && p.id !== id && p.side === me.side)
+}
+
 export function useRoom(notify: (s: string) => void) {
   const blocked = (ticket: Ticket) => seatBlock(ticket, location.href, desktop, window.frontServerId)
   const socket = useRef<WebSocket | null>(null)
   // 连接代次仅供本地界面区分重连，不写入战局和协议。
   const [connectionId, setConnectionId] = useState(0)
   const [room, setRoom] = useState<Room | null>(null)
+  const [signal, setSignal] = useState<TeamSignal | null>(null)
+  const notice = signal?.notice
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => {
+      setSignal(current => current?.notice === notice ? { ...current, notice: null } : current)
+    }, 6500)
+    return () => window.clearTimeout(timer)
+  }, [notice])
   const [id, setId] = useState('')
   const [connection, setConnection] = useState<'idle' | 'connecting' | 'online' | 'lost'>('idle')
   type Seat = ReturnType<typeof readSeats>[number] & { rowKey: number }
@@ -234,6 +256,7 @@ export function useRoom(notify: (s: string) => void) {
     catch { notify('无法清除当前标签页的重连信息，请检查存储权限。') }
     refresh()
     setRoom(null)
+    setSignal(null)
     setReceipt(null)
     setId('')
     setConnection('idle')
@@ -258,6 +281,16 @@ export function useRoom(notify: (s: string) => void) {
     }, 12000)
     let joined = false
     let firstStateFor = ''
+    let seat = ''
+    let teamCode = ''
+    let cellCount = 0
+    let activeSend: TeamSignal['send'] | null = null
+    // 只在当前连接、当前同方席位有效时发送，不使用军令编号和回执。
+    const ping = (at: number) => {
+      if (socket.current !== ws || releasing.current || ws.readyState !== WebSocket.OPEN ||
+          !Number.isSafeInteger(at) || at < 0 || at >= cellCount) return
+      ws.send(JSON.stringify({ type: 'ping', at }))
+    }
     ws.onopen = () =>
       ws.send(
         JSON.stringify(
@@ -271,6 +304,12 @@ export function useRoom(notify: (s: string) => void) {
         const apply = pendingVersions.current.get(packet.requestId)
         pendingVersions.current.delete(packet.requestId)
         if (apply && packet.type === 'ack' && packet.appliedUnits) apply(packet.appliedUnits)
+      }
+      if (packet.type === 'ping') {
+        const at = packet.at
+        if (Number.isSafeInteger(at) && at >= 0 && at < cellCount)
+          setSignal(current => current && current.send === activeSend ? { ...current, notice: { at } } : current)
+        return
       }
       if (packet.type === 'left') {
         if (releasing.current && releasing.current.requestId === packet.requestId) stop(true)
@@ -318,6 +357,7 @@ export function useRoom(notify: (s: string) => void) {
         const t: Ticket = { type: 'resume', code: packet.code, token: packet.token, localGame, scope }
         current.current = t
         firstStateFor = packet.id
+        seat = packet.id
         remember(t, packet.id)
         try { sessionStorage.setItem(currentKey, JSON.stringify(t)) }
         catch { notify('无法保存标签页重连信息，请检查存储权限。') }
@@ -329,6 +369,16 @@ export function useRoom(notify: (s: string) => void) {
         if (firstStateFor && current.current) {
           remember(current.current, firstStateFor, packet)
           firstStateFor = ''
+        }
+        const next = hasTeammate(packet, seat) ? packet.code : ''
+        cellCount = next ? packet.state.cells.length : 0
+        if (teamCode !== next) {
+          teamCode = next
+          const send = (at: number) => {
+            if (activeSend === send) ping(at)
+          }
+          activeSend = next ? send : null
+          setSignal(next ? { send, notice: null, width: packet.state.width } : null)
         }
         setRoom(packet)
         setConnection('online')
@@ -344,6 +394,7 @@ export function useRoom(notify: (s: string) => void) {
       }
       pendingVersions.current.clear()
       socket.current = null
+      setSignal(null)
       setReceipt(null)
       if (current.current) setConnection('lost')
       else {
@@ -399,6 +450,7 @@ export function useRoom(notify: (s: string) => void) {
       blocked: blocked(seat.ticket), resume: () => connect(seat.ticket),
     })),
     send,
+    signal,
     receipt,
     retry() {
       if (current.current) connect(current.current)

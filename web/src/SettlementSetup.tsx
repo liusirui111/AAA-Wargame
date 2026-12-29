@@ -137,8 +137,8 @@ export function SettlementSetup({
               ? '全图 ' + range.max + ' 分，可设 ' + range.min + '–' + range.max + ' 分。按当分钟占点结束后的控制分判定。'
               : '本图开局没有可用分数线。'
             : rule === 'timeLimit'
-              ? '从开局累计，暂停不计时。到时若仍未分胜负，控制分高者胜，同分平局。'
-              : '过半后开始累计，失去过半控制时清零。'
+              ? '启用后从开局计时，暂停不计时。到时若仍未分胜负，控制分高者胜，同分平局。'
+              : '启用后按据点数量判定。控制过半才计时，失去过半就清零，暂停不计时。'
           const fieldId = id + '-' + rule
           const current = Number(field.value)
           return (

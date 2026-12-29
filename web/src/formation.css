@@ -878,3 +878,25 @@ body:has(.formation-dock) .toast {
   .formation-dock[data-compact=false] .formation-toggle { left: 8px; right: auto }
   .formation-dock[data-compact=false]:has(.formation-toggle) .formation-head { padding: 0 0 0 54px }
 }
+@media (max-width: 720px) and (max-height: 520px) and (orientation: landscape) {
+  /* 窄横屏让军名和军令各占一行，更多详情在栏内纵向滚动。 */
+  .formation-dock[data-compact=false]:has(.formation-toggle) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    flex-shrink: 1;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .formation-dock[data-compact=false]:has(.formation-toggle) .formation-summary { display: contents }
+  .formation-dock[data-compact=false]:has(.formation-toggle) .formation-actions { grid-row: 2 }
+  .command-field:has(.army-affiliation) .map-frame { min-height: min(108px, 100% - 133px) }
+  /* 触屏需给地图中央留出点击余量，避免浏览器把选兵手势转给附近工具。 */
+  .command-field:has(.army-affiliation) .pause-tag { top: 3px }
+  .command-field:has(.army-affiliation) .map-control-rail:not(:has(.preview-legend)) {
+    max-width: calc(50% - 28px);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}

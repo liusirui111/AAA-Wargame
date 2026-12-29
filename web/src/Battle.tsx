@@ -38,6 +38,8 @@ import {
   X,
 } from 'lucide-react'
 import { Board } from './Preview'
+import { useTeamPing } from './TeamPing'
+import type { TeamSignal } from './session'
 import { Brand, Modal, SoundSwitch, clock, day, coords, kinds, grounds } from './common'
 import StrategyMap from './StrategyMap'
 import { factionFor, goalSummary, resolveSettlement, sectorFor, sectorsFor, situation } from './victory'
@@ -56,6 +58,7 @@ import './command.css'
 
 interface Props {
   room: Room
+  signal: TeamSignal | null
   receipt: Receipt | null
   id: string
   send: (cmd: Command) => void
@@ -107,7 +110,7 @@ function placeSighting(node: HTMLDivElement | null) {
 }
 
 
-export default function Battle({ room, id, send, exit, notify, manual, receipt }: Props) {
+export default function Battle({ room, id, send, exit, notify, manual, receipt, signal }: Props) {
   const { state, speed, players, hostId, solo, code } = room
   const { cells, units, minute, holdSide, holdMinutes, winner } = state
   const me = players.find((p) => p.id === id)!
@@ -280,7 +283,9 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   }
   const rally = useRally(state, side, receipt, !!(hq.draft || f.drawing || f.box), send, notify, orders.reset)
   const picking = !!rally.draft && !winner
-  const strategyBlocked = !!(hq.draft || f.drawing || picking)
+  const ping = useTeamPing(signal, !!(winner || inAction || picking || modal || replay), focus)
+  const mapPicking = picking || ping.active
+  const strategyBlocked = !!(hq.draft || f.drawing || mapPicking)
   const recruit = (at: number, kind: Kind = 'infantry') =>
     send({ type: 'tactic', unitId: 'town', action: kind === 'infantry' ? 'recruit' : `recruit-${kind}`, target: at })
   const townOwner = town === null ? undefined : cells[town].owner
@@ -308,7 +313,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     if (winner && (tab === 'hq' || tab === 'combat')) setTab('events')
   }, [winner, tab])
   const blockedUnits = blockedMarch(state, side)
-  const blockInspection = inAction || picking || !!modal || receipt?.status === 'awaiting'
+  const blockInspection = inAction || mapPicking || !!modal || receipt?.status === 'awaiting'
   function inspectBlocked() {
     if (blockInspection || !blockedUnits.length) return
     const next = blockedUnits.findIndex(u => u.id === selected) + 1
@@ -408,6 +413,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     setTab('combat')
   }
   const onCell = (at: number, right: boolean, append = false, concentrate = false) => {
+    if (ping.active) return ping.pick(at, right)
     if (picking) {
       rally.pick(at, right)
       return
@@ -459,10 +465,11 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
         return
       // 总图打开后由图内的按键监听关闭，战场只负责进入总图。
       if (modal || document.querySelector('dialog[open]')) return
-      if (picking) {
+      if (mapPicking) {
         if (e.key === 'Escape') {
           e.preventDefault()
-          rally.cancel()
+          if (ping.active) ping.cancel()
+          else rally.cancel()
         }
         return
       }
@@ -576,7 +583,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
             onClick={() => setModal('rules')}>
             <small>{day(minute, state.theater)}</small>
             <b>{clock(minute)}</b>
-            {!winner && <span>规则</span>}
+            {!winner && <span>胜利规则</span>}
           </button>
           <div className="speed" title={isHost ? '空格键暂停或继续' : '仅房主可控制时间'}>
             {[0, 1, 2, 4, 8].map((v) => (
@@ -643,7 +650,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
         <VoteBanner ballot={ballot} pending={voting} open={() => setModal('surrender')}
           withdraw={() => submitVote('withdraw')} />
       )}
-      <div className={'war-table' + (expanded ? ' wide-map' : '') + (picking ? ' rally-picking' : '')}>
+      <div className={'war-table' + (expanded ? ' wide-map' : '') + (picking ? ' rally-picking' : '') + (ping.active ? ' team-picking' : '')}>
         <div className="command-field">
           <div
             className={
@@ -654,12 +661,12 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               map={state}
               landRules={f.landRules}
               side={side}
-              selectedId={picking ? null : selected}
+              selectedId={mapPicking ? null : selected}
               onCell={onCell}
               center={center}
-              aimMode={picking ? 'move' : orders.mode}
-              plannedAt={picking ? null : orders.target}
-              field={winner || picking ? undefined : { ...f.field, proposal: hq.draft }}
+              aimMode={mapPicking ? 'move' : orders.mode}
+              plannedAt={mapPicking ? null : orders.target}
+              field={winner || mapPicking ? undefined : { ...f.field, proposal: hq.draft }}
             />
             {!clean && expanded && weighted && (
               <div className="wide-victory">
@@ -737,6 +744,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               </div>
             )}
           </div>
+          {ping.bar}
           {picking && <RallyBar rally={rally} />}
           {!winner && (clean || (!dockVisible && (sel || f.engaged)) || (danger > 0 && expanded)) && (
             <button className="field-summary" onClick={() => {
@@ -774,7 +782,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
             />
           ))}
         </div>
-        <aside className="dispatch">
+        <aside className="dispatch" inert={ping.active}>
           {weighted ? (
             !expanded && <VictoryPanel state={state} board={board} side={side} open={openStrategy} blocked={strategyBlocked} />
           ) : state.settlement ? (
