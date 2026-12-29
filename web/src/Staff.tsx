@@ -367,6 +367,9 @@ export function TownList({
   const weighted = (state.victoryTarget ?? 0) > 0
   const searchable = weighted || state.width >= 40 || state.height >= 30
   const { queue, trainingCount, unitCount, status } = musterStatus(state, side)
+  // 沿用队列的待部署优先顺序，展开后由列表展示各城详情。
+  const nextBatch = !queueOpen && !state.winner ? queue[0] : undefined
+  const nextTown = nextBatch && cityName(state.cells[nextBatch.at], nextBatch.at)
   const objectives = state.cells.flatMap((cell, at) => {
     if (!cell.objective) return []
     const ownTown = cell.terrain === 'town' && cell.owner === side
@@ -437,6 +440,12 @@ export function TownList({
             onClick={() => setQueueOpen(open => !open)}>
             训练队列 <b>{trainingCount}/{trainingLimit}</b>
           </button>
+          {nextBatch && (
+            <span className="staff-next-batch" title={nextTown}>
+              <span>{nextTown}</span>
+              {nextBatch.until <= state.minute ? '待部署' : '余' + (nextBatch.until - state.minute) + '分'}
+            </span>
+          )}
           <span>
             部队{' '}
             <b>

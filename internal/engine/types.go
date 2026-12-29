@@ -153,6 +153,8 @@ type State struct {
 	Scenario
 	Casualties        Casualties   `json:"casualties,omitzero"`
 	CasualtiesSince   int          `json:"casualtiesSince,omitempty"`
+	KindLosses        KindLosses   `json:"kindLosses,omitzero"`
+	KindLossesSince   int          `json:"kindLossesSince,omitempty"`
 	SectorLosses      SectorLosses `json:"sectorLosses,omitzero"`
 	SectorLossesSince int          `json:"sectorLossesSince,omitempty"`
 

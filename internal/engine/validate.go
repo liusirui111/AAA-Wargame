@@ -217,8 +217,14 @@ func ValidateState(s *State) error {
 			return errors.New("Invalid casualty counts")
 		}
 	}
+	if !s.validLossRows(s.KindLosses, s.KindLossesSince) {
+		return errors.New("Invalid kind losses")
+	}
 	if !s.validSectorLosses() {
 		return errors.New("Invalid sector losses")
+	}
+	if !s.validLossInterval() {
+		return errors.New("Inconsistent loss interval")
 	}
 	if len(s.Events) > 4*eventLimit {
 		return errors.New("Too many events")

@@ -612,3 +612,20 @@ button.staff-appoint:hover,
 .staff-occupants button { display:flex; align-items:center; justify-content:space-between; gap:5px; width:100%; min-height:34px; text-align:left; border-top:1px solid var(--line); }
 .staff-occupants span { overflow-wrap:anywhere; }
 .staff-occupants small { flex:none; white-space:nowrap; color:#e5cb93; }
+
+/* 只用入口两侧计数之间的余量，窄栏保持原布局。 */
+.staff-muster-summary { container-type: inline-size; }
+.staff-next-batch { display: none; }
+@media (min-width: 361px) {
+  @container (min-width: 268px) {
+    .staff-next-batch {
+      display: flex;
+      flex: 1 1 0;
+      min-width: 0;
+      gap: 4px;
+      white-space: nowrap;
+      color: var(--gold);
+    }
+    .staff-next-batch > span { overflow: hidden; text-overflow: ellipsis; color: var(--paper); }
+  }
+}

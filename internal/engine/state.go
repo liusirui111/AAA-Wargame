@@ -35,6 +35,8 @@ func (s *State) UnmarshalJSON(data []byte) error {
 	}
 	var saved struct {
 		state
+		KindLosses   json.RawMessage         `json:"kindLosses"`
+		KindSince    json.RawMessage         `json:"kindLossesSince"`
 		Casualties   map[string]savedCount   `json:"casualties"`
 		SectorLosses map[string][]savedCount `json:"sectorLosses"`
 	}
@@ -76,6 +78,33 @@ func (s *State) UnmarshalJSON(data []byte) error {
 	if len(saved.Visible) == 0 && (saved.SectorLosses == nil || saved.Casualties == nil) {
 		saved.state.SectorLosses, saved.SectorLossesSince = newSectorLosses(), saved.Minute
 	}
+	if saved.KindSince != nil {
+		if string(saved.KindSince) == "null" || json.Unmarshal(saved.KindSince, &saved.KindLossesSince) != nil || saved.KindLosses == nil {
+			return fmt.Errorf("Invalid kind loss start minute")
+		}
+	}
+	if saved.KindLosses != nil {
+		var rows map[string][]savedCount
+		if err := json.Unmarshal(saved.KindLosses, &rows); err != nil || len(rows) == 0 || (len(saved.Visible) == 0 && len(rows) != 2) {
+			return fmt.Errorf("Invalid kind loss rows")
+		}
+		for side, group := range rows {
+			if (side != "blue" && side != "red") || len(group) != 3 {
+				return fmt.Errorf("Invalid kind losses")
+			}
+			row := saved.state.KindLosses.forSide(side)
+			for i, c := range group {
+				if c.HP == nil || c.Units == nil || *c.Units < 0 || *c.HP < *c.Units {
+					return fmt.Errorf("Invalid kind loss counts")
+				}
+				row[i] = CasualtyCount{HP: *c.HP, Units: *c.Units, tracked: true}
+			}
+		}
+	}
+	// 旧档缺少总账或兵种账时，从本分钟开始记录；裁剪视图不得补齐隐藏行。
+	if len(saved.Visible) == 0 && (saved.KindLosses == nil || saved.Casualties == nil) {
+		saved.state.KindLosses, saved.KindLossesSince = newSectorLosses(), saved.Minute
+	}
 	*s = State(saved.state)
 	return nil
 }
@@ -93,6 +122,7 @@ func newState(m Scenario, options *Settlement) *State {
 	s := &State{Scenario: m, Settlement: options.normalized(m.VictoryTarget)}
 	s.Casualties, s.CasualtiesSince = s.casualtyTotals()
 	s.SectorLosses = newSectorLosses()
+	s.KindLosses = newSectorLosses()
 	rules := s.Settlement.resolve(s.VictoryTarget)
 	s.InitFunds()
 	for i := range s.Units {

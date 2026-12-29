@@ -47,22 +47,23 @@ func (c *CasualtyCount) addLoss(hp int, destroyed bool) {
 
 // 先从总账扣除每区数值，逐项校验以免伪造大数造成加法溢出。
 // 同时起算必须恰好扣完。旧档差额只能属于开始分区计数前的时段。
-func (s *State) validSectorLosses() bool {
-	if s.SectorLossesSince < s.CasualtiesSince || s.SectorLossesSince > s.Minute {
+func (s *State) validSectorLosses() bool { return s.validLossRows(s.SectorLosses, s.SectorLossesSince) }
+func (s *State) validLossRows(rows SectorLosses, since int) bool {
+	if since < s.CasualtiesSince || since > s.Minute {
 		return false
 	}
 	for _, side := range []string{"blue", "red"} {
 		total := *s.Casualties.forSide(side)
 		hp, units := total.HP, total.Units
-		for _, part := range s.SectorLosses.forSide(side) {
+		for _, part := range rows.forSide(side) {
 			if !part.tracked || part.Units < 0 || part.HP < part.Units || part.HP > hp || part.Units > units {
 				return false
 			}
 			hp -= part.HP
 			units -= part.Units
 		}
-		if hp < units || !lossesFit(hp, units, s.SectorLossesSince-s.CasualtiesSince) ||
-			!lossesFit(total.HP-hp, total.Units-units, s.Minute-s.SectorLossesSince) {
+		if hp < units || !lossesFit(hp, units, since-s.CasualtiesSince) ||
+			!lossesFit(total.HP-hp, total.Units-units, s.Minute-since) {
 			return false
 		}
 	}

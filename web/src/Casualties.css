@@ -54,3 +54,22 @@ button.loss-trigger:focus-visible { background: #34483a; }
 .loss-report .sector-losses th:first-child { width: 30%; }
 .loss-report .sector-losses td span { display: block; }
 .loss-report .sector-losses td span + span { color: #bfcbbe; font-size: 12px; }
+
+/* 展开时避开结算窗口的固定标题，窄屏按阵营纵向阅读。 */
+.loss-report .kind-losses { margin-top: 8px; border-top: 1px solid #b7a57452; scroll-margin-top: 70px; }
+.kind-losses summary { padding: 9px 0; cursor: pointer; color: #e6cf9e; font-size: 14px; scroll-margin-top: 70px; }
+.kind-losses summary:focus-visible { outline: 2px solid #ffe3a1; outline-offset: -2px; }
+.kind-losses caption { padding: 4px 2px; text-align: left; font-weight: 600; }
+.kind-losses [data-team="blue"] caption { color: #84b9e5; }
+.kind-losses [data-team="red"] caption { color: #e49c8b; }
+.loss-report .kind-losses th:first-child { width: 25%; }
+.kind-losses .loss-status { text-align: center; }
+.loss-report .kind-losses .loss-since { margin-bottom: 6px; font-size: 12px; line-height: 1.5; }
+@media (max-width: 300px) {
+  .panel-modal:has(.kind-losses) .modal-title { padding: 6px 8px; }
+  .result:has(.kind-losses) { padding-inline: 6px; }
+  .result:has(.kind-losses) .vp-score { padding-inline: 4px; }
+  .result:has(.kind-losses) .vp-tally { grid-template-columns: 1fr auto auto 1fr; }
+  .result:has(.kind-losses) .vp-target { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
+  .loss-report .kind-losses, .kind-losses summary { scroll-margin-top: 52px; }
+}

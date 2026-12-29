@@ -138,12 +138,16 @@ func (s *State) ViewFor(side string) *State {
 		view.CasualtiesSince = since
 		sectors, sectorSince := s.sectorTotals()
 		view.SectorLossesSince = sectorSince
+		kinds, kindSince := s.kindTotals()
+		view.KindLossesSince = kindSince
 		if s.Winner != "" {
 			view.Casualties = totals
 			view.SectorLosses = sectors
+			view.KindLosses = kinds
 		} else {
 			*view.Casualties.forSide(side) = *totals.forSide(side)
 			*view.SectorLosses.forSide(side) = *sectors.forSide(side)
+			*view.KindLosses.forSide(side) = *kinds.forSide(side)
 		}
 	}
 	for _, e := range s.Events {

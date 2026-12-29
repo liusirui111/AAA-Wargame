@@ -146,6 +146,7 @@ export interface FieldOrders {
 }
 // 仅记录创建时覆盖的条件。省略沿用剧本，显式零表示关闭。
 export type Settlement = { scoreTarget?: number; timeLimit?: number; holdMinutes?: number }
+type KindLoss = { hp: number; units: number }
 export interface State extends Scenario {
   settlement?: Settlement
   funds?: Partial<Record<Side, number>>
@@ -153,6 +154,9 @@ export interface State extends Scenario {
   casualtiesSince?: number
   sectorLosses?: Partial<Record<Side, { hp: number; units: number }[]>>
   sectorLossesSince?: number
+  // 各阵营依次记录步兵、骑兵、炮兵。未公开或未记录的阵营不补零。
+  kindLosses?: Partial<Record<Side, [KindLoss, KindLoss, KindLoss]>>
+  kindLossesSince?: number
   surrendered?: Side
   battles?: BattleInfo[]
   armies?: Army[]

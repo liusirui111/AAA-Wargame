@@ -217,7 +217,14 @@ class ChronicleMap {
     // 地形在对局中固定，每帧只保留据点归属与压缩视野。读到该帧时才展开地图与路线。
     // 即使终局公开双方，也只记录本方累计值。
     const loss = state.casualties?.[side]
+    // 兵种战损按当帧可见范围独立保存，终局公开双方也不回填此前的快照。
+    const kindLosses: State['kindLosses'] = {}
+    for (const team of (winner ? ['blue', 'red'] as const : [side])) {
+      const rows = state.kindLosses?.[team]
+      if (rows?.length === 3) kindLosses[team] = [{ ...rows[0] }, { ...rows[1] }, { ...rows[2] }]
+    }
     const snapshot = {
+      ...(kindLosses.blue || kindLosses.red ? { kindLosses, kindLossesSince: state.kindLossesSince } : {}),
       casualties: loss && { [side]: { hp: loss.hp, units: loss.units } },
       casualtiesSince: state.casualtiesSince,
       name, width, height, units, armies, contacts, holdSide, holdMinutes, minute, winner,
