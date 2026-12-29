@@ -1,0 +1,35 @@
+.supply-status {
+  display: flex;
+  flex: none;
+  color: #bad5b6;
+  border: 1px solid #9bb69866;
+  border-radius: 4px;
+}
+.supply-status[data-cut='true'] {
+  color: #ffb498;
+  border-color: #db815f91;
+}
+.supply-status button {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 5px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.supply-status button + button {
+  color: #ffb498;
+  border-left: 1px solid #db815f66;
+}
+.supply-status button:hover { background: #e6c08522; }
+.supply-brief { line-height: 1.6; text-align: left; }
+.supply-brief strong { color: var(--gold-hi); }
+.supply-brief p { margin: 5px 0 12px; }
+.supply-brief button { margin-top: 10px; }
+@media (max-width: 600px) {
+  .battle .readout:has(.reinforcement) .readout-name {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+  .battle .readout:has(.reinforcement) .staff-bar { grid-area: auto; }
+}

@@ -39,6 +39,7 @@ export function ArmyBadge({ army }: { army: Army }) {
 }
 
 export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
+  const [overview, showOverview] = useState(false)
   const pool = f.own
   const unit = f.ids.length === 1 ? f.owner(f.ids[0]) : null
   const guns = f.guns.length
@@ -46,6 +47,13 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
   const scope = f.fireScope + '自动炮击'
   return (
     <nav className="formation-bar" aria-label="集团军快捷栏">
+      {f.armies.length > 0 && (
+        <button className="field-select sector-open" aria-label="战区总览"
+          disabled={!!f.drawing || f.box} onClick={() => showOverview(true)}>
+          战区总览
+        </button>
+      )}
+      {overview && <SectorOverview f={f} close={() => showOverview(false)} />}
       <button
         aria-pressed={f.box}
         className="field-select"
@@ -161,6 +169,52 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
   )
 }
 
+function SectorOverview({ f, close }: { f: Formation; close: () => void }) {
+  const names = ['未分配', ...f.labels]
+  return (
+    <Modal title="战区总览" close={close}>
+      <div className="sector-overview">
+        <p>点击军名定位。战区暂停与恢复只影响辖内已有计划的集团军。</p>
+        {[1, 2, 3, 0].map(id => {
+          const armies = f.armies.filter(a => (a.sector ?? 0) === id)
+          if (!id && !armies.length) return null
+          const plans = armies.filter(a => a.mode !== 'idle')
+          const count = armies.reduce((n, a) => n + a.members.length, 0)
+          return (
+            <section key={id} aria-label={names[id]}>
+              <header>
+                <strong>{names[id]}</strong>
+                <span>{armies.length} 军 · {count} 支</span>
+                {id > 0 && [true, false].map(paused => (
+                  <button type="button" key={String(paused)}
+                    aria-label={names[id] + (paused ? '暂停计划' : '恢复计划')}
+                    disabled={f.busy || !plans.some(a => a.paused !== paused)}
+                    onClick={() => f.setSectorPaused(id, paused)}>
+                    {paused ? '暂停' : '恢复'}
+                  </button>
+                ))}
+              </header>
+              {armies.map(a => (
+                <div key={a.id} className="sector-army">
+                  <button type="button" aria-pressed={a === f.active}
+                    onClick={() => { f.selectArmy(a, true); close() }}>
+                    <Crosshair size={13} />{armyName(a.id)} · {a.members.length} 支
+                  </button>
+                  <span>{formationStatus(a)}</span>
+                  <select aria-label={armyName(a.id) + '改隶'} value={id} disabled={f.busy}
+                    onChange={e => f.transferSector(a, Number(e.target.value))}>
+                    {names.map((name, index) => <option key={index} value={index}>{name}</option>)}
+                  </select>
+                </div>
+              ))}
+            </section>
+          )
+        })}
+      </div>
+    </Modal>
+  )
+}
+
 function UnitRoster({ f, army, close }: { f: Formation; army: Army; close: () => void }) {
   const [members, setMembers] = useState<string[]>([])
   const [disband, ask] = useState(false)
@@ -242,13 +296,28 @@ function resultLine(a: Army) {
     (a.queue?.length ? ' · 后续 ' + a.queue.length + ' 阶段' : '')
 }
 
-function ArmyOverview({ army, troops, minute, focus }: {
+function ArmyOverview({ army, troops, state, focus }: {
   army: Army
   troops: Unit[]
-  minute: number
+  state: State
   focus: Formation['focus']
 }) {
   const [last, setLast] = useState<Record<string, string>>({})
+  const { minute } = state
+  const front = new Set(army.mode === 'defend' ? army.front : [])
+  const gaps = [...front].filter(at => state.cells[at].terrain !== 'river' &&
+    !troops.some(u => !u.routed && u.kind !== 'artillery' && u.at === at))
+  const reserves = troops.filter(u => {
+    const at = army.targets?.[u.id]
+    return army.mode === 'defend' && !u.routed && u.kind !== 'artillery' &&
+      !army.manual?.includes(u.id) && at !== undefined && !front.has(at)
+  })
+  function cycle(key: string, cells: number[]) {
+    const index = cells.findIndex(at => String(at) === last[key])
+    const at = cells[(index + 1) % cells.length]
+    setLast({ ...last, [key]: String(at) })
+    focus(at)
+  }
   const groups: Record<string, Unit[]> = {
     溃退: [], 交战: [], 重整: [], 行军: [], 到位: [], 待命: [], 校射: [], 侦察: [], 构筑: [], 固守: [],
   }
@@ -267,6 +336,14 @@ function ArmyOverview({ army, troops, minute, focus }: {
   }
   return (
     <div className="army-overview" role="group" aria-label="全军态势">
+      {army.mode === 'defend' && <>
+        <button type="button" disabled={!gaps.length} data-status="缺口"
+          title="本军非溃退步骑兵未驻守的可通行防线格，点击逐格定位"
+          onClick={() => cycle('缺口', gaps)}>缺口 <b>{gaps.length}</b> ↗</button>
+        <button type="button" disabled={!reserves.length}
+          title="阵位在防线外的自动指挥步骑兵，点击定位其当前位置"
+          onClick={() => cycle('预备队', reserves.map(u => u.at))}>预备队 <b>{reserves.length}</b> ↗</button>
+      </>}
       {Object.entries(groups).map(([label, members]) => {
         if (!members.length) return null
         const index = members.findIndex((u) => u.id === last[label])
@@ -436,7 +513,7 @@ export function FormationDock({ f, state, planning }: { f: Formation; state: Sta
         </div>
         {!planning && !f.drawing && <OperationsBar f={f} state={state} />}
         {a && !planning && !f.drawing && (
-          <ArmyOverview key={a.id} army={a} troops={troops} minute={state.minute} focus={f.focus} />
+          <ArmyOverview key={a.id} army={a} troops={troops} state={state} focus={f.focus} />
         )}
         <div role="status" className="plan-note">
           {planning || f.drawing || f.busy ? (

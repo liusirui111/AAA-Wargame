@@ -2,21 +2,46 @@ import type { Side, State, Unit, Terrain } from '../types'
 import type { Camera } from './camera'
 import { neighbors } from './geometry.ts'
 import { TAU, dot, clamp, line, type Pen, type Point } from './ink.ts'
+import { drawSupplyTrack, type SupplyEstimate } from './supplyInk.ts'
 
 // 只能根据地形、公开据点与当前目视标记推算一条可选线，不假定雾中有无敌军。
 export function supplyTrace(s: State, u: Unit) {
-  if (u.cutOff) return []
+  return estimateSupply(s, u).route
+}
+
+export function estimateSupply(s: State, u: Unit): SupplyEstimate {
   const back = new Int32Array(s.cells.length).fill(-1)
+  const pressure = new Uint8Array(s.cells.length)
+  const guards = new Set<number>([u.at])
+  const pinched: number[] = []
+  for (const v of s.units) {
+    if (v.side === u.side) guards.add(v.at)
+    else if (s.visible?.[v.at]) {
+      back[v.at] = -2
+      for (const at of neighbors(v.at, s.width, s.height)) {
+        if (at >= 0) pressure[at]++
+      }
+    }
+  }
+  // 先标出敌军占格，再判断空格夹击。驻军与己方据点只能保通夹击格，不能跨越河面。
+  for (let at = 0; at < pressure.length; at++) {
+    if (pressure[at] < 2 || guards.has(at) || back[at] === -2) continue
+    const cell = s.cells[at]
+    if (cell.terrain === 'river' || cell.owner === u.side) continue
+    back[at] = -2
+    if (s.visible?.[at]) pinched.push(at)
+  }
+  // 实际断供不反查断点，只保留与所选部队无关的目视夹击提示。
+  if (u.cutOff) return { route: [], pinched }
   const queue = [u.at]
   back[u.at] = u.at
-  for (const v of s.units) if (v.side !== u.side && s.visible?.[v.at]) back[v.at] = -2
   for (let n = 0; n < queue.length; n++) {
     const at = queue[n]
     const cell = s.cells[at]
     if (cell.objective && cell.owner === u.side) {
       const route = [at]
       while (route[route.length - 1] !== u.at) route.push(back[route[route.length - 1]])
-      return route
+      return { route, pinched }
     }
     for (const next of neighbors(at, s.width, s.height)) {
       if (next < 0 || back[next] !== -1 || s.cells[next].terrain === 'river') continue
@@ -24,7 +49,7 @@ export function supplyTrace(s: State, u: Unit) {
       queue.push(next)
     }
   }
-  return []
+  return { route: [], pinched }
 }
 
 export const frontage: Record<Terrain, number> = {
@@ -66,25 +91,17 @@ export function operationalInk(
   overlay: 'supply' | 'frontage',
   selected: Unit | null,
   figures: boolean,
+  cached?: SupplyEstimate,
 ) {
   c.save()
   c.lineCap = 'round'
   c.lineJoin = 'round'
   const step = cam.spacing
+  let supply: SupplyEstimate | undefined
   if (overlay === 'supply') {
-    if (selected && selected.side === side) {
-      const track = supplyTrace(s, selected)
-      if (track.length > 1) {
-        const path = new Path2D()
-        for (const at of track) {
-          const p = cam.cell(at)
-          path.lineTo(p.x, p.y)
-        }
-        line(c, path, '#1c3e30cd', 5)
-        c.setLineDash([6, 5])
-        line(c, path, '#a8ffc3', 2.8)
-        c.setLineDash([])
-      }
+    if (selected?.side === side) {
+      supply = cached ?? estimateSupply(s, selected)
+      drawSupplyTrack(c, cam, supply)
     }
     for (const u of units) {
       const p = positions.get(u.id)
@@ -156,6 +173,7 @@ export function operationalInk(
     }
   }
   c.restore()
+  return supply
 }
 
 export function drawStops(c: Pen, cam: Camera, u: Unit) {

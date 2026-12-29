@@ -17,7 +17,8 @@ import {
 } from 'lucide-react'
 import type { Room, Side, State, Unit, Kind } from './types'
 import type { Command, Receipt, Tactic } from './session'
-import { clock, coords, grounds, kinds } from './common'
+import { clock, coords, grounds, kinds, Modal } from './common'
+import './supply-status.css'
 import { playCue } from './sound'
 import { marchEstimate, marchLanding } from './march'
 
@@ -223,6 +224,51 @@ type Orders = ReturnType<typeof useOrders>
 function Portrait({ kind }: { kind: Kind }) {
   return <div className={'portrait ' + kind} aria-hidden="true" />
 }
+function SupplyStatus({ unit, troops, select }: { unit: Unit; troops: Unit[]; select: (unit: Unit) => void }) {
+  const [open, setOpen] = useState(false)
+  // 只采用己方快照里的断供标记，不根据可见敌军推断封锁位置。
+  const isolated = troops.filter(v => v.cutOff)
+  const next = isolated.length ? isolated[(isolated.findIndex(v => v.id === unit.id) + 1) % isolated.length] : undefined
+  const locate = () => {
+    if (!next) return
+    setOpen(false)
+    select(next)
+  }
+  const label = unit.cutOff ? '断供' : '补给畅通'
+  return (
+    <>
+      <div className="supply-status" data-cut={!!unit.cutOff}>
+        <button onClick={() => setOpen(true)} aria-haspopup="dialog" title="查看补给影响与救援方法">
+          {unit.cutOff && <TriangleAlert size={13} />}{label}
+        </button>
+        {next && next.id !== unit.id && (
+          <button onClick={locate} aria-label="定位下一支断供部队" title={'定位断供部队 · ' + next.name}>
+            <ChevronRight size={15} />
+          </button>
+        )}
+      </div>
+      {open && (
+        <Modal title="补给与救援" close={() => setOpen(false)}>
+          <div className="modal-body supply-brief">
+            <strong>{unit.name} · {label} · 库存 {unit.supply}/100</strong>
+            <p>{unit.cutOff
+              ? '每 5 分钟额外消耗 1 点补给。休整时补给和士气停止恢复，组织每轮只恢复 2 点。'
+              : '已接通己方据点。休整时每 5 分钟恢复 2 点补给和士气，在己方据点各恢复 4 点。正常休整每轮恢复 6 点组织。'}</p>
+            <strong>如何保住补给线</strong>
+            <p>从己方据点向部队打通连续陆路。河面和敌军驻扎格会断路，过河要走桥。</p>
+            <p>两支或更多敌军同时邻接无人驻守的空格时，补给无法通过。己方据点和驻军能保住该格的通路。</p>
+            <p>优先派预备队守住桥头或缺口，也可让断供部队向己方据点靠拢。迷雾中可能看不到封锁者。</p>
+            <strong>我方断供 {isolated.length} 支</strong>
+            {next && <button className="primary" onClick={locate}>
+              {next.id === unit.id ? '定位本部' : '定位下一支'} · {next.name}
+            </button>}
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}
+
 export function CommandStrip({
   orders: o,
   room,
@@ -402,12 +448,10 @@ export function CommandStrip({
           <span>
             {kinds[u.kind]} · {status(u, s.minute, speed)}
           </span>
-          {u.cutOff && (
-            <b>
-              <TriangleAlert size={13} />
-              断供
-            </b>
-          )}
+          <SupplyStatus key={u.id} unit={u} troops={troops} select={v => {
+            o.choose(v)
+            focus(v.at)
+          }} />
           <button className="deselect" aria-label="取消选中" onClick={() => o.choose()}>
             <X size={16} />
           </button>

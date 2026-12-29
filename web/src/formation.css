@@ -302,6 +302,7 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+.army-overview button[data-status='缺口']:enabled,
 .army-overview button[data-status='溃退'],
 .army-overview button[data-status='交战'] {
   color: #ffbd9f;
@@ -314,6 +315,58 @@
 }
 .army-overview + .plan-note {
   margin-top: 2px;
+}
+.formation-bar .sector-open {
+  color: var(--gold-hi);
+  border-color: #c2ac76a8;
+  background: #574c323d;
+}
+.sector-overview {
+  padding: 12px 16px;
+  font-size: 13px;
+  color: var(--dim);
+  max-height: 72dvh;
+  overflow-y: auto;
+}
+.sector-overview section {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.sector-overview header,
+.sector-army {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+}
+.sector-overview header strong {
+  font: 700 16px var(--serif);
+  color: var(--gold-hi);
+}
+.sector-overview header span,
+.sector-army button {
+  margin-right: auto;
+}
+.sector-overview button,
+.sector-overview select {
+  min-height: 32px;
+  border-radius: 3px;
+  border: 1px solid #baa57466;
+  background: #20382e;
+  color: var(--paper);
+  padding: 3px 8px;
+}
+.sector-overview button[aria-pressed='true'],
+.sector-overview button:hover:enabled {
+  color: var(--gold-hi);
+  border-color: var(--gold);
+}
+@media (max-width: 540px) {
+  .sector-overview { padding: 8px; font-size: 11px; }
+  .sector-overview header, .sector-army { gap: 4px; flex-wrap: wrap; }
+  .sector-overview button, .sector-overview select { padding-inline: 4px; font-size: 11px; }
+  .formation-bar:has(.sector-open) .field-select svg,
+  .formation-bar:has(.sector-open) kbd { display: none; }
 }
 .formation-keys {
   gap: 8px;

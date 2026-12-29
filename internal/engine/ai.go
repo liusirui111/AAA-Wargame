@@ -7,7 +7,10 @@ func (s *State) plan(side string, targets []int) {
 	if s.Winner != "" {
 		return
 	}
-	orders := aiOrders(s.ViewFor(side), side)
+	s.applyAIOrders(side, aiOrders(s.ViewFor(side), side))
+}
+
+func (s *State) applyAIOrders(side string, orders []aiOrder) {
 	for _, order := range orders {
 		switch order.action {
 		case "move":
@@ -37,7 +40,7 @@ type aiPlan struct {
 	orders     []aiOrder
 }
 
-func aiOrders(view *State, side string) []aiOrder {
+func newAIPlan(view *State, side string) (aiPlan, []Unit) {
 	p := aiPlan{State: view, side: side, occupied: view.occupancy(), reserved: make([]bool, len(view.Cells))}
 	var force []Unit
 	for _, u := range view.Units {
@@ -62,13 +65,19 @@ func aiOrders(view *State, side string) []aiOrder {
 	}
 	p.appoint(force)
 	p.recruit(len(force))
-	if view.VictoryTarget > 0 {
-		p.advanceVictory(force)
-		return p.orders
-	}
+	return p, force
+}
+
+func aiOrders(view *State, side string) []aiOrder {
+	p, force := newAIPlan(view, side)
 	// 原版尺寸保留马恩河开局，大图按各处据点的兵力分别调度。
-	if len(view.Cells) > 40*30 {
-		p.advanceFronts(force)
+	if view.VictoryTarget > 0 || len(view.Cells) > 40*30 {
+		if view.VictoryTarget > 0 {
+			p.advanceVictory(force)
+		} else {
+			p.advanceFronts(force)
+		}
+		p.coordinateAssaults(force)
 		return p.orders
 	}
 

@@ -61,6 +61,7 @@ export type BattleInfo = {
   power: number
 }
 export interface Army {
+  sector?: number
   fireAt?: number
   progress?: {
     reason: 'objective' | 'contact' | 'anchor' | 'assembly' | 'unavailable' | 'paused' | 'ready'
@@ -85,6 +86,9 @@ export type ArmyOrder = {
   type: 'army'
   armyId: number
   action:
+    | `sector-${0 | 1 | 2 | 3}`
+    | 'sector-pause'
+    | 'sector-resume'
     | 'organize'
     | 'fire-on'
     | 'fire-off'

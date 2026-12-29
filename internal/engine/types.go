@@ -95,6 +95,7 @@ type BattleInfo struct {
 
 // 用阵营和槽号定位集团军。作战计划只包含该阵营可见的信息。
 type Army struct {
+	Sector    int            `json:"sector,omitempty"`
 	Progress  *StageProgress `json:"progress,omitempty"`
 	FireAt    *int           `json:"fireAt,omitempty"`
 	Queue     []ArmyStage    `json:"queue,omitempty"`

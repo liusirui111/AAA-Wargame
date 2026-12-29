@@ -96,7 +96,8 @@ func (s *State) checkArmyOrder(side string, a *Army, cmd ArmyOrder) error {
 		if a == nil && len(cmd.UnitIDs) == 0 {
 			return errors.New("Army not found")
 		}
-	case "assign", "remove", "disband", "appoint", "pause", "resume", "clear", "fire-on", "fire-off":
+	case "assign", "remove", "disband", "appoint", "pause", "resume", "clear", "fire-on", "fire-off",
+		"sector-0", "sector-1", "sector-2", "sector-3":
 		if a == nil {
 			return errors.New("Army not found")
 		}
@@ -133,6 +134,9 @@ func (s *State) CommandArmy(side string, cmd ArmyOrder) error {
 	}
 	if cmd.Action == "organize" {
 		return s.organizeSectors(side, cmd)
+	}
+	if cmd.Action == "sector-pause" || cmd.Action == "sector-resume" {
+		return s.commandSector(side, cmd)
 	}
 	// 临时选区先完整校验，再统一切换火力，不修改所属集团军。
 	if cmd.ArmyID == 0 && (cmd.Action == "fire-on" || cmd.Action == "fire-off") {
@@ -171,6 +175,10 @@ func (s *State) CommandArmy(side string, cmd ArmyOrder) error {
 		a = &s.Armies[len(s.Armies)-1]
 	}
 	switch cmd.Action {
+	case "sector-0", "sector-1", "sector-2", "sector-3":
+		// 改隶只改变指挥归属，不重画图线或重排行军路线。
+		a.Sector = int(cmd.Action[len("sector-")] - '0')
+		return nil
 	case "focus-fire", "clear-focus":
 		a.FireAt = nil
 		if cmd.Action == "focus-fire" {
@@ -230,12 +238,7 @@ func (s *State) CommandArmy(side string, cmd ArmyOrder) error {
 			detachMember(a, u)
 		}
 	case "pause", "clear":
-		for _, id := range a.Members {
-			u, _ := s.commanded(side, id)
-			if !u.Routed && u.Stance != "withdraw" && u.RegroupUntil <= s.Minute {
-				u.setPath(nil)
-			}
-		}
+		s.stopArmyPaths(a, false)
 		a.Paused = cmd.Action == "pause"
 		a.Targets = nil
 		if !a.Paused {
@@ -276,6 +279,51 @@ func (s *State) CommandArmy(side string, cmd ArmyOrder) error {
 	return nil
 }
 
+func (s *State) stopArmyPaths(a *Army, keepManual bool) {
+	for _, id := range a.Members {
+		if keepManual && slices.Contains(a.Manual, id) {
+			continue
+		}
+		u, _ := s.commanded(a.Side, id)
+		if !u.Routed && u.Stance != "withdraw" && u.RegroupUntil <= s.Minute {
+			u.setPath(nil)
+		}
+	}
+}
+
+// 战区命令使用战区号而非集团军槽号。先选定本方全部有效计划，再统一执行。
+func (s *State) commandSector(side string, cmd ArmyOrder) error {
+	if cmd.ArmyID < 1 || cmd.ArmyID > 3 || cmd.General != 0 || len(cmd.UnitIDs) != 0 || len(cmd.Line) != 0 {
+		return errors.New("Invalid army order")
+	}
+	var plans []*Army
+	for i := range s.Armies {
+		a := &s.Armies[i]
+		if a.Side == side && a.Sector == cmd.ArmyID && a.Mode != "idle" {
+			plans = append(plans, a)
+		}
+	}
+	if len(plans) == 0 {
+		return errors.New("No active plan")
+	}
+	pause := cmd.Action == "sector-pause"
+	for _, a := range plans {
+		if a.Paused == pause {
+			continue
+		}
+		a.Paused = pause
+		if pause {
+			s.stopArmyPaths(a, true)
+			a.Targets = nil
+		} else {
+			// 只恢复自动部署，玩家接管的成员继续执行自己的命令。
+			s.deployArmy(a)
+		}
+	}
+	s.refreshObservation()
+	return nil
+}
+
 // 以当前驻地分区，三军一次成编。队友已完成编制或任命时保留其决定。
 func (s *State) organizeSectors(side string, cmd ArmyOrder) error {
 	if cmd.ArmyID != 0 || cmd.General != 0 || len(cmd.UnitIDs) != 0 || len(cmd.Line) != 0 {
@@ -302,7 +350,7 @@ func (s *State) organizeSectors(side string, cmd ArmyOrder) error {
 	}
 	for i, members := range sectors {
 		if len(members) != 0 {
-			s.Armies = append(s.Armies, Army{ID: i + 1, Side: side, Members: members, Mode: "idle"})
+			s.Armies = append(s.Armies, Army{ID: i + 1, Sector: i + 1, Side: side, Members: members, Mode: "idle"})
 		}
 	}
 	return nil

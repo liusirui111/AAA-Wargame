@@ -46,6 +46,15 @@ export function useFormation(
   function organize() {
     if (canOrganize) order({ type: 'army', action: 'organize', armyId: 0 })
   }
+  function transferSector(army: Army, sector: number) {
+    if (sector !== 0 && sector !== 1 && sector !== 2 && sector !== 3) return
+    if ((army.sector ?? 0) === sector) return
+    order({ type: 'army', action: `sector-${sector}`, armyId: army.id })
+  }
+  function setSectorPaused(sector: number, paused: boolean) {
+    if (!armies.some(a => a.sector === sector && a.mode !== 'idle' && a.paused !== paused)) return
+    order({ type: 'army', action: paused ? 'sector-pause' : 'sector-resume', armyId: sector })
+  }
   const owner = (id: string) => armies.find((a) => a.members.includes(id))
   const busy = receipt?.order.type === 'army' && receipt.status === 'awaiting'
   // 选中一支、临时选区、整军和未选中时的全军共用一个开关。
@@ -230,6 +239,8 @@ export function useFormation(
     pending.current = null
     if (receipt.status === 'rejected') return
     const cmd = receipt.order
+    // 战区军令使用战区编号，不按同号集团军查找或切换当前选择。
+    if (cmd.action.startsWith('sector-')) return
     if (cmd.action === 'fire-on' || cmd.action === 'fire-off') return
     if (cmd.action === 'queue-attack' || cmd.action === 'queue-defend') {
       notify('已追加' + (cmd.action === 'queue-attack' ? '进攻线' : '防线') + '，当前阶段站稳后执行')
@@ -377,6 +388,8 @@ export function useFormation(
     sectors,
     labels,
     organize,
+    transferSector,
+    setSectorPaused,
     guns,
     autoCount,
     fireScope,

@@ -283,7 +283,7 @@ func (s *State) validArmies() bool {
 	for i := range s.Armies {
 		a := &s.Armies[i]
 		key := slot{a.Side, a.ID}
-		if (a.Side != "blue" && a.Side != "red") || a.ID < 1 || a.ID > 8 || slots[key] ||
+		if (a.Side != "blue" && a.Side != "red") || a.ID < 1 || a.ID > 8 || slots[key] || a.Sector < 0 || a.Sector > 3 ||
 			!claim(a.Side, a.General) || len(a.Members) == 0 || len(a.Members) > len(s.Units) {
 			return false
 		}

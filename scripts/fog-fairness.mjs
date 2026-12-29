@@ -32,6 +32,7 @@ const cells = Array.from({ length: width * height }, () => ({ terrain: 'plain' }
 const units = []
 for (const [side, line] of Object.entries(lines)) {
   cells[line.retreat] = { terrain: 'trench', objective: true, owner: side }
+  cells[line.destination] = { terrain: 'forest' }
   const enemy = side === 'blue' ? 'red' : 'blue'
   for (const [army, kind, at] of [[side, 'cavalry', line.horse], [enemy, 'infantry', line.target]]) {
     const id = army + '_' + kind
@@ -40,8 +41,10 @@ for (const [side, line] of Object.entries(lines)) {
 }
 const scenario = { name: 'Fog fairness', width, height, cells, units }
 
+// 旧版演习的计时如下。
 // 骑兵进入战壕耗时二十一分钟，步兵走平原耗时二十四分钟。第八十分钟恰好过期。
-const lastSeen = 20
+// 现骑兵第 28 分钟进入战壕。步兵改走林地，第 36 分钟才离开目击格，确保撤离发生在雾中。
+const lastSeen = 27
 const expires = lastSeen + 60
 
 function verifyView(state, side) {
@@ -70,7 +73,7 @@ function verifyView(state, side) {
   const horse = own.find(unit => unit.id === side + '_cavalry')
   const foot = own.find(unit => unit.id === side + '_infantry')
   assert.equal(horse?.at, live ? line.horse : line.retreat, label)
-  assert.equal(foot?.at, minute < 24 ? lines[enemy].target : lines[enemy].destination, label)
+  assert.equal(foot?.at, minute < 36 ? lines[enemy].target : lines[enemy].destination, label)
 
   const contacts = state.units.filter(unit => unit.side !== side)
   assert.equal(contacts.length, live ? 1 : 0, label)
@@ -186,9 +189,9 @@ async function run() {
     player.send({ type: 'order', unitId: side + '_infantry', target: lines[other].destination })
   }
   await together(room => room.state.units.filter(unit => unit.path?.length).length === 2)
-  host.send({ type: 'speed', speed: 8 })
-  for (const minute of [8, 16, 24]) {
-    await together(room => room.speed === 8 && room.state.minute === minute)
+  host.send({ type: 'speed', speed: 7 })
+  for (const minute of [7, 14, 21, 28, 35]) {
+    await together(room => room.speed === 7 && room.state.minute === minute)
   }
   host.send({ type: 'speed', speed: 0 })
   const paused = await together(room => room.speed === 0)
@@ -199,9 +202,11 @@ async function run() {
   const restored = await together(room => room.players.length === 3 && room.players.every(player => player.online))
   assert.deepEqual(restored, paused, 'Reconnect changed the paused view')
 
-  host.send({ type: 'speed', speed: 8 })
-  for (let minute = paused.minute + 8; minute <= expires; minute += 8) {
-    await together(room => room.speed === 8 && room.state.minute === minute)
+  // 从第 35 分钟续推，逐次核对到第 87 分钟，必须实际检查过期边界。
+  assert.equal(paused.minute, 35)
+  host.send({ type: 'speed', speed: 4 })
+  for (let minute = paused.minute + 4; minute <= expires; minute += 4) {
+    await together(room => room.speed === 4 && room.state.minute === minute)
   }
 }
 

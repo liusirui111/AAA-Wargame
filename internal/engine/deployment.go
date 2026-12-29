@@ -57,7 +57,11 @@ func (s *State) deployArmy(a *Army) {
 			troops = append(troops, u)
 		}
 	}
-	d.spread(troops)
+	if a.Mode == "defend" {
+		d.holdFront(troops)
+	} else {
+		d.spread(troops)
+	}
 	if len(guns) > 0 {
 		d.support(guns)
 	}

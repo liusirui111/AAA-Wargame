@@ -22,6 +22,7 @@ import { aim, pending, pulse, ranges, type Effect } from './tactics'
 import { drawArmyInk, miniatureBadge } from './armyInk'
 import { MiniatureSet } from './miniatures'
 import { drawStops, operationalInk, priorityMark } from './operations'
+import { drawSupplyCaption, supplyCaption, type SupplyEstimate } from './supplyInk'
 import { drawPassages, friendlyPassages, marchPosition } from './passage'
 import { recentShots, drawVolley, type Shot } from './volleys'
 import { boxedUnits, drawLineHint, drawSelectionBox, type SelectionBox } from './fieldInput'
@@ -82,6 +83,7 @@ export class MapScene {
   private focusSeq?: number
   private effects: Effect[] = []
   private shots: Shot[] = []
+  private supply?: SupplyEstimate
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   private models = new MiniatureSet()
 
@@ -225,6 +227,8 @@ export class MapScene {
     const oldOrders = this.orders
     this.props = next
     const refresh = prev.scenario !== next.scenario || prev.editing !== next.editing || prev.side !== next.side
+    // 拖动、缩放和兵模插值只重投影补给线，新战况或改选单位时再搜索。
+    if (refresh || prev.selectedId !== next.selectedId) this.supply = undefined
     if (refresh) {
       const before = this.intel.state
       this.intel = observation(next)
@@ -505,6 +509,7 @@ export class MapScene {
       const armies = state.armies?.filter((army) => army.side === side)
       drawArmyInk(c, cam, { ...state, armies }, orders ?? historical, this.draft, positions, figures)
     }
+    let supply: SupplyEstimate | undefined
     if (
       state &&
       !state.winner &&
@@ -513,7 +518,8 @@ export class MapScene {
       this.props.overlay &&
       this.props.overlay !== 'normal'
     ) {
-      operationalInk(c, cam, state, units, side, positions, this.props.overlay, command, figures)
+      supply = operationalInk(c, cam, state, units, side, positions, this.props.overlay, command, figures, this.supply)
+      this.supply = supply
     }
     if (command && !orders?.drawing) drawStops(c, cam, command)
     this.effects = this.effects.filter((effect) => now - effect.start < 900)
@@ -554,6 +560,10 @@ export class MapScene {
             h: size * (figures ? 0.85 : 0.63),
           }))
         : undefined
+    if (supply && avoid && selected && command && state) {
+      const text = supplyCaption(state, command, supply)
+      drawSupplyCaption(c, cam, selected.sprite, text, !!command.cutOff, avoid, size)
+    }
     if (
       avoid && state && routes.length && cam.spacing >= 30 &&
       !orders?.drawing && !orders?.proposal && !this.selection && !aimMode &&
