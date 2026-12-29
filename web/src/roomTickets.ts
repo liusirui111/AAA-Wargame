@@ -84,7 +84,11 @@ export function readSeats(store: Storage) {
     if (saved) seats.push({ ...saved, storageKey: key })
   }
   const legacy = entry(store, legacyKey)
-  if (legacy && !seats.some(seat => same(seat.ticket, legacy.ticket))) seats.push({ ...legacy, storageKey: legacyKey })
+  // 旧客户端会在同一个位置改写战局，切换房间时须取消按住中的恢复操作。
+  if (legacy && !seats.some(seat => same(seat.ticket, legacy.ticket))) {
+    const mode = legacy.ticket.localGame ? 'solo' : 'online'
+    seats.push({ ...legacy, storageKey: legacyKey + '.' + mode + '.' + legacy.ticket.code })
+  }
   return seats.sort((a, b) => b.updated - a.updated)
 }
 

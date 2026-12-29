@@ -11,6 +11,17 @@ const page='http://127.0.0.1:31001/'
 const a='a'.repeat(64),b='b'.repeat(64)
 const solo={type:'resume',token:crypto.randomUUID(),code:'ABC234',localGame:true}
 const online={...solo,localGame:false}
+test('Replacing a legacy room or mode resets the active button without exposing credentials',()=>{
+  const store=memory()
+  const key=ticket=>{
+    store.setItem('front1914.last',JSON.stringify(ticket))
+    return readSeats(store)[0].storageKey
+  }
+  const original=key(solo)
+  assert.ok(!original.includes(solo.token))
+  assert.notEqual(original,key({...solo,code:'XYZ567'}))
+  assert.notEqual(original,key(online))
+})
 test('Old solo and legacy online tickets remain available without forwarding unknown credentials',()=>{
   const store=memory()
   store.setItem('front1914.last',JSON.stringify(online))
