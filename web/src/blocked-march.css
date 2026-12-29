@@ -1,0 +1,17 @@
+.battle .watch:has(.blocked-march) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 6px;
+  padding: 4px 9px;
+  font-size: 11px;
+}
+.battle .watch .blocked-march {
+  min-height: 26px;
+  color: #e8c681;
+  font-size: 12px;
+  white-space: nowrap;
+  border-bottom: 1px dotted currentColor;
+}
+.battle .watch .blocked-march:enabled:hover { color: #fff1bd; }
+.battle .watch .blocked-march:disabled { opacity: .65; }

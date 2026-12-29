@@ -71,13 +71,23 @@ func (l marchLeg) paid(progress float64) int {
 }
 
 func (s *State) haltMarch(u *Unit) {
+	s.stopMarch(u, "前路受阻，停止行军。")
+}
+
+// 只统计清空时仍在队列里的后续站点，当前受阻的目的地不计入取消数。
+func (s *State) stopMarch(u *Unit, reason string) {
+	queued := len(u.Waypoints)
 	u.setPath(nil)
-	s.reportAt(u.Side, u.At, "%s前路受阻，停止行军。", u.Name)
+	if queued > 0 {
+		s.reportAt(u.Side, u.At, "%s%s已取消后续%d站。", u.Name, reason, queued)
+		return
+	}
+	s.reportAt(u.Side, u.At, "%s%s", u.Name, reason)
 }
 
 func (s *State) waitForRelief(front *Unit) bool {
 	return s.Cells[front.At].Objective && (front.Fighting || front.Routed || front.Stance == "withdraw" ||
-		front.Stance == "" && front.Disruption > 0)
+		front.Stance == "" && len(front.Path) == 0 && front.Disruption > 0)
 }
 
 // 只在本分钟记录已经走过的时间。存档仍用整段进度，读档后按当时的友军位置还原分钟。
@@ -137,5 +147,72 @@ func (s *State) reconcileMarch(clocks []marchClock) {
 			}
 		}
 		s.rebaseMarch(u, c.leg, occupied)
+	}
+}
+
+// 只等确实能让开的前队。沿着连续友军检查第一个落脚格，识别队尾再次指向队首的闭环。
+func (s *State) passingAlly(i int, targets []int) bool {
+	// 远程受击也会标记交战，只有自己正在瞄准敌人才停步。与本分钟的移动判定保持一致。
+	front := &s.Units[i]
+	if targets[i] >= 0 || front.Routed || front.Stance != "" {
+		return false
+	}
+	if len(front.Path) == 0 {
+		return len(front.Waypoints) > 0
+	}
+	known := s.KnownOccupancy(front.Side)
+	var seen uint64
+	for {
+		leg := s.marchLeg(front, known)
+		n := known[leg.path[len(leg.path)-1]]
+		if n == 0 {
+			return true
+		}
+		bit := uint64(1) << (n - 1)
+		if seen&bit != 0 {
+			return false
+		}
+		seen |= bit
+		next := &s.Units[n-1]
+		if next.Side != front.Side || targets[n-1] >= 0 || next.Routed || next.Stance != "" {
+			return false
+		}
+		if len(next.Path) == 0 {
+			return len(next.Waypoints) > 0
+		}
+		front = next
+	}
+}
+
+// 两队互为终点时，让一队经相邻空格换防。沿用普通跨格计时，不能同刻交换占位。
+func (s *State) giveWay(order, occupied, targets []int) {
+	for _, i := range order {
+		u := &s.Units[i]
+		if len(u.Path) != 1 || u.Stance != "" || u.Routed {
+			continue
+		}
+		dst := u.Path[0]
+		n := occupied[dst]
+		if n == 0 {
+			continue
+		}
+		v := &s.Units[n-1]
+		if v.Side != u.Side || targets[n-1] >= 0 || v.Stance != "" || v.Routed || len(v.Path) != 1 || v.Path[0] != u.At {
+			continue
+		}
+		// 两格共同的邻格在双方视野中。避开非己方据点，不用绕路指令代替玩家夺点。
+		via, cost := -1, 0
+		s.neighbors(u.At, func(at int) {
+			if occupied[at] != 0 || s.distance(at, dst) != 1 || !s.passable(at) || s.Cells[at].Objective && s.Cells[at].Owner != u.Side {
+				return
+			}
+			t := s.travel(u.Kind, u.At, at) + s.travel(u.Kind, at, dst)
+			if via < 0 || t < cost {
+				via, cost = at, t
+			}
+		})
+		if via >= 0 {
+			u.follow([]int{via, dst})
+		}
 	}
 }

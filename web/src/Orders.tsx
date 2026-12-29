@@ -461,13 +461,15 @@ export function CommandStrip({
   const landing = marchLanding(u, s.units)
   const march = marchEstimate(s.cells, u, landing?.count)
   const blocked = landing && landing.at === undefined
-  const occupied = end !== undefined && s.units.some(v => v.id !== u.id && (v.at === end || v.at === u.path?.[0] && v.side !== side))
-  const arrival = blocked ? '暂无落脚空格'
-    : occupied ? '前方受阻，等待通路'
+  const occupied = end !== undefined && s.units.some(v => v.id !== u.id && v.at === end)
+  const enemyAhead = s.units.some(v => v.at === u.path?.[0] && v.side !== side && s.visible?.[v.at])
+  const readout = s.battles?.find((b) => b.unitId === u.id)
+  const arrival = readout ? '主动开火时暂停行军'
+    : blocked || enemyAhead ? '本段落脚格被占，仍可能继续接近'
+    : occupied ? '终点被占，暂不估时'
     : u.fighting ? '交战中，暂不估时'
     : '预计 ' + marchTime(s, march.total) + ' 抵达'
   const land = (room.rules ?? 0) >= 5
-  const readout = s.battles?.find((b) => b.unitId === u.id)
   const reorg = (u.regroupUntil ?? 0) > s.minute
   const tail = u.waypoints?.length ?? 0
   const msg = mode
@@ -507,7 +509,7 @@ export function CommandStrip({
                 ]
                   .filter(Boolean)
                   .join(' · ')
-              : u.fighting
+              : u.fighting && end === undefined
                 ? '正在交战，若要移动请先选择撤离'
                 : end !== undefined
                   ? (speed ? '行军中' : '已接令 · 待推进') +
@@ -545,7 +547,7 @@ export function CommandStrip({
             focus={focus} arrival={arrival}
             estimate={landing
               ? '借道友军 ' + landing.count + ' 格 · ' + (landing.at === undefined
-                ? '前方无空格，等待通路'
+                ? '本段暂无落脚空格'
                 : '预计 ' + marchTime(s, march.remaining) + ' 落脚 ' + place(s, landing.at) + '（余 ' + march.remaining + ' 分）')
               : kinds[u.kind] + ' · 下一格' + grounds[march.terrain] + (march.road ? '沿路' : '') +
                 ' · ' + march.duration + ' 分钟，余 ' + march.remaining + ' 分'} />

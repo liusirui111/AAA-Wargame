@@ -55,8 +55,7 @@ func (s *State) nextWaypoint(u *Unit) {
 			return
 		}
 	}
-	u.setPath(nil)
-	s.reportAt(u.Side, u.At, "%s下一站受阻，已停止行军。", u.Name)
+	s.stopMarch(u, "下一站受阻，已停止行军。")
 }
 
 func (m *Scenario) validWaypoints(u Unit) bool {

@@ -220,6 +220,7 @@ func (s *State) move(targets []int) (map[int]bool, []marchClock) {
 	arrivals := make(map[int]bool)
 	claimed := make(map[int]int)
 	clocks := make([]marchClock, 0, len(order))
+	s.giveWay(order, occupied, targets)
 	for _, i := range order {
 		u := &s.Units[i]
 		retreat := u.Routed || u.Stance == "withdraw"
@@ -244,8 +245,15 @@ func (s *State) move(targets []int) (map[int]bool, []marchClock) {
 			front := &s.Units[n-1]
 			if next == u.Path[len(u.Path)-1] {
 				// 同向队列只等更靠前的成员，防止互相等待。阵前只接替交战、溃退或恢复中的部队。
-				if front.Side == u.Side && front.At == next && !s.waitForRelief(front) {
-					s.haltMarch(u)
+				if front.Side == u.Side && front.At == next {
+					if s.passingAlly(n-1, targets) {
+						// 允许后队接近前队，但不能在让路当分钟进入出发格。
+						if !s.Cells[next].Objective || front.Disruption == 0 {
+							u.Progress = float64(min(leg.paid(u.Progress)+1, leg.minutes)) / float64(leg.minutes)
+						}
+					} else if !s.waitForRelief(front) {
+						s.haltMarch(u)
+					}
 				}
 				continue
 			}
@@ -272,7 +280,7 @@ func (s *State) move(targets []int) (map[int]bool, []marchClock) {
 		elapsed := leg.paid(u.Progress) + 1
 		if n := claimed[next]; n != 0 {
 			// 仅保留短时等待的路线。本分钟仍不进入友军占据或刚刚离开的格子。
-			if len(leg.path) == len(u.Path) && s.Units[n-1].Side == u.Side && !s.waitForRelief(&s.Units[n-1]) {
+			if len(leg.path) == len(u.Path) && s.Units[n-1].Side == u.Side && !s.passingAlly(n-1, targets) && !s.waitForRelief(&s.Units[n-1]) {
 				s.haltMarch(u)
 				continue
 			}

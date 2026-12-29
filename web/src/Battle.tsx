@@ -6,6 +6,7 @@ import { RallyBar, useRally } from './Rally'
 import { SpeedInput } from './SpeedInput'
 import { useFormation } from './formation'
 import { conditions, independentIdle, rankings, unitList } from './map/unitList'
+import { blockedMarch } from './map/blockedMarch'
 import { arrivals, type Arrivals } from './map/arrivals'
 import { CommandDesk, useMission } from './CommandDesk'
 import { Engagements, sectorsOfFire } from './Engagements'
@@ -48,6 +49,7 @@ import Replay, { useChronicle } from './Replay'
 import { playCue } from './sound'
 import type { Command, Receipt } from './session'
 import './battle.css'
+import './blocked-march.css'
 import './command.css'
 
 interface Props {
@@ -209,6 +211,17 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   useEffect(() => {
     if (winner && (tab === 'hq' || tab === 'combat')) setTab('events')
   }, [winner, tab])
+  const blockedUnits = blockedMarch(state, side)
+  const blockInspection = inAction || picking || !!modal || receipt?.status === 'awaiting'
+  function inspectBlocked() {
+    if (blockInspection || !blockedUnits.length) return
+    const next = blockedUnits.findIndex(u => u.id === selected) + 1
+    const unit = blockedUnits[next % blockedUnits.length]
+    f.selectSingle(unit)
+    closeUp(unit.at)
+    const firing = state.battles?.some(b => b.unitId === unit.id)
+    notify(firing ? '本段落脚格被占 · 本部主动开火时暂停行军' : '本段落脚格被占 · 仍可能继续接近')
+  }
   const closeUp = (at?: number) => setCenter((c) => ({ at, closeUp: true, seq: (c?.seq ?? 0) + 1 }))
   function nextFight() {
     setWide(false)
@@ -697,6 +710,11 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               <Binoculars size={14} />
               当前目视 {threats.length} 支
             </span>
+            {blockedUnits.length > 0 && (
+              <button type="button" className="blocked-march" disabled={blockInspection}
+                title={blockInspection ? '请先完成当前操作' : '轮流定位当前路段落脚格被占的部队，仍可能继续接近。主动开火时暂停行军。'}
+                onClick={inspectBlocked}>前路占用 {blockedUnits.length}</button>
+            )}
             {!winner && danger > 0 ? (
               <button className="distress-link" disabled={inAction} onClick={inspectDistress}
                 title="依次定位断供或溃退部队">断供或溃退 {danger}</button>
