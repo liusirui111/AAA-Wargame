@@ -46,7 +46,7 @@ import type { Kind, Room, Unit, Side } from './types'
 import { CommandStrip, status, useOrders } from './Orders'
 import { ReportFilter } from './ReportFilter'
 import { ReportStamp, ReportCalculation } from './ReportStamp'
-import type { ReportCategory } from './map/reportFilter'
+import { unitReports, type ReportCategory } from './map/reportFilter'
 import Replay, { useChronicle } from './Replay'
 import { playCue } from './sound'
 import type { Command, Receipt } from './session'
@@ -116,6 +116,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     const front = units.find((u) => u.side === side && sectorFor(state, u.at) === 1)
     return front ? { at: front.at, seq: 1 } : null
   })
+  const [reportUnit, setReportUnit] = useState<string | null>(null)
   const [reportCategory, setReportCategory] = useState<ReportCategory>('all')
   const [tab, setTab] = useState<'army' | 'events' | 'goals' | 'intel' | 'hq' | 'combat'>(
     state.name === '桥头反击战' && state.battles?.length ? 'combat' : 'army',
@@ -166,14 +167,21 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   const blue = goals.filter((c) => c.owner === 'blue').length
   const red = goals.filter((c) => c.owner === 'red').length
   const events = [...(state.events ?? [])].reverse()
-  const visibleReports = tab === 'events' && reportCategory !== 'all'
-    ? events.filter(event => event.category === reportCategory)
-    : events
+  const reportSubject = orders.own && tab === 'events' ? sel : undefined
+  const subjectKey = reportSubject ? JSON.stringify([room.code, id, side, reportSubject.id]) : null
+  const scoped = !!reportSubject && reportUnit === subjectKey
+  useEffect(() => {
+    if (!scoped && reportUnit !== null) setReportUnit(null)
+  }, [scoped, reportUnit])
+  const visibleReports = scoped ? unitReports(events, reportSubject.id)
+    : tab === 'events' && reportCategory !== 'all'
+      ? events.filter(event => event.category === reportCategory)
+      : events
   const latestAt = events[0]?.at
   // 新战报插到列表开头时，已展开的实算仍跟随原记录。
   const reportCounts = new Map<string, number>()
   const reportKeys = tab === 'events' ? [...visibleReports].reverse().map(event => {
-    const key = JSON.stringify([event.minute, event.at, event.from, event.category, event.text, event.calc])
+    const key = JSON.stringify([event.minute, event.at, event.from, event.category, event.text, event.calc, event.unitId])
     const count = reportCounts.get(key) ?? 0
     reportCounts.set(key, count + 1)
     return key + count
@@ -823,8 +831,13 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               </button>
             </div>
           )}
-          {tab === 'events' && <ReportFilter value={reportCategory} onChange={setReportCategory} />}
-          <div className="scroll-area" key={tab === 'army' ? tab + sector + kindFilter + condition + rank : tab === 'events' ? tab + reportCategory : tab}>
+          {reportSubject && <button type="button" className="report-unit" aria-pressed={scoped}
+            onClick={() => setReportUnit(scoped ? null : subjectKey)}>
+            <span>{reportSubject.name}</span><b>{scoped ? '清除本部筛选' : '本部交战'}</b>
+          </button>}
+          {tab === 'events' && <ReportFilter value={scoped ? 'combat' : reportCategory}
+            onChange={category => { setReportUnit(null); setReportCategory(category) }} />}
+          <div className="scroll-area" key={tab === 'army' ? tab + sector + kindFilter + condition + rank : tab === 'events' ? tab + (scoped ? ':' + reportUnit : reportCategory) : tab}>
             {tab === 'army' && !visibleArmy.length && (
               <p className="unit-empty">{sectorUnits.length ? '没有符合条件的部队，可重置筛选。' : sector ? '本区暂无部队。' : '暂无部队。'}</p>
             )}
@@ -945,7 +958,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
             )}
             {tab === 'events' &&
               !visibleReports.length && (
-                <p className="unit-empty" role="status">{reportCategory === 'all' ? '暂无战报。' : '该分类暂无战报。'}</p>
+                <p className="unit-empty" role="status">{scoped ? '暂无本部交战记录，未标明部队的旧战报请在全部中查看。' : reportCategory === 'all' ? '暂无战报。' : '该分类暂无战报。'}</p>
               )}
             {tab === 'events' &&
               visibleReports.map((e, i) => (
@@ -986,6 +999,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
           {panels.latest && tab !== 'events' && tab !== 'hq' && tab !== 'combat' && events[0] && (
             <div className="latest-strip">
               <button className="latest" onClick={() => {
+                setReportUnit(null)
                 setReportCategory('all')
                 setTab('events')
               }}>

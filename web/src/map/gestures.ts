@@ -62,17 +62,24 @@ export function gestures(
     const end = { x: clamp(p.x, 0, camera.width), y: clamp(p.y, 0, camera.height) }
     return { start, end, shift: shift || !!e.shiftKey }
   }
+  // 静止时没有指针移动事件。按下后本次画线锁定追加，松开键不回退。
+  function lockAppend() {
+    if (mode !== 'line' || shift) return
+    shift = true
+    field!.preview(null, draft, quick, true)
+  }
   host?.addEventListener('blur', interrupt, options)
   host?.addEventListener(
     'keydown',
     (e) => {
       if (
-        e.key !== 'Escape' ||
+        (e.key !== 'Escape' && e.key !== 'Shift') ||
         e.isComposing ||
         e.defaultPrevented ||
         canvas.ownerDocument.querySelector('dialog[open]')
       )
         return
+      if (e.key === 'Shift') return lockAppend()
       if (mode === 'pan' && !field?.orders()?.drawing) return
       e.preventDefault()
       e.stopImmediatePropagation()
@@ -149,10 +156,7 @@ export function gestures(
       }
       if (mode === 'line') {
         if (e.buttons & 2) return cancelDrawing()
-        if (e.shiftKey && !shift) {
-          shift = true
-          field!.preview(null, draft, quick, true)
-        }
+        if (e.shiftKey) lockAppend()
         trace(p)
         hover(p)
         pointers.set(e.pointerId, p)

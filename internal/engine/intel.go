@@ -150,6 +150,10 @@ func (s *State) ViewFor(side string) *State {
 		if e.Audience != "" && (!player || e.Audience != side) {
 			continue
 		}
+		// 终局仍只保留本方实算的编号。公共事件和无实算的旧事件不关联部队。
+		if e.UnitID != "" && (e.Calc == "" || !s.validCombatUnit(e)) {
+			e.UnitID = ""
+		}
 		e.Audience = ""
 		if e.From != nil {
 			from := *e.From

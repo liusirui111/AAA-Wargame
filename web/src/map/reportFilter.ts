@@ -18,3 +18,8 @@ export function recentReports(frames: ReportFrame[], index: number, category: Re
   }
   return reports
 }
+
+// 只按本方已选部队的明确编号匹配，旧记录仍可从原分类查看。
+export function unitReports(events: Report[], unitId: string) {
+  return events.filter(event => event.category === 'combat' && event.unitId === unitId)
+}

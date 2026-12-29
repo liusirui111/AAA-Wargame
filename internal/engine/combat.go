@@ -74,6 +74,7 @@ func (s *State) reportBarrage(u *Unit) {
 		efficiency := organizationPower(u)
 		center := s.scaledStrike(barrageCenterPower, u, &Unit{At: at}, efficiency)
 		event.From = &from
+		event.UnitID = u.ID
 		event.Calc = fmt.Sprintf("区域炮击，中心基础 %d，邻格基础 %d\n%s\n组织效率 %d%%，%s，中心地形 ×%d%%\n中心原始火力 %d，邻格按各自地形折算，不代表实际伤亡",
 			barrageCenterPower, barrageRingPower, firingFactors(u), efficiency, veteranFactors(u), center.terrain, center.hit)
 	}
@@ -223,7 +224,7 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 		sources[j]++
 		losses[j] += shot.hit
 		from, at := u.At, v.At
-		s.addEvent(Event{Minute: s.Minute, Audience: u.Side, Category: eventCombat, From: &from, At: &at, Text: u.Name + "向目视敌军开火。", Calc: shot.calculation(u, info, order)})
+		s.addEvent(Event{Minute: s.Minute, Audience: u.Side, Category: eventCombat, UnitID: u.ID, From: &from, At: &at, Text: u.Name + "向目视敌军开火。", Calc: shot.calculation(u, info, order)})
 	}
 	survivors := s.Units[:0]
 	broken := false
@@ -273,7 +274,7 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 				loss = min(loss, 50, u.HP-5)
 			}
 			at, actual := u.At, min(loss, u.HP)
-			s.addEvent(Event{Minute: s.Minute, Audience: u.Side, Category: eventCombat, At: &at,
+			s.addEvent(Event{Minute: s.Minute, Audience: u.Side, Category: eventCombat, UnitID: u.ID, At: &at,
 				Text: fmt.Sprintf("%s遭受火力打击，损失%d点兵力。", u.Name, actual),
 				Calc: report.calculation(&u, actual, order.fatigue)})
 			u.HP -= loss

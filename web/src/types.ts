@@ -166,6 +166,7 @@ export interface State extends Scenario {
     text: string
     at?: number
     from?: number
+    unitId?: string
     calc?: string
     category?: 'combat' | 'recruit' | 'objective'
   }[] | null

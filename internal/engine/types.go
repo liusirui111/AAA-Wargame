@@ -64,6 +64,8 @@ type Event struct {
 	Minute   int    `json:"minute"`
 	Text     string `json:"text"`
 	Calc     string `json:"calc,omitempty"`
+	// 开火取己方射手，受击取己方受击部队。历史战报不按名称或现有位置补编号。
+	UnitID string `json:"unitId,omitempty"`
 }
 type Contact struct {
 	At     int    `json:"at"`

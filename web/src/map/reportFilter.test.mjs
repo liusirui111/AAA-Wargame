@@ -38,3 +38,11 @@ test('report filter preserves source coordinates and keeps unclassified archives
   ])
   assert.deepEqual(recentReports(frames, 0, 'combat'), [])
 })
+
+import { unitReports } from './reportFilter.ts'
+test('Only explicit combat IDs match; names, cells and missing IDs are insufficient',()=>{
+ const base={minute:5,category:'combat',text:'同名部队',at:0}
+ const list=[{...base,unitId:'a',from:0},{...base,unitId:'b'},base,{...base,unitId:'a'},{...base,unitId:'a',category:'objective'}]
+ assert.deepEqual(unitReports(list,'a'),[list[0],list[3]])
+ assert.deepEqual(unitReports([base],'a'),[])
+})

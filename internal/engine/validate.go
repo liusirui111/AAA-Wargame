@@ -224,6 +224,7 @@ func ValidateState(s *State) error {
 		return errors.New("Too many events")
 	}
 	counts := map[string]int{}
+	reportedSides := map[string]string{}
 	last := 0
 	for _, e := range s.Events {
 		if e.Audience != "" && e.Audience != "blue" && e.Audience != "red" && e.Audience != "private" {
@@ -238,6 +239,12 @@ func ValidateState(s *State) error {
 			}
 		default:
 			return errors.New("Invalid event category")
+		}
+		if e.UnitID != "" {
+			if side := reportedSides[e.UnitID]; (side != "" && side != e.Audience) || !s.validCombatUnit(e) {
+				return errors.New("Invalid combat unit")
+			}
+			reportedSides[e.UnitID] = e.Audience
 		}
 		counts[e.Audience]++
 		if e.From != nil && ((e.Audience != "blue" && e.Audience != "red") || e.At == nil || *e.From < 0 || *e.From >= len(s.Cells) || *e.From == *e.At) {
@@ -262,6 +269,17 @@ func ValidateState(s *State) error {
 		}
 		last = e.Minute
 	}
+	// 移除现役部队后，剩余的不同编号不能超过本方实际被歼部队数。
+	for i := range s.Units {
+		delete(reportedSides, s.Units[i].ID)
+	}
+	lost := map[string]int{}
+	for _, side := range reportedSides {
+		lost[side]++
+		if lost[side] > s.Casualties.forSide(side).Units {
+			return errors.New("Excess historical combat units")
+		}
+	}
 	for side, log := range s.Intel {
 		if (side != "blue" && side != "red") || log == nil || len(log.Seen) > 64 {
 			return errors.New("Invalid intelligence log")
@@ -274,6 +292,25 @@ func ValidateState(s *State) error {
 		}
 	}
 	return nil
+}
+
+// 战报引用的是交火当时的部队。不能用当前所在格判断归属，双方同时阵亡后仍要能读档。
+func (s *State) validCombatUnit(e Event) bool {
+	if e.Category != eventCombat || e.At == nil || (e.Audience != "blue" && e.Audience != "red") || !unitID.MatchString(e.UnitID) {
+		return false
+	}
+	for i := range s.Units {
+		if s.Units[i].ID == e.UnitID {
+			return s.Units[i].Side == e.Audience
+		}
+	}
+	// 已阵亡的编号不在现役表中，但不能指向本方情报中的敌军。
+	if log := s.Intel[e.Audience]; log != nil {
+		if _, enemy := log.Seen[e.UnitID]; enemy {
+			return false
+		}
+	}
+	return s.Casualties.forSide(e.Audience).Units > 0
 }
 
 // 将领的任职对象是集团军或独立部队。同军成员同步的编号只计一次。

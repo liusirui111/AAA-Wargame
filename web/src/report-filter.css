@@ -40,3 +40,11 @@
   outline: 2px solid #fff2b9;
   outline-offset: 1px;
 }
+
+.dispatch .report-unit {
+  display:flex; flex:none; align-items:center; gap:6px; padding:6px 10px;
+  color:#d8dbcd; font-size:12px; text-align:left; min-width:0;
+}
+.report-unit span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.report-unit b { color:#ead097; white-space:nowrap }
+.report-unit[aria-pressed=true] { background:#334637 }
