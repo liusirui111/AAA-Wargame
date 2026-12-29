@@ -1,4 +1,8 @@
 import { desktop } from './Desktop'
+import {
+  currentKey, forgetSeat, keepUnknownSession, parseTicket, readSeats, rememberSeat, roomScope, seatBlock,
+  ticketKey, type Ticket,
+} from './roomTickets'
 import { useEffect, useRef, useState } from 'react'
 import type { Room, Scenario, Settlement, Side, ArmyOrder } from './types'
 
@@ -163,31 +167,39 @@ export type Receipt = {
   message: string
   requestId: number
 }
-type Ticket = { type: 'resume'; token: string; code: string; localGame?: boolean }
-const currentKey = 'front1914.session'
-const lastKey = 'front1914.last'
 export function useRoom(notify: (s: string) => void) {
+  const blocked = (ticket: Ticket) => seatBlock(ticket, location.href, desktop, window.frontServerId)
   const socket = useRef<WebSocket | null>(null)
   const [room, setRoom] = useState<Room | null>(null)
   const [id, setId] = useState('')
   const [connection, setConnection] = useState<'idle' | 'connecting' | 'online' | 'lost'>('idle')
-  const [ticket, setTicket] = useState<Ticket | null>(() => {
-    try { return JSON.parse(localStorage.getItem(lastKey) ?? 'null') }
-    catch { return null }
-  })
+  const [seats, setSeats] = useState<ReturnType<typeof readSeats>>([])
   const current = useRef<Ticket | null>(null)
+  const releasing = useRef<{ requestId: number; timer: number } | null>(null)
   const serial = useRef(0)
   const [receipt, setReceipt] = useState<Receipt | null>(null)
+  const refresh = () => {
+    try { setSeats(readSeats(localStorage)) }
+    catch { notify('无法读取本机重连信息，请检查存储权限。') }
+  }
+  const remember = (t: Ticket, player: string, snapshot?: Room) => {
+    try { rememberSeat(localStorage, t, player, snapshot) }
+    catch { notify('未能保存战局入口，请检查本机存储空间和权限。') }
+  }
   const stop = (forget: boolean) => {
     const ws = socket.current
     socket.current = null
     ws?.close()
-    if (forget && current.current?.token === JSON.parse(localStorage.getItem(lastKey) ?? 'null')?.token) {
-      localStorage.removeItem(lastKey)
-      setTicket(null)
+    if (releasing.current) window.clearTimeout(releasing.current.timer)
+    releasing.current = null
+    if (forget && current.current) {
+      try { forgetSeat(localStorage, current.current) }
+      catch { notify('无法移除失效的战局入口，请检查存储权限。') }
     }
     current.current = null
-    sessionStorage.removeItem(currentKey)
+    try { sessionStorage.removeItem(currentKey) }
+    catch { notify('无法清除当前标签页的重连信息，请检查存储权限。') }
+    refresh()
     setRoom(null)
     setReceipt(null)
     setId('')
@@ -195,9 +207,14 @@ export function useRoom(notify: (s: string) => void) {
   }
   const connect = (hello: Start | Ticket) => {
     if (socket.current) return
-    if (hello.type === 'resume') current.current = hello
+    if (hello.type === 'resume') {
+      const reason = blocked(hello)
+      if (reason) return notify(reason)
+      current.current = hello
+    }
     setConnection('connecting')
-    const localGame = hello.type === 'create' ? hello.solo : hello.type === 'resume' && hello.localGame
+    const localGame = hello.type === 'create' ? hello.solo : hello.type === 'resume' && !!hello.localGame
+    const scope = roomScope(location.href, desktop, window.frontServerId, localGame)
     const endpoint = new URL(desktop && !localGame ? './online' : './ws', location.href)
     endpoint.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
     const ws = new WebSocket(endpoint)
@@ -206,6 +223,7 @@ export function useRoom(notify: (s: string) => void) {
       if (socket.current === ws) ws.close()
     }, 12000)
     let joined = false
+    let firstStateFor = ''
     ws.onopen = () =>
       ws.send(
         JSON.stringify(
@@ -215,7 +233,9 @@ export function useRoom(notify: (s: string) => void) {
     ws.onmessage = ({ data }) => {
       if (socket.current !== ws) return
       const packet = JSON.parse(data)
-      if (packet.type === 'waypoint-preview') {
+      if (packet.type === 'left') {
+        if (releasing.current && releasing.current.requestId === packet.requestId) stop(true)
+      } else if (packet.type === 'waypoint-preview') {
         setReceipt(prev => {
           if (!prev || prev.status !== 'awaiting' || prev.requestId !== packet.requestId ||
               prev.order.type !== 'army' || prev.order.action !== 'preview-waypoints') return prev
@@ -242,6 +262,11 @@ export function useRoom(notify: (s: string) => void) {
       } else if (packet.type === 'error') {
         const error = packet.message.toLowerCase()
         const reason = messages[error] ?? '命令未生效，请检查当前战况'
+        if (releasing.current && releasing.current.requestId === packet.requestId) {
+          stop(false)
+          notify(reason + '，未确认释放席位，已保留战局入口。')
+          return
+        }
         if (packet.requestId)
           setReceipt((prev) =>
             prev && prev.requestId === packet.requestId
@@ -251,16 +276,21 @@ export function useRoom(notify: (s: string) => void) {
         notify(reason)
         if (!joined || error === 'session replaced') stop(['room not found', 'invalid session'].includes(error))
       } else if (packet.type === 'welcome') {
-        const t: Ticket = { type: 'resume', code: packet.code, token: packet.token, localGame }
+        const t: Ticket = { type: 'resume', code: packet.code, token: packet.token, localGame, scope }
         current.current = t
-        setTicket(t)
-        localStorage.setItem(lastKey, JSON.stringify(t))
-        sessionStorage.setItem(currentKey, JSON.stringify(t))
+        firstStateFor = packet.id
+        remember(t, packet.id)
+        try { sessionStorage.setItem(currentKey, JSON.stringify(t)) }
+        catch { notify('无法保存标签页重连信息，请检查存储权限。') }
         setId(packet.id)
         joined = true
         if (location.search) history.replaceState(null, '', location.pathname)
       } else if (packet.type === 'state') {
         window.clearTimeout(timer)
+        if (firstStateFor && current.current) {
+          remember(current.current, firstStateFor, packet)
+          firstStateFor = ''
+        }
         setRoom(packet)
         setConnection('online')
       }
@@ -268,6 +298,11 @@ export function useRoom(notify: (s: string) => void) {
     ws.onclose = () => {
       window.clearTimeout(timer)
       if (socket.current !== ws) return
+      if (releasing.current !== null) {
+        stop(false)
+        notify('未收到释放确认，已保留战局入口。')
+        return
+      }
       socket.current = null
       setReceipt(null)
       if (current.current) setConnection('lost')
@@ -278,17 +313,26 @@ export function useRoom(notify: (s: string) => void) {
     }
   }
   useEffect(() => {
-    let session: string | null
-    try { session = sessionStorage.getItem(currentKey) }
-    catch { notify('无法读取本机重连信息，请检查存储权限。'); return }
-    if (session && !new URLSearchParams(location.search).has('room')) connect(JSON.parse(session))
+    const sync = (event: StorageEvent) => { if (ticketKey(event.key)) refresh() }
+    window.addEventListener('storage', sync)
+    let session: Ticket | null = null
+    try { session = parseTicket(sessionStorage.getItem(currentKey)) }
+    catch { notify('无法读取本机重连信息，请检查存储权限。') }
+    if (session) {
+      try { keepUnknownSession(localStorage, session) }
+      catch { notify('无法保存旧联机记录，请检查本机存储空间和权限。') }
+    }
+    refresh()
+    if (session && !blocked(session) && !new URLSearchParams(location.search).has('room')) connect(session)
     return () => {
+      window.removeEventListener('storage', sync)
+      if (releasing.current) window.clearTimeout(releasing.current.timer)
       socket.current?.close()
       socket.current = null
     }
   }, [])
   const send = (command: Command) => {
-    if (socket.current?.readyState !== WebSocket.OPEN) return
+    if (releasing.current !== null || socket.current?.readyState !== WebSocket.OPEN) return
     if (command.type === 'speed') {
       socket.current.send(JSON.stringify(command))
       return
@@ -297,21 +341,42 @@ export function useRoom(notify: (s: string) => void) {
     setReceipt({ order: command, requestId, status: 'awaiting', message: '命令发送中' })
     socket.current.send(JSON.stringify({ ...command, requestId }))
   }
+  const latest = seats.find(seat => !blocked(seat.ticket))
   return {
     room,
     id,
     connection,
     connect,
-    ticket,
+    ticket: latest?.ticket,
+    latestKey: latest?.storageKey,
+    saved: seats.map(({ storageKey, ticket, updated, name, commander, side, theater, minute }) => ({
+      storageKey,
+      solo: !!ticket.localGame, updated, name, commander, side, theater, minute,
+      blocked: blocked(ticket), resume: () => connect(ticket),
+    })),
     send,
     receipt,
     retry() {
       if (current.current) connect(current.current)
     },
     exit(leave: boolean) {
-      if (leave && socket.current?.readyState === WebSocket.OPEN)
-        socket.current.send(JSON.stringify({ type: 'leave' }))
-      stop(leave)
+      if (releasing.current !== null) return
+      const ws = socket.current
+      if (!leave || ws?.readyState !== WebSocket.OPEN) {
+        if (!leave && room && current.current && id && ws?.readyState === WebSocket.OPEN)
+          remember(current.current, id, room)
+        stop(false)
+        if (leave) notify('尚未连接战场，已保留战局入口。')
+        return
+      }
+      // 只有同一连接上同编号的释放回执可删除本席记录，正常关闭也不能作为释放成功的依据。
+      const requestId = ++serial.current
+      const timer = window.setTimeout(() => {
+        stop(false)
+        notify('未确认释放席位，已保留战局入口。')
+      }, 12000)
+      releasing.current = { requestId, timer }
+      ws.send(JSON.stringify({ type: 'leave', requestId }))
     },
   }
 }

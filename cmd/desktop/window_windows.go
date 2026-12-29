@@ -3,11 +3,19 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"unsafe"
 
 	webview "github.com/jchv/go-webview2"
 	"golang.org/x/sys/windows"
 )
+
+// 标识只用于区分桌面联机恢复记录，保留路径及查询串差异，避免跨服复用席位。
+func serverIdentityScript(base string) string {
+	sum := sha256.Sum256([]byte("front1914:online:v1\x00" + base))
+	return `window.frontServerId = "` + hex.EncodeToString(sum[:]) + `";`
+}
 
 type rect struct{ Left, Top, Right, Bottom int32 }
 type monitorInfo struct {
@@ -27,6 +35,7 @@ func prepareWindow(view webview.WebView) error {
 	var oldStyle uintptr
 	var maximized, full bool
 	show.Call(h, 3)
+	view.Init(serverIdentityScript(publicGame))
 	view.Init("window.frontDesktop = " + `"` + publicGame + `"`)
 	return view.Bind("toggleFrontScreen", func() bool {
 		styleIndex := ^uintptr(15)

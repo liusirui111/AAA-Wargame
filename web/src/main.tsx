@@ -25,6 +25,7 @@ import { easternFront } from './east'
 import { playCue } from './sound'
 import Atlas from './Atlas'
 import { loadPublicSettlement, useRoom } from './session'
+import SavedRooms from './SavedRooms'
 import {
   createSettlementDraft, resolveSettlementDraft, SettlementJoinPreview, SettlementSetup,
 } from './SettlementSetup'
@@ -381,11 +382,12 @@ function App() {
               {mode === 'join' ? '返回创建房间' : '使用房间码加入'}
             </button>
             {ticket && (
-              <button disabled={busy} onClick={() => connect(ticket)}>
+              <button key={session.latestKey} disabled={busy} onClick={() => connect(ticket)}>
                 <RotateCcw size={14} />
                 继续上局
               </button>
             )}
+            {!!session.saved.length && <SavedRooms seats={session.saved} busy={busy} />}
           </div>
         </section>
       </div>

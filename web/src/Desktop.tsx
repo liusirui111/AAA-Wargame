@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 declare global {
   interface Window {
     frontDesktop?: string
+    frontServerId?: string
     toggleFrontScreen?: () => Promise<boolean>
   }
 }

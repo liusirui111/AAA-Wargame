@@ -112,7 +112,7 @@ func (id *requestID) UnmarshalJSON(raw []byte) error {
 }
 
 func (req command) receiptID() requestID {
-	if req.Type == "order" || req.Type == "tactic" || req.Type == "army" || req.Type == "surrender" {
+	if req.Type == "order" || req.Type == "tactic" || req.Type == "army" || req.Type == "surrender" || req.Type == "leave" {
 		return req.RequestID
 	}
 	return 0
@@ -185,8 +185,11 @@ func (s *Server) socket(w http.ResponseWriter, req *http.Request) {
 		defer conn.Close()
 		c.writeLoop()
 	}()
-	s.readLoop(c)
-	c.finish("")
+	if id := s.readLoop(c); id != 0 {
+		c.finishLeave(id, done)
+	} else {
+		c.finish("")
+	}
 	<-done
 	s.mu.Lock()
 	delete(s.conns, conn)
@@ -243,6 +246,16 @@ func (c *client) finish(message string) {
 	c.enqueue(packet{data: data, final: true})
 }
 
+// 释放已落盘。回执与关闭共用同一末包，由唯一写协程先写回执再关连接。
+// 此时已退出房间锁，队列满时可等待写入者腾位，写入者已退出则直接结束。
+func (c *client) finishLeave(id requestID, done <-chan struct{}) {
+	data, _ := json.Marshal(map[string]any{"type": "left", "requestId": id})
+	select {
+	case c.out <- packet{data: data, final: true}:
+	case <-done:
+	}
+}
+
 func (c *client) writeLoop() {
 	ping := time.NewTicker(readTimeout / 3)
 	defer ping.Stop()
@@ -275,7 +288,8 @@ func (c *client) writeLoop() {
 	}
 }
 
-func (s *Server) readLoop(c *client) {
+// 仅成功释放席位时返回请求编号，零延续旧客户端的无回执关闭流程。
+func (s *Server) readLoop(c *client) (leftID requestID) {
 	conn := c.conn
 	limit := int64(helloLimit)
 	conn.SetReadLimit(limit)
@@ -398,7 +412,7 @@ func (s *Server) readLoop(c *client) {
 			}
 			c.respond(req.receiptID(), msg)
 		} else if req.Type == "leave" {
-			return
+			return req.RequestID
 		}
 	}
 }
