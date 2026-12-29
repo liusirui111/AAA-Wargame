@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -213,6 +214,11 @@ func (r *room) command(c *client, req command) (bool, string) {
 		if req.Action == "preview-waypoints" {
 			return false, r.previewWaypoints(c, p.Side, req)
 		}
+		// 单兵和续站会原地撤销旧版本。先在锁内复制本方版本，成功广播后只回传本次变化。
+		var before map[string]manualRevision
+		if req.RequestID != 0 {
+			before = maps.Clone(r.rosters[p.Side].Units)
+		}
 		var msg string
 		if req.Action == "commit-waypoints" {
 			msg = r.commitWaypoints(c, p.Side, req.PreviewID)
@@ -228,7 +234,7 @@ func (r *room) command(c *client, req command) (bool, string) {
 		if req.Type == "army" || req.isRally() || req.RequestID != 0 {
 			r.sendViews(p.Side)
 			if req.RequestID != 0 {
-				c.respond(req.RequestID, "")
+				c.acknowledgeOrder(req.RequestID, before, r.rosters[p.Side].Units)
 			}
 		} else {
 			r.broadcast()

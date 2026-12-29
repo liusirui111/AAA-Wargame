@@ -23,7 +23,17 @@ func (req command) armyFields(data []byte) bool {
 func largeArmyCommand(data []byte) bool {
 	var req command
 	// 长编号的六十余支部队连同逐个版本也可能超过普通报文上限。
-	return json.Unmarshal(data, &req) == nil && (req.ExpectedArmy != nil && req.armyFields(data) || req.Action == "assign" && req.ExpectedRoster != nil && req.rosterFields(data))
+	if json.Unmarshal(data, &req) != nil {
+		return false
+	}
+	if req.ExpectedArmy != nil {
+		return req.armyFields(data)
+	}
+	switch req.Action {
+	case "assign", "form", "defend", "attack", "preview-waypoints":
+		return req.ExpectedRoster != nil && req.rosterFields(data)
+	}
+	return false
 }
 
 var snapshotUnitID = regexp.MustCompile("^[A-Za-z0-9_-]{1,48}$")

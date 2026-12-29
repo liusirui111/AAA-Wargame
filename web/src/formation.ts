@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ButtonHTMLAttributes } from 'react'
 import type { Army, ArmyOrder, FieldOrders, LineMode, Room, Side, Unit } from './types'
-import type { Command, Receipt } from './session'
+import { appliedVersion, type SendCommand, type Receipt } from './session'
 import { sectorFor, sectorsFor } from './victory'
 import type { useOrders } from './Orders'
 import { armySnapshot, writesLine } from './map/armySnapshot'
@@ -22,7 +22,7 @@ export function useFormation(
   room: Room,
   side: Side,
   single: ReturnType<typeof useOrders>,
-  send: (command: Command) => void,
+  send: SendCommand,
   receipt: Receipt | null,
   focus: (at: number, overview?: number[]) => void,
   notify: (msg: string) => void,
@@ -32,6 +32,8 @@ export function useFormation(
   const own = s.units.filter((u) => u.side === side)
   const armies = (s.armies ?? []).filter((a) => a.side === side).sort((a, b) => a.id - b.id)
   const [activeId, setActiveId] = useState<number | null>(null)
+  const [selection, setSelection] = useState<{ token: object; picked: Record<string, number | undefined> }>()
+  const picked = selection?.picked
   const [batch, setBatch] = useState<string[]>([])
   const [stroke, draw] = useState<{ mode: LineMode; base: string; manual: string } | null>(null)
   const drawing = stroke?.mode ?? null
@@ -163,6 +165,7 @@ export function useFormation(
     currentToken.current = null
     setActiveId(null)
     setBatch([])
+    setSelection(undefined)
     setBox(false)
     draw(null)
     setAppending(false)
@@ -204,7 +207,21 @@ export function useFormation(
     clear()
     single.choose()
     setBatch(members.map((u) => u.id))
+    // 增减选区不能刷新保留成员的旧手令。
+    if (roster) setSelection({ token: {}, picked: Object.fromEntries(members.map(u => [u.id,
+      additive && ids.includes(u.id) && !active ? selectedVersion(u.id) : roster.units[u.id],
+    ])) })
     playCue('select')
+  }
+  function selectedVersion(id: string) {
+    return batch.length ? picked?.[id] : single.sel?.id === id ? single.selectedRevision : undefined
+  }
+  const selectionKey = JSON.stringify(ids.map(id => [id, selectedVersion(id)]))
+  function outdated(list: string[]) {
+    return !!roster && list.some(id => {
+      const v = roster.units[id]
+      return !Number.isSafeInteger(v) || v < 1 || v !== selectedVersion(id)
+    })
   }
   function order(cmd: ArmyOrder) {
     if (s.winner || busy) return
@@ -234,8 +251,27 @@ export function useFormation(
       cmd = { ...cmd, expectedArmy: !later && expectedArmy && revision !== undefined
         ? { ...expectedArmy, manualRevision: revision } : expectedArmy }
     }
+    if (roster && cmd.unitIds && !active && (cmd.action === 'preview-waypoints' ||
+        cmd.action === 'form' || cmd.action === 'attack' || cmd.action === 'defend')) {
+      if (outdated(cmd.unitIds) || batch.length && ids.length !== batch.length)
+        return notify('所选部队或命令已变化，请重新选兵')
+      // 只在选兵版本与当前值完全一致时构造报文，顺序必须跟随实际发送的成员。
+      cmd = { ...cmd, expectedRoster: { units: cmd.unitIds.map(id => roster.units[id]) } }
+    }
     pending.current = cmd
-    send(cmd)
+    if (cmd.action === 'commit-waypoints' && receipt?.preview && receipt.preview.previewId === cmd.previewId) {
+      // 只接续本次预览实际参与的成员。重新框选同一批编号也属于新选区。
+      const members = receipt.preview.stops.map(stop => stop.unitId)
+      send(cmd, changes => setSelection(current => {
+        if (!current || current.token !== selection?.token) return current
+        const next = { ...current.picked }
+        for (const id of members) {
+          if (Object.hasOwn(next, id)) next[id] = appliedVersion(next[id], changes[id])
+        }
+        return { ...current, picked: next }
+      }))
+    } else send(cmd)
+    return cmd
   }
   function issue(action: ArmyOrder['action'], params: Partial<ArmyOrder> = {}) {
     if (!active) return
@@ -485,7 +521,8 @@ export function useFormation(
     cancel,
   }
   return {
-    waypoints: { side, receipt, order },
+    selectionKey,
+    waypoints: { side, receipt, order, outdated, versions: roster?.units },
     landRules,
     queued,
     appending,

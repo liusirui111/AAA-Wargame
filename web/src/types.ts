@@ -84,7 +84,7 @@ export interface Army {
   manual?: string[]
 }
 export type ArmyOrder = {
-  expectedRoster?: { army: number; units?: number[] }
+  expectedRoster?: { army: number; units?: number[] } | { units: number[]; army?: never }
   expectedManualRevision?: number
   expectedArmy?: { manualRevision?: number; mode: ArmyMode; line: number[]; queue: ArmyStage[]; members: string[]; manual: string[]; paused: boolean }
   expectedPlan?: ArmyStage & { queue: ArmyStage[] }

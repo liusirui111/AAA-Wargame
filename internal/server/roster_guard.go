@@ -89,7 +89,11 @@ func (req command) rosterFields(data []byte) bool {
 	}
 	fields := []string{"type", "action", "armyId", "requestId", "expectedRoster"}
 	switch req.Action {
-	case "assign", "join-free":
+	case "defend", "attack":
+		fields = append(fields, "unitIds", "line")
+	case "preview-waypoints":
+		return req.validWaypointFields(data)
+	case "assign", "join-free", "form":
 		fields = append(fields, "unitIds")
 	case "disband":
 	default:
@@ -100,6 +104,9 @@ func (req command) rosterFields(data []byte) bool {
 
 // 房间锁内整批核对后再交给引擎。解散只核对军的成员版本，编入另按所选部队逐一核对。
 func (r *room) checkRoster(side string, req command) string {
+	if req.Action == "defend" || req.Action == "attack" || req.Action == "form" {
+		return r.checkSelection(side, req)
+	}
 	var want struct {
 		Army  manualRevision
 		Units []manualRevision
@@ -165,4 +172,29 @@ func (r *room) joinWouldDeploy(side string, armyID int, id string) bool {
 		break
 	}
 	return false
+}
+
+// 临时选区没有既有军号。先按报文原序检查所有部队的版本，再交给引擎排站或部署。
+func (r *room) checkSelection(side string, req command) string {
+	invalid, changed := "Invalid army order", "Plan changed"
+	if req.Action == "preview-waypoints" {
+		invalid, changed = "Invalid batch", "Preview changed"
+	} else if req.ArmyID < 1 || req.ArmyID > 8 {
+		return invalid
+	}
+	var want struct{ Units []manualRevision }
+	if len(req.UnitIDs) == 0 || !validCommandFields(req.ExpectedRoster, "units") ||
+		json.Unmarshal(req.ExpectedRoster, &want) != nil || len(want.Units) != len(req.UnitIDs) {
+		return invalid
+	}
+	if _, ok := snapshotSet(req.UnitIDs, nil); !ok {
+		return invalid
+	}
+	current := r.rosters[side]
+	for i, id := range req.UnitIDs {
+		if current == nil || current.Units[id] != want.Units[i] {
+			return changed
+		}
+	}
+	return ""
 }

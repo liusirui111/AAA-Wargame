@@ -35,7 +35,8 @@ function Planner({ f, state, close }: Omit<Props, 'disabled'> & { close: () => v
   const [draft, setDraft] = useState<{ cmd: ArmyOrder; key: string } | null>(null)
   const rows = batchRows(state, side, f.group)
   const unitIds = rows.filter(r => !r.reason).map(r => r.u.id)
-  const key = routeKey(rows)
+  const changed = f.waypoints.outdated(unitIds)
+  const key = JSON.stringify([routeKey(rows), f.selectionKey, unitIds.map(id => f.waypoints.versions?.[id])])
   const result = draft && receipt?.order === draft.cmd ? receipt : null
   const committing = draft?.cmd.action === 'commit-waypoints'
   const stale = !!draft && (!result || (!committing && key !== draft.key))
@@ -49,10 +50,11 @@ function Planner({ f, state, close }: Omit<Props, 'disabled'> & { close: () => v
   }, [stale, committing, result, close])
   function issue(cmd: ArmyOrder) {
     expire(false)
-    setDraft({ cmd, key })
-    order(cmd)
+    // 回执按命令对象匹配，保存实际发出的带版本报文。
+    const sent = order(cmd)
+    if (sent) setDraft({ cmd: sent, key })
   }
-  const allowed = !busy && target !== null && unitIds.length >= 2 && unitIds.length <= 64
+  const allowed = !changed && !busy && target !== null && unitIds.length >= 2 && unitIds.length <= 64
   return <Modal title="批量续站" large close={close}>
     <div className="batch-stops">
       <p><button aria-pressed={zoom} onClick={() => setZoom(!zoom)}>{zoom ? "全图" : "放大选点"}</button> 红圈中心 · 绿点续站 {target === null ? '尚未选点' : label(target)}</p>
@@ -68,6 +70,7 @@ function Planner({ f, state, close }: Omit<Props, 'disabled'> & { close: () => v
       <strong role="status">{busy ? committing ? '提交中' : '正在试算落点'
         : result?.status === 'rejected' ? result.message
         : preview && !valid ? '预览落点无效，请重新预览'
+        : changed ? '所选部队命令已变化，请重新核对'
         : expired ? '原预览已失效，请重新预览'
         : unitIds.length < 2 ? '至少需要两支可续站部队'
         : '可续站 ' + unitIds.length + ' 支 · 排除 ' + (rows.length - unitIds.length) + ' 支'}</strong>
@@ -80,14 +83,18 @@ function Planner({ f, state, close }: Omit<Props, 'disabled'> & { close: () => v
       <footer onKeyDown={e => {
         if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault()
       }}>
-        <button className="primary" disabled={!valid || !allowed} onClick={event => {
+        <button key={preview?.previewId} className="primary" disabled={!valid || !allowed} onClick={event => {
           if (event.detail > 1) return
           if (valid && allowed) issue({ type: 'army', action: 'commit-waypoints', armyId: 0, previewId: preview.previewId })
         }}>确认续站</button>
         <button onClick={close}>{busy && committing ? '关闭' : '取消'}</button>
-        <button className="primary" disabled={!!valid || !allowed} onClick={() => {
+        {changed ? <button key="review" disabled={busy} onClick={() => {
+          f.select(f.group.map(u => u.id))
+          setDraft(null)
+          expire(false)
+        }}>重新核对</button> : <button key={key + ':' + target} className="primary" disabled={!!valid || !allowed} onClick={() => {
           if (allowed) issue({ type: 'army', action: 'preview-waypoints', armyId: 0, unitIds, target })
-        }}>预览落点</button>
+        }}>预览落点</button>}
       </footer>
     </div>
   </Modal>

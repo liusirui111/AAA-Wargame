@@ -189,7 +189,7 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
         )}
       </div>
       {f.ids.length === 1 && !f.isBatch && !f.drawing && f.available && !unit && (
-        <button className="field-select" onClick={f.form} disabled={f.busy}>
+        <button key={f.selectionKey} className="field-select" onClick={f.form} disabled={f.busy}>
           <Plus size={14} />
           创建集团军 <kbd>G</kbd>
         </button>
@@ -633,6 +633,7 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
           {!a && (
             <button
               disabled={!f.available || f.busy}
+              key={f.selectionKey}
               className="assemble"
               onClick={f.form}
               aria-label="创建集团军"

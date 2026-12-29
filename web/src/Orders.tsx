@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Room, Side, State, Unit, Kind } from './types'
-import type { Command, Receipt, Tactic } from './session'
+import { appliedVersion, type SendCommand, type Receipt, type Tactic } from './session'
 import { clock, day, coords, grounds, kinds, Modal } from './common'
 import { estimateSupply } from './map/operations'
 import './supply-status.css'
@@ -87,8 +87,10 @@ function automaticStatus(s: State, gun: Unit) {
     return '自动炮击 · 目标已由友军瞄准'
   return '自动炮击 · 发现可用目标，等待校射'
 }
-export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, notify: (m: string) => void) {
+export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m: string) => void) {
   const { state: s } = room
+  const [selection, setSelection] = useState<{ token: object; version?: number }>()
+  const selectedRevision = selection?.version
   const [id, setId] = useState<string | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
   const [aimed, setTarget] = useState<{ at: number; crossing: boolean } | null>(null)
@@ -101,6 +103,7 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
   }
   function choose(unit?: Unit) {
     setId(unit?.id ?? null)
+    setSelection(unit && { token: {}, version: room.rosterRevisions?.units[unit.id] })
     reset()
     if (unit) playCue('select')
   }
@@ -146,8 +149,14 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
       }
       action = 'pass-through'
     }
-    if (action === 'move') send({ type: 'order', unitId: sel.id, target: at })
-    else send({ type: 'tactic', action, unitId: sel.id, target: at })
+    const unitId = sel.id
+    const cmd = action === 'move' ? { type: 'order' as const, unitId, target: at }
+      : { type: 'tactic' as const, unitId, action, target: at }
+    send(cmd, changes => setSelection(current => {
+      if (!current || current.token !== selection?.token) return current
+      const version = appliedVersion(current.version, changes[unitId])
+      return version === current.version ? current : { ...current, version }
+    }))
     reset()
   }
   function special() {
@@ -254,7 +263,7 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
     if (k === 'm' && !s.victoryTarget) aim('move')
     if (k === 'enter') confirm()
   }
-  return { sel, own, choose, mode, aim, reset, confirm, risk, reviewed, special, command, target, range, invalid, crossing, exit, onCell, key }
+  return { sel, selectedRevision, own, choose, mode, aim, reset, confirm, risk, reviewed, special, command, target, range, invalid, crossing, exit, onCell, key }
 }
 type Orders = ReturnType<typeof useOrders>
 

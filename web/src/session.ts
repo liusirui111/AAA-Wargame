@@ -160,6 +160,15 @@ export type Command =
   | { type: 'tactic'; unitId: string; action: Tactic; target: number }
   | { type: 'tactic'; unitId: 'town'; action: 'set-rally'; target: number; trainingUntil: number; rallyAt: number }
   | { type: 'tactic'; unitId: 'town'; action: 'clear-rally'; target: number; trainingUntil: number }
+type AppliedUnits = Record<string, { before: number; after: number }>
+export type SendCommand = (command: Command, applied?: (units: AppliedUnits) => void) => void
+
+// 版本只能沿本席成功回执的前后值接续，不能从可能已含队友新令的战况取值。
+export function appliedVersion(version: number | undefined, change: AppliedUnits[string] | undefined) {
+  return change && version !== undefined && change.before === version &&
+    Number.isSafeInteger(change.after) && change.after > 0 ? change.after : version
+}
+
 export type Receipt = {
   preview?: { previewId: number; stops: { unitId: string; at: number }[] }
   order: Exclude<Command, { type: 'speed' }>
@@ -177,6 +186,8 @@ export function useRoom(notify: (s: string) => void) {
   const current = useRef<Ticket | null>(null)
   const releasing = useRef<{ requestId: number; timer: number } | null>(null)
   const serial = useRef(0)
+  // 连续下令会替换界面的最新回执，每个请求的版本接续仍须独立保留。
+  const pendingVersions = useRef(new Map<number, (units: AppliedUnits) => void>())
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   const refresh = () => {
     try { setSeats(readSeats(localStorage)) }
@@ -188,6 +199,7 @@ export function useRoom(notify: (s: string) => void) {
   }
   const stop = (forget: boolean) => {
     const ws = socket.current
+    pendingVersions.current.clear()
     socket.current = null
     ws?.close()
     if (releasing.current) window.clearTimeout(releasing.current.timer)
@@ -233,6 +245,11 @@ export function useRoom(notify: (s: string) => void) {
     ws.onmessage = ({ data }) => {
       if (socket.current !== ws) return
       const packet = JSON.parse(data)
+      if (packet.type === 'ack' || packet.type === 'error') {
+        const apply = pendingVersions.current.get(packet.requestId)
+        pendingVersions.current.delete(packet.requestId)
+        if (apply && packet.type === 'ack' && packet.appliedUnits) apply(packet.appliedUnits)
+      }
       if (packet.type === 'left') {
         if (releasing.current && releasing.current.requestId === packet.requestId) stop(true)
       } else if (packet.type === 'waypoint-preview') {
@@ -303,6 +320,7 @@ export function useRoom(notify: (s: string) => void) {
         notify('未收到释放确认，已保留战局入口。')
         return
       }
+      pendingVersions.current.clear()
       socket.current = null
       setReceipt(null)
       if (current.current) setConnection('lost')
@@ -328,16 +346,18 @@ export function useRoom(notify: (s: string) => void) {
       window.removeEventListener('storage', sync)
       if (releasing.current) window.clearTimeout(releasing.current.timer)
       socket.current?.close()
+      pendingVersions.current.clear()
       socket.current = null
     }
   }, [])
-  const send = (command: Command) => {
+  const send: SendCommand = (command, applied) => {
     if (releasing.current !== null || socket.current?.readyState !== WebSocket.OPEN) return
     if (command.type === 'speed') {
       socket.current.send(JSON.stringify(command))
       return
     }
     const requestId = ++serial.current
+    if (applied) pendingVersions.current.set(requestId, applied)
     setReceipt({ order: command, requestId, status: 'awaiting', message: '命令发送中' })
     socket.current.send(JSON.stringify({ ...command, requestId }))
   }
