@@ -17,6 +17,7 @@ import (
 )
 
 type room struct {
+	manualRevisions      map[string]map[int]manualRevision
 	mu                   sync.Mutex
 	dir, code, hostID    string
 	solo, removed, dirty bool
@@ -243,6 +244,11 @@ func (r *room) command(c *client, req command) (bool, string) {
 func (r *room) issue(side string, req command) string {
 	var err error
 	if req.Type == "army" {
+		if req.ExpectedArmy != nil {
+			if msg := r.checkExpectedArmy(side, req); msg != "" {
+				return msg
+			}
+		}
 		if req.ExpectedPlan != nil {
 			if msg := r.checkExpectedPlan(side, req); msg != "" {
 				return msg
@@ -270,11 +276,30 @@ func (r *room) issue(side string, req command) string {
 		if order.BaseLine, ok = armyLine(req.BaseLine); !ok {
 			return "Invalid line"
 		}
+		// 仅在实际接收新成员成功后更新目标军号，防止同一成员在军外改令后带回新路线。
+		added := req.Action == "join-free"
+		if req.Action == "assign" {
+			for _, a := range r.state.Armies {
+				if a.Side == side && a.ID == req.ArmyID {
+					for _, id := range req.UnitIDs {
+						if !slices.Contains(a.Members, id) {
+							added = true
+							break
+						}
+					}
+					break
+				}
+			}
+		}
 		err = r.state.CommandArmy(side, order)
+		if added && err == nil {
+			r.bumpManualRevision(side, req.ArmyID)
+		}
 	} else {
 		if req.Target == nil || req.UnitID == "" || req.Type == "tactic" && req.Action == "" {
 			return "invalid request"
 		}
+		manualArmyID := r.manualArmy(side, req)
 		if req.Type == "order" {
 			err = r.state.Order(side, req.UnitID, *req.Target)
 		} else if req.isRally() {
@@ -284,6 +309,9 @@ func (r *room) issue(side string, req command) string {
 			err = r.state.SetRally(side, *req.Target, *req.TrainingUntil, req.RallyAt)
 		} else {
 			err = r.state.Tactic(side, req.UnitID, req.Action, *req.Target)
+		}
+		if err == nil && manualArmyID != 0 {
+			r.bumpManualRevision(side, manualArmyID)
 		}
 	}
 	if err != nil {
@@ -360,6 +388,9 @@ func (r *room) sendViews(side string) {
 		view := map[string]any{
 			"type": "state", "code": r.code, "hostId": r.hostID, "solo": r.solo,
 			"speed": r.speed, "players": players, "state": r.state.ViewFor(team), "rules": 5,
+		}
+		if revisions := r.manualRevisionView(team); len(revisions) > 0 {
+			view["manualRevisions"] = revisions
 		}
 		if r.state.VictoryTarget > 0 {
 			view["rules"] = 6

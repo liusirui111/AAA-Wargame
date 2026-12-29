@@ -29,6 +29,7 @@ type hello struct {
 }
 
 type command struct {
+	ExpectedArmy         json.RawMessage `json:"expectedArmy"`
 	ExpectedPlan         json.RawMessage `json:"expectedPlan"`
 	ExpectedArmyIDs      json.RawMessage `json:"expectedArmyIds"`
 	Type, UnitID, Action string
@@ -271,7 +272,8 @@ func (s *Server) readLoop(c *client) {
 		if err != nil {
 			return
 		}
-		if int64(len(data)) > limit {
+		if int64(len(data)) > limit || r != nil && len(data) > commandLimit &&
+			(kind != websocket.TextMessage || !largeArmyCommand(data)) {
 			_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseMessageTooBig, ""), time.Now().Add(writeTimeout))
 			return
 		}
@@ -307,7 +309,7 @@ func (s *Server) readLoop(c *client) {
 				continue
 			}
 			defer r.disconnect(c)
-			limit = commandLimit
+			limit = armyCommandLimit
 			conn.SetReadLimit(limit)
 			extend := func(string) error { return conn.SetReadDeadline(time.Now().Add(readTimeout)) }
 			conn.SetPongHandler(extend)
@@ -317,6 +319,10 @@ func (s *Server) readLoop(c *client) {
 		var req command
 		if err := json.Unmarshal(data, &req); err != nil {
 			c.respond(req.receiptID(), "invalid request")
+			continue
+		}
+		if req.ExpectedArmy != nil && !req.armyFields(data) {
+			c.respond(req.receiptID(), "Invalid army order")
 			continue
 		}
 		if req.ExpectedPlan != nil && !req.planFields(data) {

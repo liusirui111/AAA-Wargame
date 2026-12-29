@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Army, ArmyOrder, FieldOrders, LineMode, Room, Side, Unit } from './types'
 import type { Command, Receipt } from './session'
 import { sectorFor, sectorsFor } from './victory'
 import type { useOrders } from './Orders'
+import { armySnapshot, writesLine } from './map/armySnapshot'
 import { stageOrder } from './map/stageOrder'
 import { playCue } from './sound'
 
@@ -30,7 +31,8 @@ export function useFormation(
   const armies = (s.armies ?? []).filter((a) => a.side === side).sort((a, b) => a.id - b.id)
   const [activeId, setActiveId] = useState<number | null>(null)
   const [batch, setBatch] = useState<string[]>([])
-  const [drawing, draw] = useState<LineMode | null>(null)
+  const [stroke, draw] = useState<{ mode: LineMode; base: string; manual: string } | null>(null)
+  const drawing = stroke?.mode ?? null
   const [appending, setAppending] = useState(false)
   const [box, setBox] = useState(false)
   const pending = useRef<ArmyOrder | null>(null)
@@ -40,6 +42,24 @@ export function useFormation(
   const queued = active?.queue?.length ?? 0
   const group = own.filter((u) => (active?.members ?? batch).includes(u.id))
   const ids = group.length ? group.map((u) => u.id) : single.own ? [single.sel!.id] : []
+  const snapshot = active && armySnapshot(active)
+  // 追加阶段保留手操。最终是否追加还取决于松手时的 Shift，手操只在覆盖时核对。
+  const base = JSON.stringify([side, activeId, snapshot && { ...snapshot, manual: undefined }])
+  // 同一支手操部队即使重发相同目标，房间也会更新版本。行军位置和进度不参与比较。
+  const revision = active && room.manualRevisions?.[active.id]
+  const manual = JSON.stringify([snapshot?.manual, revision])
+  // 一次手势绑定同一次选军与画线，取消后即使重选相同军号、同一模式也不能复用。
+  const appendToken = useMemo(() => ({ expectedArmy: snapshot }), [base, stroke, box, batch])
+  const lineToken = useMemo(() => ({ appendToken, manual }), [appendToken, manual])
+  const currentToken = useRef<typeof lineToken | null>(lineToken)
+  useLayoutEffect(() => {
+    currentToken.current = lineToken
+    if (stroke && stroke.base !== base) staleLine()
+  }, [lineToken])
+  function staleLine() {
+    cancelInput()
+    notify('集团军计划或编制已变更，请重新画线')
+  }
   const available = slots.find((id) => !armies.some((a) => a.id === id))
   const labels = sectorsFor(s)
   const sectors = [0, 1, 2].map((n) => own.filter((u) => sectorFor(s, u.at) === n).length)
@@ -100,6 +120,7 @@ export function useFormation(
   const engaged = !!(isBatch || drawing)
   const canIssue = ids.length > 0 && !!(active || available)
   function clear() {
+    currentToken.current = null
     setActiveId(null)
     setBatch([])
     setBox(false)
@@ -147,11 +168,26 @@ export function useFormation(
   }
   function order(cmd: ArmyOrder) {
     if (s.winner || busy) return
+    if (writesLine(cmd.action) && active) {
+      const later = cmd.action === 'queue-defend' || cmd.action === 'queue-attack'
+      if (currentToken.current?.appendToken !== appendToken || cmd.armyId !== active.id || !group.length) return
+      if (!later && (currentToken.current !== lineToken || (stroke && stroke.manual !== manual))) return staleLine()
+      if (!later && room.manualRevisions !== undefined && (revision === undefined || !Number.isSafeInteger(revision) || revision < 1))
+        return staleLine()
+      const expectedArmy = later && stroke ? appendToken.expectedArmy : snapshot
+      cmd = { ...cmd, expectedArmy: !later && expectedArmy && revision !== undefined
+        ? { ...expectedArmy, manualRevision: revision } : expectedArmy }
+    }
     pending.current = cmd
     send(cmd)
   }
   function issue(action: ArmyOrder['action'], params: Partial<ArmyOrder> = {}) {
     if (!active) return
+    if (writesLine(action)) {
+      order({ type: 'army', action, armyId: active.id, ...params })
+      cancelInput()
+      return
+    }
     if (action !== 'appoint') cancelInput()
     if (action === 'next-stage' || action === 'undo-stage') {
       const cmd = stageOrder(active, action)
@@ -181,6 +217,10 @@ export function useFormation(
       notify('已编满 8 个集团军，请先选择一个集团军')
       return
     }
+    if (append && active && !hasPlan) {
+      notify('本军暂无计划，不能追加阶段')
+      return
+    }
     if (append && hasPlan && !canAppend()) return
     const next = hasPlan && append
     if (drawing === mode && next === appending) {
@@ -190,7 +230,7 @@ export function useFormation(
     single.reset()
     setBox(false)
     setAppending(next)
-    draw(mode)
+    draw({ mode, base, manual })
   }
   function canAppend() {
     if (!landRules) notify('房间使用旧版规则，不能追加阶段')
@@ -203,7 +243,8 @@ export function useFormation(
     append = false,
     mode: LineMode | null = drawing ?? (append ? 'attack' : null),
   ) {
-    if (!mode || !canIssue) return
+    if (!mode || !canIssue || currentToken.current?.appendToken !== appendToken) return
+    if (stroke && stroke.base !== base) return staleLine()
     // 队友在选点时解散了本军，禁止把军令转给剩余选区或单兵。
     if (activeId !== null && !active) {
       cancelInput()
@@ -214,7 +255,7 @@ export function useFormation(
       return
     }
     const later = (append || appending) && hasPlan
-    if (appending && !hasPlan) {
+    if ((appending || (append && active)) && !hasPlan) {
       cancelInput()
       notify('原计划已取消，请重新画线')
       return
@@ -234,6 +275,7 @@ export function useFormation(
     cancelInput()
   }
   function cancelInput() {
+    if (stroke) currentToken.current = null
     draw(null)
     setAppending(false)
     setBox(false)
@@ -375,6 +417,7 @@ export function useFormation(
     return false
   }
   const field: FieldOrders = {
+    lineToken, appendToken, staleLine: () => notify('画线期间选择或计划已变更，请重新画线'),
     appending,
     quickStage: landRules && hasPlan && !box ? 'attack' : undefined,
     selected: isBatch || drawing ? ids : [],

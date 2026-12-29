@@ -84,6 +84,7 @@ export interface Army {
   manual?: string[]
 }
 export type ArmyOrder = {
+  expectedArmy?: { manualRevision?: number; mode: ArmyMode; line: number[]; queue: ArmyStage[]; members: string[]; manual: string[]; paused: boolean }
   expectedPlan?: ArmyStage & { queue: ArmyStage[] }
   type: 'army'
   armyId: number
@@ -127,6 +128,9 @@ export type ArmyOrder = {
   general?: number
 }
 export interface FieldOrders {
+  lineToken?: object
+  appendToken?: object
+  staleLine?: () => void
   proposal?: { target: number; line: number[]; mode: LineMode; armyId: number; append?: boolean }
   appending?: boolean
   quickStage?: LineMode
@@ -197,6 +201,7 @@ export interface Player {
   online: boolean
 }
 export interface Room {
+  manualRevisions?: Record<number, number>
   surrenderVotes?: string[]
   rules?: number
   type: 'state'

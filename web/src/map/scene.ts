@@ -672,7 +672,10 @@ export class MapScene {
     }
     if (this.selection)
       drawSelectionBox(c, this.selection, this.boxed(this.selection).length, cam.width, cam.height)
-    if (orders?.drawing) drawLineHint(c, cam, scenario.cells, orders.drawing, this.draft, orders.appending, this.pointer)
+    if (orders?.drawing && this.draft.length) {
+      const active = state?.armies?.find(a => a.side === side && a.id === orders.activeId)
+      drawLineHint(c, cam, scenario.cells, orders.drawing, this.draft, orders.appending, this.pointer, active)
+    }
     this.notes.texture.source.update()
     this.app.render()
     this.hover()

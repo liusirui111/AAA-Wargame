@@ -1,4 +1,4 @@
-import type { Cell, FieldOrders, LineMode, Side } from '../types'
+import type { Army, Cell, FieldOrders, LineMode, Side } from '../types'
 import type { Camera } from './camera'
 import { neighbors } from './geometry.ts'
 import { distance } from './observation.ts'
@@ -106,8 +106,22 @@ export function drawSelectionBox(c: Pen, box: SelectionBox, count: number, width
   label(c, end, shift ? `增减 ${count} 支` : `框选 ${count} 支`, width, height, shift)
 }
 
+type LinePlan = Pick<Army, 'queue' | 'manual'>
+
+// 只列出当前军已有的后续段和手操部队，临时框选不推算其他集团军的损失。
+function lineImpact(army: LinePlan | undefined, append: boolean) {
+  const queued = army?.queue?.length ?? 0
+  const manual = army?.manual?.length ?? 0
+  if (!queued && !manual) return ''
+  const parts: string[] = []
+  if (queued) parts.push((append ? '保留' : '清空') + `后续 ${queued} 段`)
+  if (manual) parts.push((append ? '保留' : '取消') + ` ${manual} 支手操`)
+  return (append ? '追加' : '重画') + '将' + parts.join(' · ')
+}
+
 export function drawLineHint(
   c: Pen, cam: Camera, cells: Cell[], mode: LineMode, draft: number[], append = false, pointer?: Point | null,
+  army?: LinePlan,
 ) {
   if (!draft.length) return
   const { total, holdable } = lineCoverage(cells, draft)
@@ -119,15 +133,22 @@ export function drawLineHint(
   // 补线达到上限就停止，指针仍可移动。松开时只会提交到实际线尾。
   // 超过线尾继续拖动时不提交截断的草稿，回拖到原线后才允许松手提交。
   const beyond = full && pointer && beyondLineLimit(draft, lineTarget(cam, pointer))
-  const note = !holdable
+  const warning = !holdable
     ? full ? '全水域已达上限，请回拖后补入陆地或桥梁' : '全水域不可提交，请延伸至陆地或桥梁'
     : beyond ? '超出上限，松开不提交 · 请回拖至线尾'
-    : full ? '已达上限 · 回拖可缩短' : ''
+    : append && army?.queue?.length === 3 ? '后续已满 3 段，无法追加' : ''
+  const impact = warning ? '' : lineImpact(army, append)
+  const note = warning || impact || (full ? '已达上限 · 回拖可缩短' : '')
+  const title = full && impact ? message + ' · 已达上限' : message
   const p = beyond ? pointer : cam.cell(last)
-  label(c, p, message, cam.width, cam.height, full || !holdable, note, Math.min(cam.spacing * .4, 28))
+  const color = impact ? (append ? '#b8edcc' : '#ffd09d') : '#fff5d8'
+  label(c, p, title, cam.width, cam.height, full || !!warning, note, Math.min(cam.spacing * .4, 28), color)
 }
 
-function label(c: Pen, end: Point, text: string, width: number, height: number, accent: boolean, note = '', offset = 0) {
+function label(
+  c: Pen, end: Point, text: string, width: number, height: number, accent: boolean,
+  note = '', offset = 0, noteColor = '#fff5d8',
+) {
   c.save()
   c.font = 'bold 12px "Microsoft YaHei", sans-serif'
   c.textAlign = 'center'
@@ -144,7 +165,7 @@ function label(c: Pen, end: Point, text: string, width: number, height: number, 
   c.fillStyle = accent ? '#ffda77' : '#fff5d8'
   c.fillText(text, left + labelWidth / 2, top + 12, labelWidth - 18)
   if (note) {
-    c.fillStyle = '#fff5d8'
+    c.fillStyle = noteColor
     c.fillText(note, left + labelWidth / 2, top + 29, labelWidth - 18)
   }
   c.restore()

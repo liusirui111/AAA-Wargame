@@ -23,6 +23,8 @@ export function gestures(
   let button = 0,
     shift = false
   let draft: number[] = []
+  let tokenAtStart: FieldOrders['lineToken']
+  let appendAtStart: FieldOrders['appendToken']
   let drawingAtStart: FieldOrders['drawing'] | undefined
   let quick: FieldOrders['quickStage']
   const host = canvas.ownerDocument?.defaultView
@@ -110,6 +112,8 @@ export function gestures(
       button = e.button
       shift = !!e.shiftKey
       drawingAtStart = orders?.drawing
+      tokenAtStart = orders?.lineToken
+      appendAtStart = orders?.appendToken
       dragging = button === 1
       if (orders && button === 0) {
         // 有计划时从空地按 Shift 拖动可直接追加进攻。点己方军标和显式框选仍增减选区。
@@ -184,6 +188,14 @@ export function gestures(
     const additive = shift || !!e.shiftKey
     const moved = dragging || distance(start, p) >= 5
     if (e.type === 'pointerup' && orders?.drawing === drawingAtStart) {
+      // 快速追加与右键集结没有显式画线模式，必须从按下时核对，不能落回普通点击。
+      const later = additive || orders?.appending
+      const stale = later ? appendAtStart !== orders?.appendToken : tokenAtStart !== orders?.lineToken
+      if ((mode === 'line' || (button === 2 && !moved)) && stale) {
+        clearPreview()
+        orders?.staleLine?.()
+        return
+      }
       if (mode === 'line' && orders && (orders.drawing || (quick && quick === orders.quickStage))) {
         // 快速拖动可能只收到按下与松开。先补齐最后一段，再核对松手所在格。
         const target = trace(p)
