@@ -1,0 +1,41 @@
+.action-readback[data-barrage-risk=true] {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.action-readback[data-barrage-risk=true] > span {
+  flex: 1 1 185px;
+  overflow-wrap: anywhere;
+}
+.action-readback[data-barrage-risk=true] strong {
+  display: block;
+  color: #ffbb94;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.action-readback[data-barrage-risk=true] > div {
+  margin-left: auto;
+  gap: 6px;
+}
+.action-readback[data-barrage-risk=true] button {
+  min-height: 28px;
+  justify-content: center;
+}
+.action-readback .accept-barrage.confirm-action {
+  color: #ffd1ad;
+  background: #652c1d;
+  border-color: #e28a61;
+}
+.action-readback .accept-barrage + button { min-width: 9em; }
+@media (max-width: 720px), (max-height: 520px) {
+  .action-readback[data-barrage-risk=true] > div { width: 100%; justify-content: space-between; }
+  /* 风险确认时为提示和两个操作按钮留出空间，结束瞄准后恢复部队详情。 */
+  .battle .command-dock:has(.action-readback[data-barrage-risk=true]) .readout > :is(.staff-bar,.reinforcement,.vitals,.march-estimate) {
+    display: none;
+  }
+  .battle .command-dock:has(.action-readback[data-barrage-risk=true]) .readout {
+    display: block;
+  }
+  .battle .command-dock:has(.action-readback[data-barrage-risk=true]) .readout-name {
+    max-width: none;
+  }
+}

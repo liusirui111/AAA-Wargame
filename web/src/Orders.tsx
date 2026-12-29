@@ -20,6 +20,8 @@ import type { Command, Receipt, Tactic } from './session'
 import { clock, day, coords, grounds, kinds, Modal } from './common'
 import './supply-status.css'
 import './march-stops.css'
+import './barrage-risk.css'
+import { barrageRisk } from './map/barrageRisk'
 import { playCue } from './sound'
 import { marchEstimate, marchLanding } from './march'
 import { inspectPassage } from './passThrough'
@@ -222,8 +224,19 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
       else if (typeof passage === 'string') invalid = passage
     } else if (occupied?.side === side) invalid = occupied.id === sel?.id ? '请选择其他格作为终点' : friendlyEnd
   }
+  const risk = mode === 'barrage' && own && target !== null && !invalid
+    ? barrageRisk(s, side, target) : null
+  const [review, setReview] = useState<{ aim: typeof aimed; key: string } | null>(null)
+  const reviewed = !!review && review.aim === aimed && review.key === risk?.key
+  // 即使友军离开后又回到原格，也必须重新确认。
+  useEffect(() => { setReview(null) }, [aimed, risk?.key, id])
   function confirm() {
-    if (target !== null && mode && !invalid) command(mode, target)
+    if (target === null || !mode || invalid) return
+    if (risk?.count && !reviewed) {
+      setReview({ aim: aimed, key: risk.key })
+      return
+    }
+    command(mode, target)
   }
   function key(k: string) {
     if (k === 'escape') {
@@ -238,7 +251,7 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
     if (k === 'm' && !s.victoryTarget) aim('move')
     if (k === 'enter') confirm()
   }
-  return { sel, own, choose, mode, aim, reset, confirm, special, command, target, range, invalid, crossing, exit, onCell, key }
+  return { sel, own, choose, mode, aim, reset, confirm, risk, reviewed, special, command, target, range, invalid, crossing, exit, onCell, key }
 }
 type Orders = ReturnType<typeof useOrders>
 
@@ -601,16 +614,23 @@ export function CommandStrip({
         <div
           className={'action-readback ' + (o.invalid || (!mode && r?.status === 'rejected') ? 'rejected' : '')}
           role="status"
+          data-barrage-risk={!!o.risk?.count}
         >
           <span>
             {u.routed
               ? u.routTo === undefined ? '溃退中 · 等待可用的己方城镇' : '溃退至 ' + place(s, u.routTo) + ' 后重整'
               : msg}
+            {!!o.risk?.count && <strong>可能误伤 {o.risk.count} 支友军{o.reviewed && ' · 再按回车或点「仍要炮击」'}</strong>}
           </span>
           {mode ? (
             <div>
-              <button onClick={o.reset}>取消</button>
-              {target !== null && (
+              {o.reviewed && (
+                <button key="risk" className="confirm-action accept-barrage" onClick={e => {
+                  if (e.detail <= 1) o.confirm()
+                }}>仍要炮击</button>
+              )}
+              <button key="cancel" onClick={o.reset}>取消</button>
+              {target !== null && !o.reviewed && (
                 <button className="confirm-action" disabled={!!o.invalid} onClick={o.confirm}>
                   <Check size={13} />
                   确认{o.crossing ? '跨越' : labels[mode]}

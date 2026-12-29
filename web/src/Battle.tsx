@@ -325,6 +325,10 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   }
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
+      if (e.repeat && e.key === 'Enter' && orders.mode === 'barrage') {
+        e.preventDefault()
+        return
+      }
       if (
         e.repeat ||
         e.metaKey ||
