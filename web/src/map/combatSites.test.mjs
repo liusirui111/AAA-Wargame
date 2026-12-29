@@ -98,3 +98,54 @@ test('combat pins follow camera pan and zoom and vanish off screen', () => {
   cam.pan(800, 10)
   assert.deepEqual(projectCombat(cam, sites, []), [])
 })
+
+test('all 32 distinct reports stay clickable when the packed front reaches a small viewport corner', () => {
+  for (const [width, height, shiftX, shiftY, tools, mini, pause] of [
+    [320, 261, 120, -68, [6, 180.5625, 180, 74], [192, 131.140625, 122, 123.421875], [182.234375, 8, 128.765625, 28]],
+    [375, 327, 142, -98, [6, 246.890625, 229.5, 74], [241.5, 194.28125, 127.5, 126.609375], [237.234375, 8, 128.765625, 28]],
+  ]) {
+    const cam = new Camera()
+    cam.resize(width, height, 48, 32)
+    cam.pan(shiftX, shiftY)
+    const sites = []
+    const boxes = [tools, mini, pause].map(([x, y, w, h]) => ({ x: x + w / 2, y: y + h / 2, w, h }))
+    for (let row = 12; row < 20; row++) for (let col = 20; col < 28; col++) {
+      const at = row * 48 + col
+      boxes.push({ ...cam.cell(at), w: 9, h: 7 })
+      if (row % 2 === 0) sites.push({ at, kind: 'active', count: 1 })
+    }
+    const pins = projectCombat(cam, sites, boxes.slice())
+    assert.deepEqual(pins.map(p => p.at), sites.map(p => p.at))
+    assert.deepEqual(projectCombat(cam, sites, boxes.slice()), pins)
+    for (const p of pins) {
+      const margin = p.size / 2 + 2
+      assert.ok(p.x >= margin && p.x <= width - margin)
+      assert.ok(p.y >= margin && p.y <= height - margin)
+      assert.ok(boxes.every(b => Math.abs(b.x - p.x) >= b.w / 2 + margin || Math.abs(b.y - p.y) >= b.h / 2 + margin))
+      const a = cam.cell(p.at)
+      assert.ok(Math.abs(Math.hypot(p.x + p.dx - a.x, p.y + p.dy - a.y) - cam.spacing * 0.38) < 1)
+      boxes.push({ ...p, w: p.size, h: p.size })
+    }
+  }
+})
+
+test('the first free near point wins and a fully covered viewport never produces a blocked button', () => {
+  const cam = { width: 360, height: 260, spacing: 20, cell: () => ({ x: 180, y: 130 }) }
+  const site = { at: 0, kind: 'active', count: 1 }
+  const [near] = projectCombat(cam, [site], [])
+  assert.deepEqual([near.x, near.y], [180, 110])
+  assert.deepEqual(projectCombat(cam, [site], [{ x: 180, y: 130, w: 360, h: 260 }]), [])
+})
+
+test('finds an exact slot between controls outside the near rings even on a very large map', () => {
+  const cam = { width: 8192, height: 4320, spacing: 20, cell: () => ({ x: 80, y: 100 }) }
+  const site = { at: 1, kind: 'active', count: 1 }
+  const controls = [
+    { x: 2000, y: 2160, w: 4000, h: 4320 },
+    { x: 6107, y: 2160, w: 4170, h: 4320 },
+    { x: 4011, y: 500, w: 22, h: 1000 },
+    { x: 4011, y: 2671, w: 22, h: 3298 },
+  ]
+  const [p] = projectCombat(cam, [site], controls)
+  assert.deepEqual([p.x, p.y], [4011, 1011])
+})

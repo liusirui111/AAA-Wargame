@@ -81,10 +81,17 @@ export function projectCombat(cam: Camera, sites: CombatSite[], avoid: LabelBox[
   const size = cam.spacing < 26 ? 18 : cam.spacing < 50 ? 22 : 26
   const margin = size / 2 + 2
   const start = Math.min(cam.spacing, 150) * 0.47 + margin
-  for (const site of sites) {
+  const rim = Math.min(cam.spacing * 0.38, 52)
+  function place(site: CombatSite, x: number, y: number, dx: number, dy: number) {
+    // 引线止于军标外缘，不穿过本格番号与兵力条。
+    const ratio = 1 - rim / Math.hypot(dx, dy)
+    pins.push({ ...site, x, y, size, dx: Math.round(dx * ratio), dy: Math.round(dy * ratio) })
+    avoid.push({ x, y, w: size, h: size })
+  }
+  nextSite: for (const site of sites) {
     const anchor = cam.cell(site.at)
     if (anchor.x < 0 || anchor.y < 0 || anchor.x >= cam.width || anchor.y >= cam.height) continue
-    search: for (let ring = 0; ring < 10; ring++) {
+    for (let ring = 0; ring < 10; ring++) {
       const radius = start + ring * (size * 0.74)
       const steps = 12 + 4 * ring
       for (let i = 0; i < steps; i++) {
@@ -93,14 +100,44 @@ export function projectCombat(cam: Camera, sites: CombatSite[], avoid: LabelBox[
         const y = Math.round(anchor.y - Math.cos(a) * radius)
         if (x < margin || y < margin || x > cam.width - margin || y > cam.height - margin) continue
         if (avoid.some((b) => Math.abs(b.x - x) < b.w / 2 + margin && Math.abs(b.y - y) < b.h / 2 + margin)) continue
-        const dx = anchor.x - x, dy = anchor.y - y
-        // 引线止于军标外缘，不穿过本格番号与兵力条。
-        const ratio = 1 - Math.min(cam.spacing * 0.38, 52) / Math.hypot(dx, dy)
-        pins.push({ ...site, x, y, size, dx: Math.round(dx * ratio), dy: Math.round(dy * ratio) })
-        avoid.push({ x, y, w: size, h: size })
-        break search
+        place(site, x, y, anchor.x - x, anchor.y - y)
+        continue nextSite
       }
     }
+    // 近邻被占满时，只在障碍边界、视口边界和锚点所在行找空档，搜索量与屏幕分辨率无关。
+    const right = Math.floor(cam.width - margin), bottom = Math.floor(cam.height - margin)
+    const rows = new Set([margin, bottom, Math.round(anchor.y)])
+    const blocks = [...avoid, { ...anchor, w: 2 * rim, h: 2 * rim }].map(b => {
+      const halfW = b.w / 2 + margin, halfH = b.h / 2 + margin
+      const top = Math.floor(b.y - halfH), end = Math.ceil(b.y + halfH)
+      rows.add(top)
+      rows.add(end)
+      return { left: Math.floor(b.x - halfW), right: Math.ceil(b.x + halfW), top, end }
+    }).sort((a, b) => a.left - b.left)
+    let nearest = Infinity, bestX = 0, bestY = 0
+    for (const y of rows) {
+      const dy = y - anchor.y
+      if (y < margin || y > bottom || dy * dy >= nearest) continue
+      // 按左边缘合并当前行的禁放区间，每个空档只检查横向最接近锚点的整数位置。
+      let left = margin
+      for (let j = 0; j <= blocks.length && left <= right; j++) {
+        const block = blocks[j]
+        if (block && (y <= block.top || y >= block.end || block.right <= left)) continue
+        const last = block ? Math.min(right, block.left) : right
+        if (left <= last) {
+          const x = Math.max(left, Math.min(last, Math.round(anchor.x)))
+          const distance = (x - anchor.x) ** 2 + dy * dy
+          if (distance < nearest) {
+            nearest = distance
+            bestX = x
+            bestY = y
+          }
+          if (last >= anchor.x) break
+        }
+        if (block) left = block.right
+      }
+    }
+    if (nearest < Infinity) place(site, bestX, bestY, anchor.x - bestX, anchor.y - bestY)
   }
   return pins
 }

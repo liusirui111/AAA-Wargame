@@ -5,6 +5,7 @@ import { clock, coords, day, grounds, kinds, Modal } from './common'
 import type { Army, Side, State, Unit } from './types'
 import { distance } from './map/observation'
 import { combatRounds, fireKind, roundsAt, sectorsOfFire, type CombatPin, type Volley } from './map/combatSites'
+import { combatWarnings } from './map/combatWarnings'
 import './engagements.css'
 
 export { sectorsOfFire }
@@ -122,6 +123,7 @@ const pinIcons = { active: Swords, direct: Calculator, barrage: Crosshair, hit: 
 export function CombatBubbleLayer({ pins, ...props }: CombatProps & { pins: CombatPin[] }) {
   const { s } = props
   const { open, detail } = useCombatReports(props)
+  const warnings = combatWarnings(s, props.side, pins)
   return (
     <>
       <div className="combat-pins" onContextMenu={e => e.preventDefault()}
@@ -138,12 +140,16 @@ export function CombatBubbleLayer({ pins, ...props }: CombatProps & { pins: Comb
         {pins.map(p => {
           if (!s.visible?.[p.at]) return null
           const Icon = pinIcons[p.kind]
+          const lowest = warnings.get(p.at)
+          const alert = lowest === undefined ? undefined : lowest <= 20 ? 'critical' : 'low'
           const status = p.kind === 'active' ? p.count + ' 支部队交战中' : reportLabels[p.kind] + ' · 第 ' + p.minute + ' 分'
-          const title = place(s, p.at) + ' · ' + status + ' · 查看交战计算'
+          const title = place(s, p.at) + ' · ' + status +
+            (alert ? ' · 己方参战部队最低组织度 ' + lowest : '') + ' · 查看交战计算'
           return (
             <div key={p.at} className="combat-anchor" style={{ left: p.x, top: p.y }}>
               <i aria-hidden="true" style={{ width: Math.hypot(p.dx, p.dy), transform: 'rotate(' + Math.atan2(p.dy, p.dx) + 'rad)' }} />
               <button type="button" className="combat-pin" data-at={p.at} data-kind={p.kind}
+                data-organization={alert}
                 style={{ width: p.size, height: p.size }} aria-haspopup="dialog" aria-label={title} title={title}
                 onClick={e => { if (!e.shiftKey && !e.ctrlKey) open(p.at) }}>
                 <Icon size={p.size - 8} strokeWidth={2.4} />

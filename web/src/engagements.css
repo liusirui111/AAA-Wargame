@@ -391,3 +391,32 @@
     padding: 0 10px 14px;
   }
 }
+
+/* 警示只作绘制，不扩大原按钮和连线的命中范围。 */
+.combat-pin[data-organization]::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  border-radius: 50%;
+}
+.combat-pin[data-organization='low']::after {
+  inset: -3px;
+  border: 2px solid #ffdb43;
+  box-shadow: 0 0 0 1px #493713;
+}
+.combat-pin[data-organization='critical']::after {
+  content: '!';
+  top: -5px;
+  right: -5px;
+  width: 13px;
+  height: 13px;
+  color: white;
+  background: #cf1521;
+  border: 1px solid #fff1d2;
+  box-shadow: 0 1px 2px #310c0a;
+  text-align: center;
+  font: 900 12px/13px Arial, sans-serif;
+}
+body:has(dialog[open][aria-label='与战场失去连接']) .combat-pin[data-organization]::after {
+  display: none;
+}
