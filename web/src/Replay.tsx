@@ -4,6 +4,7 @@ import { clock, coords, day, grounds } from './common'
 import MapView from './map/MapView'
 import { ReportFilter, type ReportCategory } from './ReportFilter'
 import { recentReports, REPORT_LIMIT } from './map/reportFilter'
+import { firstDistress } from './map/replayDistress'
 import type { Army, Cell, MapProps, Room, Side, State, Unit } from './types'
 import { cityName, factionFor, pointsFor, resolveSettlement, situation } from './victory'
 import './replay.css'
@@ -521,6 +522,7 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
   const phase = segments.filter((segment) => segment.index <= index).at(-1)
   const [category, setCategory] = useState<ReportCategory>('all')
   const reports = useMemo(() => recentReports(frames, index, category), [frames, index, category])
+  const distress = useMemo(() => firstDistress(frames, index, side), [frames, index, side])
   const final = !!state.winner
   const names = factionFor(state)
   const result = state.winner === 'draw' ? '平局' : state.winner
@@ -618,6 +620,23 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
             {segments.map((segment) => <button type="button" key={segment.index} aria-current={segment === phase ? 'step' : undefined}
               onClick={() => seek(segment.index)}><time>{clock(frames[segment.index].state.minute)}</time>{segment.label}</button>)}
           </nav>
+          <div className="replay-distress" role="group" aria-label="己方首次记录" aria-describedby="replay-distress-note">
+            <p id="replay-distress-note">己方留存帧首次观测，实际发生时间可能更早。</p>
+            {(['routed', 'cutOff'] as const).map((kind) => {
+              const hit = distress[kind]
+              const label = kind === 'routed' ? '首次溃退' : '首次断供'
+              return (
+                <button type="button" key={kind} disabled={!hit}
+                  title={hit ? `定位${hit.name} · ${day(hit.minute, state.theater)} ${clock(hit.minute)} · ${coords(hit.at, state.width)}` : undefined}
+                  onClick={() => hit && seekAt(hit.frameIndex, hit.at)}>
+                  <strong>{label}</strong>
+                  {hit && <time>{clock(hit.minute)}</time>}
+                  <span>{hit ? hit.name : '暂无记录'}</span>
+                  {hit && <Crosshair size={14} aria-hidden="true" />}
+                </button>
+              )
+            })}
+          </div>
         </section>
 
         <aside className="replay-dossier" aria-label="战况档案">

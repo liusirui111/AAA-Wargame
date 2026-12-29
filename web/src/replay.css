@@ -223,6 +223,52 @@
 .replay-phases button { flex-shrink: 0; font-size: 12px; }
 .replay-phases time { margin-right: 7px; color: var(--archive-gold); }
 
+.replay-distress {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0 12px 10px;
+  gap: 6px;
+}
+.replay-distress p {
+  grid-column: 1 / -1;
+  color: var(--archive-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+}
+.replay-distress button {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  text-align: left;
+  padding: 4px 9px;
+}
+.replay-distress button:disabled {
+  grid-template-columns: auto 1fr;
+  color: var(--archive-muted);
+  opacity: .8;
+}
+.replay-distress time { font-variant-numeric: tabular-nums; }
+.replay-distress time, .replay-distress svg { color: var(--archive-gold); }
+.replay-distress span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 540px) {
+  .replay-distress { padding-inline: 8px; }
+  .replay-distress button,
+  .replay-distress button:disabled {
+    grid-template-columns: 1fr auto;
+    gap: 2px 4px;
+    padding-inline: 7px;
+  }
+  .replay-distress span { grid-column: 1 / -1; }
+  .replay-distress svg { display: none; }
+}
+
 .replay-dossier {
   background: var(--archive-panel);
   min-height: 0;
