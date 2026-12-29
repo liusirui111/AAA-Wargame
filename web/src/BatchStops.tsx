@@ -31,7 +31,13 @@ function Planner({ f, state, close }: Omit<Props, 'disabled'> & { close: () => v
   const { side, receipt, order } = f.waypoints
   const [zoom, setZoom] = useState(false)
   const [expired, expire] = useState(false)
-  const [target, pick] = useState<number | null>(null)
+  // 只用公开地形判断中心格。占位与分散落点由服务端按本方视野试算。
+  const [point, pick] = useState<number | null>()
+  const target = point != null && land(state, point) ? point : null
+  const hint = point === undefined || target !== null ? ''
+    : point === null ? '未点中地图格，请点六边格内'
+    : state.cells[point].sea ? '海面不能续站，请选陆地或桥梁'
+    : '河面不能续站，请选陆地或桥梁'
   const [draft, setDraft] = useState<{ cmd: ArmyOrder; key: string } | null>(null)
   const rows = batchRows(state, side, f.group)
   const unitIds = rows.filter(r => !r.reason).map(r => r.u.id)
@@ -61,19 +67,20 @@ function Planner({ f, state, close }: Omit<Props, 'disabled'> & { close: () => v
       <div className="batch-chart" data-zoom={zoom}>
         <StopChart state={state} target={target} stops={valid ? preview.stops : []}
           select={at => {
-            if (busy) return
+            if (busy && (committing || receipt.order.type !== 'army' || receipt.order.action !== 'preview-waypoints')) return
+            // 重选后撤销旧预览的关联，迟到的试算结果不能恢复确认按钮。
             expire(false)
-            pick(land(state, at) ? at : null)
+            pick(at)
             setDraft(null)
           }} />
       </div>
-      <strong role="status">{busy ? committing ? '提交中' : '正在试算落点'
+      <strong role="status">{hint || (busy ? committing ? '提交中' : '正在试算落点'
         : result?.status === 'rejected' ? result.message
         : preview && !valid ? '预览落点无效，请重新预览'
         : changed ? '所选部队命令已变化，请重新核对'
         : expired ? '原预览已失效，请重新预览'
         : unitIds.length < 2 ? '至少需要两支可续站部队'
-        : '可续站 ' + unitIds.length + ' 支 · 排除 ' + (rows.length - unitIds.length) + ' 支'}</strong>
+        : '可续站 ' + unitIds.length + ' 支 · 排除 ' + (rows.length - unitIds.length) + ' 支')}</strong>
       <ul>{rows.map(({ u, reason }) => {
         const stop = valid && preview.stops.find(p => p.unitId === u.id)
         return <li key={u.id}><span>{u.name}</span>
@@ -101,7 +108,7 @@ function Planner({ f, state, close }: Omit<Props, 'disabled'> & { close: () => v
 }
 
 function StopChart({ state, target, stops, select }: {
-  state: State; target: number | null; stops: {at: number}[]; select: (at: number) => void
+  state: State; target: number | null; stops: {at: number}[]; select: (at: number | null) => void
 }) {
   const { width, height } = state
   const { w, h } = extent(width, height)
@@ -115,7 +122,7 @@ function StopChart({ state, target, stops, select }: {
       if (!matrix) return
       const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse())
       const at = hit(p.x, p.y, width, height)
-      if (at !== null) select(at)
+      select(at)
     }}>
     <BaseChart state={state} />
     {target !== null && marker(target, STEP * .78, '#b83419')}
