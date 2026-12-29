@@ -46,17 +46,24 @@ func (s *State) checkArmyOrder(side string, a *Army, cmd ArmyOrder) error {
 		return errors.New("Invalid army order")
 	}
 	switch cmd.Action {
-	case "return-unit":
-		if a == nil {
+	case "join-free", "return-unit":
+		if a == nil || len(a.Members) == 0 {
 			return errors.New("Army not found")
 		}
-		if a.Mode == "idle" {
+		if cmd.Action == "return-unit" && a.Mode == "idle" {
 			return errors.New("No active plan")
 		}
-		if len(cmd.UnitIDs) != 1 || !slices.Contains(a.Members, cmd.UnitIDs[0]) || !slices.Contains(a.Manual, cmd.UnitIDs[0]) {
+		if len(cmd.UnitIDs) != 1 {
 			return errors.New("Invalid army members")
 		}
-		u, err := s.commanded(side, cmd.UnitIDs[0])
+		id := cmd.UnitIDs[0]
+		if cmd.Action == "return-unit" && (!slices.Contains(a.Members, id) || !slices.Contains(a.Manual, id)) {
+			return errors.New("Invalid army members")
+		}
+		u, err := s.commanded(side, id)
+		if cmd.Action == "join-free" && (u == nil || s.unitArmy(u) != nil) {
+			return errors.New("Invalid army members")
+		}
 		if err != nil {
 			return err
 		}
@@ -202,10 +209,23 @@ func (s *State) CommandArmy(side string, cmd ArmyOrder) error {
 		a = &s.Armies[len(s.Armies)-1]
 	}
 	switch cmd.Action {
-	case "return-unit":
+	case "join-free", "return-unit":
 		u, _ := s.commanded(side, cmd.UnitIDs[0])
-		u.setPath(nil)
-		a.releaseManual(u.ID)
+		if cmd.Action == "join-free" {
+			// 接收增援不走转隶流程。已有行军或战术先由玩家接管，无计划时沿用原命令。
+			a.Members = append(a.Members, u.ID)
+			u.General = a.General
+			if a.Mode == "idle" {
+				return nil
+			}
+			if len(u.Path) != 0 || len(u.Waypoints) != 0 || u.Stance != "" {
+				a.Manual = append(a.Manual, u.ID)
+				return nil
+			}
+		} else {
+			u.setPath(nil)
+			a.releaseManual(u.ID)
+		}
 		if !a.Paused {
 			// 仅为归队者分配阵位，其余成员的驻地和行军终点仍按友军占位处理。
 			single := *a
@@ -217,7 +237,9 @@ func (s *State) CommandArmy(side string, cmd ArmyOrder) error {
 				}
 				a.Targets[u.ID] = at
 			}
-			s.refreshObservation()
+			if cmd.Action == "return-unit" {
+				s.refreshObservation()
+			}
 		}
 		return nil
 	case "sector-0", "sector-1", "sector-2", "sector-3":

@@ -96,6 +96,7 @@ export type ArmyOrder = {
     | 'focus-fire'
     | 'clear-focus'
     | 'form'
+    | 'join-free'
     | 'assign'
     | 'remove'
     | 'disband'

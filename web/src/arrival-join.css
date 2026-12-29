@@ -1,0 +1,40 @@
+.arrival-strip > button:first-child {
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.arrival-strip > button:first-child svg { flex: none; }
+.arrival-strip > button:not(:first-child) { flex: none; white-space: nowrap; padding-inline: 6px; }
+.arrival-strip .arrival-join { color: #ffdc91; border-left: 1px solid #d8c58c44; }
+.arrival-picker { overflow-wrap: anywhere; }
+.arrival-picker [role=group] {
+  display: grid;
+  gap: 4px;
+  max-height: 40dvh;
+  overflow-y: auto;
+  margin-block: 12px;
+}
+.arrival-picker button[aria-pressed] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  border: 1px solid #ddc48747;
+  padding: 9px;
+  text-align: left;
+}
+.arrival-picker button[aria-pressed=true] { border-color: #ddc487; background: #ddc48721; }
+.arrival-picker button span { color: #e5c78d; font-size: 13px; }
+.arrival-picker footer { display: flex; justify-content: space-between; gap: 8px; }
+.arrival-picker button:disabled { opacity: .48; }
+@media (max-width: 860px) {
+  .arrival-strip > button:first-child { padding-inline: 5px; gap: 3px; }
+}
+@media (max-width: 400px), (max-height: 520px) {
+  .panel-modal .modal-body.arrival-picker { padding: 10px 12px; }
+  .arrival-picker [role=group] { max-height: 33dvh; margin-block: 6px; }
+  .arrival-picker button[aria-pressed] { padding: 7px; }
+  .arrival-picker p { margin-block: 5px; font-size: 13px; }
+}

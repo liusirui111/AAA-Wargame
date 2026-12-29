@@ -59,8 +59,18 @@ try {
     $editor=(Get-Content 'docs/自制地图.md' -Raw -Encoding UTF8).Split('## 验证情况')[0].Trim()
     $editor=$editor.Replace('，字段定义见 [前端类型](../web/src/types.ts) 和 [引擎类型](../internal/engine/types.go)','')
     Set-Content -LiteralPath (Join-Path $stage '自制地图.md') -Value $editor -Encoding utf8
+    # 只收录玩家操作与出兵规则，避免把联调报文、存档字段及内部验证步骤带进发行包。
+    $recruitment = Get-Content -LiteralPath 'docs/城镇征兵.md' -Raw -Encoding UTF8
+    $parts = $recruitment -split '(?m)^## 联调与存档[ \t]*\r?$', 2
+    if ($parts.Count -ne 2 -or !$parts[0].Contains('## 出兵规则')) {
+        throw 'Missing recruitment guide section boundary.'
+    }
+    $recruitment = $parts[0].Trim().Replace(' `townLevel`','城镇等级').Replace(' `vp` ','胜利点')
+    # 兵种表保留兵种、最低城镇等级和训练时间，去掉命令名列。
+    $recruitment = $recruitment -replace '(?m)^(\| [^|\r\n]+ \| [^|\r\n]+ \| [^|\r\n]+ \|) (?:`action`|---|`recruit[^|\r\n]*`) \|[ \t]*(?=\r?$)', '$1'
+    Set-Content -LiteralPath (Join-Path $stage '城镇征兵.md') -Value $recruitment -Encoding utf8
     $guide=(Get-Content 'docs/玩家指南.md' -Raw -Encoding UTF8).Split('## 验证情况')[0].Trim()
-    $intro="双击同目录的 **战线1914.exe**，在大厅切换战线。战役指南见[西线大地图](西线大地图.md)和[东线战争](东线战争.md)。适用于 Windows x64，需要 Microsoft Edge WebView2 Runtime。单人可离线游玩，联机需要联网。程序尚未签名。"
+    $intro="双击同目录的 **战线1914.exe**，在大厅切换战线。战役指南见[西线大地图](西线大地图.md)和[东线战争](东线战争.md)。训练队列和集结点操作见[城镇征兵](城镇征兵.md)。适用于 Windows x64，需要 Microsoft Edge WebView2 Runtime。单人可离线游玩，联机需要联网。程序尚未签名。"
     $guide=$guide.Replace('## 这局游戏怎么玩',"$intro`r`n`r`n## 这局游戏怎么玩")
     $guide+="`r`n`r`n## 结算后复盘`r`n`r`n点击「战役复盘」可逐帧重看当时的视野并定位战报。历史记录只留在这次战场页面内，退出或刷新后无法补回。终局全图可查看结算时的位置。`r`n"
     Set-Content -LiteralPath (Join-Path $stage '玩家指南.md') -Value $guide -Encoding utf8
