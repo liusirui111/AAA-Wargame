@@ -15,6 +15,26 @@ export interface FieldInput {
 
 export const lineLimit = 96
 
+// 预览和松手都用同一个拾取边界，画布外不作为有效端点。
+export function lineTarget(cam: Camera, p: Point) {
+  return p.x < 0 || p.y < 0 || p.x > cam.width || p.y > cam.height ? null : cam.hit(p)
+}
+
+// 补线会在第 96 格停下。只有指针也落在线尾，满长图线才可提交。
+export function beyondLineLimit(line: number[], target: number | null) {
+  return line.length === lineLimit && line.at(-1) !== target
+}
+
+// 图线可连续跨河，水面只计入总长度。按公开地形统计驻守格，不预判占位或可达性。
+export function lineCoverage(cells: Cell[], line: number[]) {
+  let holdable = 0
+  for (const at of line) {
+    const cell = cells[at]
+    if (!cell.sea && cell.terrain !== 'river') holdable++
+  }
+  return { total: line.length, holdable }
+}
+
 // 两倍横坐标让奇数行的半格偏移也能用整数比较，格边等距时取较小的格号。
 function column(i: number, cols: number) {
   return 2 * (i % cols) + (Math.floor(i / cols) & 1)
@@ -86,28 +106,46 @@ export function drawSelectionBox(c: Pen, box: SelectionBox, count: number, width
   label(c, end, shift ? `增减 ${count} 支` : `框选 ${count} 支`, width, height, shift)
 }
 
-export function drawLineHint(c: Pen, cam: Camera, cells: Cell[], mode: LineMode, draft: number[]) {
+export function drawLineHint(
+  c: Pen, cam: Camera, cells: Cell[], mode: LineMode, draft: number[], append = false, pointer?: Point | null,
+) {
   if (!draft.length) return
-  const riverOnly = draft.every(at => cells[at].terrain === 'river')
-  const full = draft.length === lineLimit
-  const action = mode === 'defend' ? '防线' : '进攻线'
-  const message = riverOnly ? '请延伸至陆地或桥梁' : full ? '已达 96 格上限'
-    : draft.length === 1 ? '单点集结' : `${action} · ${draft.length} 格`
-  const p = cam.cell(draft[draft.length - 1])
-  label(c, { x: p.x, y: p.y + Math.min(cam.spacing * .35, 26) }, message, cam.width, cam.height, full || riverOnly)
+  const { total, holdable } = lineCoverage(cells, draft)
+  const full = total === lineLimit
+  const action = (append ? '追加' : '') + (mode === 'defend' ? '防线' : '进攻线')
+  const single = total === 1 && holdable ? ' · 单点集结' : ''
+  const message = `${action} · 共 ${total} 格 · 可驻守 ${holdable} 格${single}`
+  const last = draft[total - 1]
+  // 补线达到上限就停止，指针仍可移动。松开时只会提交到实际线尾。
+  // 超过线尾继续拖动时不提交截断的草稿，回拖到原线后才允许松手提交。
+  const beyond = full && pointer && beyondLineLimit(draft, lineTarget(cam, pointer))
+  const note = !holdable
+    ? full ? '全水域已达上限，请回拖后补入陆地或桥梁' : '全水域不可提交，请延伸至陆地或桥梁'
+    : beyond ? '超出上限，松开不提交 · 请回拖至线尾'
+    : full ? '已达上限 · 回拖可缩短' : ''
+  const p = beyond ? pointer : cam.cell(last)
+  label(c, p, message, cam.width, cam.height, full || !holdable, note, Math.min(cam.spacing * .4, 28))
 }
 
-function label(c: Pen, end: Point, text: string, width: number, height: number, accent: boolean) {
+function label(c: Pen, end: Point, text: string, width: number, height: number, accent: boolean, note = '', offset = 0) {
   c.save()
   c.font = 'bold 12px "Microsoft YaHei", sans-serif'
   c.textAlign = 'center'
   c.textBaseline = 'middle'
-  const labelWidth = Math.ceil(c.measureText(text).width) + 18
+  const longest = Math.max(c.measureText(text).width, note ? c.measureText(note).width : 0)
+  const labelWidth = Math.min(width - 4, Math.ceil(longest) + 18)
+  const labelHeight = note ? 40 : 23
   const left = Math.max(2, Math.min(width - labelWidth - 2, end.x + 10))
-  const top = Math.max(2, Math.min(height - 25, end.y + 10))
+  const below = end.y + offset + 10
+  const y = offset && below + labelHeight > height - 2 ? end.y - offset - 10 - labelHeight : below
+  const top = Math.max(2, Math.min(height - labelHeight - 2, y))
   c.fillStyle = '#19362ff2'
-  c.fillRect(left, top, labelWidth, 23)
+  c.fillRect(left, top, labelWidth, labelHeight)
   c.fillStyle = accent ? '#ffda77' : '#fff5d8'
-  c.fillText(text, left + labelWidth / 2, top + 12)
+  c.fillText(text, left + labelWidth / 2, top + 12, labelWidth - 18)
+  if (note) {
+    c.fillStyle = '#fff5d8'
+    c.fillText(note, left + labelWidth / 2, top + 29, labelWidth - 18)
+  }
   c.restore()
 }

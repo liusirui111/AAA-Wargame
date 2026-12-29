@@ -1,7 +1,7 @@
 import type { Camera } from './camera'
 import { clamp, type Point } from './ink.ts'
 import type { FieldOrders } from '../types'
-import { extendLine, type FieldInput } from './fieldInput.ts'
+import { beyondLineLimit, extendLine, lineTarget, type FieldInput } from './fieldInput.ts'
 
 const midpoint = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
@@ -49,11 +49,12 @@ export function gestures(
     if (orders?.drawing || orders?.box) orders.cancel()
   }
   function trace(p: Point) {
-    if (p.x < 0 || p.y < 0 || p.x > camera.width || p.y > camera.height) return
-    const at = camera.hit(p)
-    if (at === null || at === draft.at(-1)) return
-    extendLine(draft, at, camera.cols, camera.rows)
-    field!.preview(null, draft, quick, shift)
+    const at = lineTarget(camera, p)
+    if (at !== null && at !== draft.at(-1)) {
+      extendLine(draft, at, camera.cols, camera.rows)
+      field!.preview(null, draft, quick, shift)
+    }
+    return at
   }
   function bounds(p: Point, e: PointerEvent) {
     const end = { x: clamp(p.x, 0, camera.width), y: clamp(p.y, 0, camera.height) }
@@ -184,8 +185,9 @@ export function gestures(
     const moved = dragging || distance(start, p) >= 5
     if (e.type === 'pointerup' && orders?.drawing === drawingAtStart) {
       if (mode === 'line' && orders && (orders.drawing || (quick && quick === orders.quickStage))) {
-        trace(p)
-        if (draft.length) orders.onDraw(draft.slice(), additive)
+        // 快速拖动可能只收到按下与松开。先补齐最后一段，再核对松手所在格。
+        const target = trace(p)
+        if (draft.length && !beyondLineLimit(draft, target)) orders.onDraw(draft.slice(), additive)
       } else if (mode === 'box' && moved && orders) {
         orders.onSelect(field!.boxed(bounds(p, e)), additive)
       } else if (!moved && button !== 1) {

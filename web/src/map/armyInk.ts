@@ -413,6 +413,58 @@ function drawProposal(
   return goal
 }
 
+// 河面用朱红叉标出不可驻守的格心。桥章靠上沿，格心留给桥面与军标。
+// 只读公开地形，草稿仍保留所有原始格号，部署由引擎判定。
+function draftCrossings(
+  c: Pen,
+  cam: Camera,
+  cells: State['cells'],
+  draft: number[],
+  units: Point[],
+  layout?: PhaseLayout,
+) {
+  const size = cam.spacing
+  const r = clamp(size * 0.14, 2.2, 10)
+  const rim = clamp(r * 0.19, 0.8, 1.6)
+  for (const at of draft) {
+    const terrain = cells[at]?.terrain
+    if (terrain !== 'river' && terrain !== 'bridge') continue
+    const bridge = terrain === 'bridge'
+    const p = cam.cell(at)
+    if (!within(cam, p, size * 0.6)) continue
+    const x = p.x
+    // 选中圈在兵模下方，但高于草稿。桥上有己方部队时把桥章托到圈外。
+    const occupied = bridge && units.some((q) => Math.hypot(x - q.x, p.y - q.y) < size * 0.4)
+    const lift = bridge ? size * (occupied ? 0.64 : 0.41) : 0
+    const y = p.y - lift < r && p.y >= 0 ? p.y + lift : p.y - lift
+    const plate = new Path2D()
+    const mark = new Path2D()
+    if (bridge) {
+      plate.roundRect(x - r * 1.2, y - r * 0.8, r * 2.4, r * 1.6, r * 0.28)
+      mark.moveTo(x - r * 0.8, y - r * 0.22)
+      mark.lineTo(x + r * 0.8, y - r * 0.22)
+      if (r >= 4) {
+        for (const dx of [-0.58, 0.58]) {
+          mark.moveTo(x + r * dx, y + r * 0.36)
+          mark.lineTo(x + r * dx, y - r * 0.38)
+        }
+      }
+    } else {
+      plate.arc(x, y, r, 0, TAU)
+      const arm = r * 0.46
+      mark.moveTo(x - arm, y - arm)
+      mark.lineTo(x + arm, y + arm)
+      mark.moveTo(x - arm, y + arm)
+      mark.lineTo(x + arm, y - arm)
+    }
+    c.fillStyle = bridge ? '#12584c' : '#a52e23'
+    c.fill(plate)
+    line(c, plate, PAPER, rim)
+    line(c, mark, bridge ? GOLD : PAPER, Math.max(1.1, r * 0.28))
+    layout?.labels.push({ x, y, w: r * 2.4, h: r * 2 })
+  }
+}
+
 export function drawArmyInk(
   c: Pen,
   cam: Camera,
@@ -430,6 +482,8 @@ export function drawArmyInk(
   const appending = !!active && !!field.appending
   const appendProposal = !!active && previewPlan && !!field.proposal?.append
   const nextPhase = queued.length + 2
+  const drawing = draft.length && (!appending || nextPhase <= 4) ? field.drawing : null
+  const riverOnly = drawing && draft.every((at) => s.cells[at]?.terrain === 'river')
   const layout: PhaseLayout | undefined =
     queued.length || appending || appendProposal
       ? { cam, cells: s.cells, units: [...positions.values()], labels: [], arrows: [] }
@@ -443,8 +497,8 @@ export function drawArmyInk(
   }
   const edges = sharedEdges(tracks, s.cells.length)
   tracks.sort((a, b) => Number(a.army === active) - Number(b.army === active))
-  if (!appending && field.drawing && draft.length)
-    tracks.push({ cells: draft, mode: field.drawing, support: false })
+  if (!appending && drawing && !riverOnly)
+    tracks.push({ cells: draft, mode: drawing, support: false })
 
   const spacing = cam.spacing
   const labels: Point[] = []
@@ -463,9 +517,9 @@ export function drawArmyInk(
       previous = drawPhase(c, layout, stage, phase, previous, color, opacity)
       phaseLabels.push({ goal: previous, phase, mode: stage.mode, color, opacity: active.paused ? 0.74 : 0.93 })
     }
-    if (appending && nextPhase <= 4 && field.drawing && draft.length) {
-      const goal = drawPhase(c, layout, { mode: field.drawing, line: draft }, nextPhase, previous, DRAFT, 0.9)
-      phaseLabels.push({ goal, phase: nextPhase, mode: field.drawing, color: GOLD, opacity: 1 })
+    if (appending && drawing && !riverOnly) {
+      const goal = drawPhase(c, layout, { mode: drawing, line: draft }, nextPhase, previous, DRAFT, 0.9)
+      phaseLabels.push({ goal, phase: nextPhase, mode: drawing, color: GOLD, opacity: 1 })
     }
   }
   for (const track of tracks) {
@@ -519,6 +573,10 @@ export function drawArmyInk(
     if (appendProposal && goal) {
       phaseLabels.push({ goal, phase: nextPhase, mode: field.proposal!.mode, color: PLAN, opacity: 1 })
     }
+  }
+  if (drawing) {
+    c.globalAlpha = 1
+    draftCrossings(c, cam, s.cells, draft, [...positions.values()], layout)
   }
   // 先放当前集团军的编号，邻近笔迹只保留线型和颜色。
   for (let i = tracks.length - 1; i >= 0; i--) {
