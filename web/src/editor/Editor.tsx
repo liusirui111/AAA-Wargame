@@ -14,6 +14,8 @@ import type { DraftReceipt } from './localDraft'
 import LocalDrafts from './LocalDrafts'
 import { confirmUnitLine, previewUnitLine } from './unitLine'
 import { DeploymentStatus } from './DeploymentStatus'
+import { confirmUnitRemoval, previewUnitRemoval, type UnitRemovalTarget } from './unitRemoval'
+import { UnitRemovalStatus } from './UnitRemovalStatus'
 
 interface Props {
   initial: Scenario
@@ -47,8 +49,13 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
   const [spacing, setSpacing] = useState(0)
   const [hover, setHover] = useState<number | null>(null)
   const [line, setLine] = useState<{ start?: number; end?: number } | null>(null)
+  const [removal, setRemoval] = useState<UnitRemovalTarget[] | null>(null)
+  const selection = useMemo(() => {
+    if (removal?.length) return previewUnitRemoval(scenario, removal)
+  }, [scenario, removal])
+
   // 只核对点按，拖图和双指缩放仍由画布处理。取消沿线后，旧手势不能落回单格画笔。
-  const press = useRef<{ line: typeof line; brush: Tool; history: typeof history } | null>(null)
+  const press = useRef<{ line: typeof line; removal: typeof removal; brush: Tool; history: typeof history } | null>(null)
   function release() {
     press.current = null
   }
@@ -57,23 +64,33 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
       return previewUnitLine(scenario, [line.start, line.end], brush)
   }, [scenario, brush, line])
   const deployment = useMemo(() => {
+    if (selection && 'selected' in selection) return { line: selection.selected.map(u => u.at), skipped: [] }
     if (line?.start === undefined) return
     if (!preview) return { line: [line.start], skipped: [] }
     // 超长时只标起点及未能接通的终点，不能把截断的前段画成可放置预览。
     if (line.end !== undefined && preview.line.at(-1) !== line.end)
       return { line: [line.start, line.end], skipped: [{ at: line.end }] }
     return { line: preview.line, skipped: preview.skipped }
-  }, [line, preview])
+  }, [line, preview, selection])
 
   // 预览不进入历史和草稿。换图、撤销、重做或其他编辑都会清除端点。
   function update(action: Parameters<typeof change>[1]) {
     setLine(null)
+    setRemoval(null)
     dispatch(action)
   }
 
   function choose(next: Tool) {
     if (next.type !== 'unit') setLine(null)
+    setRemoval(null)
     setBrush(next)
+  }
+
+  function commitRemoval() {
+    if (!selection) return
+    const result = confirmUnitRemoval(scenario, selection)
+    if ('message' in result) notify(result.message)
+    else update(result.scenario)
   }
 
   function commitLine() {
@@ -97,6 +114,7 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
       if (document.querySelector('dialog[open]')) return
       if (e.key === 'Escape' && !e.isComposing) {
         setLine(null)
+        setRemoval(null)
         return
       }
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing) return
@@ -111,7 +129,16 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
 
   function onCell(at: number, rightClick: boolean) {
     const start = press.current
-    if (start && (start.line !== line || start.brush !== brush || start.history !== history)) return
+    if (start && (start.line !== line || start.removal !== removal || start.brush !== brush || start.history !== history)) return
+    if (removal) {
+      const unit = scenario.units.find(u => u.at === at)
+      if (!unit || rightClick) return
+      const { id } = unit
+      setRemoval(removal.some(u => u.id === id)
+        ? removal.filter(u => u.id !== id)
+        : [...removal, { id, at }])
+      return
+    }
     if (line && brush.type === 'unit' && !rightClick) {
       setLine(previous => previous?.start === undefined ? { start: at } : { start: previous.start, end: at })
       return
@@ -228,10 +255,10 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
         <button type="button" className="editor-use" onClick={() => submit('use')}><Check />使用此地图</button>
       </header>
 
-      <section className="editor-board" aria-label="编辑地图" data-deploying={!!line}>
+      <section className="editor-board" aria-label="编辑地图" data-deploying={!!line || !!removal}>
         <div className="editor-stage">
           <div className="editor-canvas"
-            onPointerDownCapture={() => { press.current = { line, brush, history } }}
+            onPointerDownCapture={() => { press.current = { line, removal, brush, history } }}
             onPointerUp={release} onPointerCancel={release}>
             <MapView scenario={scenario} selectedId={null} side={brush.type === 'unit' ? brush.side : 'blue'}
               deployment={deployment}
@@ -249,7 +276,8 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
           </div>
           {spacing > 0 && <div className="editor-scale">1 格<i style={{ width: spacing }} /></div>}
         </div>
-        {line ? <DeploymentStatus tool={toolName(brush, scenario)} width={scenario.width}
+        {removal ? <UnitRemovalStatus preview={selection} confirm={commitRemoval} cancel={() => setRemoval(null)} /> :
+        line ? <DeploymentStatus tool={toolName(brush, scenario)} width={scenario.width}
           start={line.start} end={line.end} preview={preview} confirm={commitLine} cancel={() => setLine(null)} /> :
         <div className="editor-status">
           <strong><MousePointerClick />{toolName(brush, scenario)}</strong>
@@ -258,7 +286,8 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
             : <span>点按格子编辑 · 拖动平移<span className="editor-pointer-tip"> · 右键改地名</span></span>}
         </div>}
       </section>
-      <Tools scenario={scenario} brush={brush} choose={choose} locate={locate} rename={() => setDialog({ mode: 'rename' })}
+      <Tools scenario={scenario} brush={removal ? { type: 'batchRemoval' } : brush} choose={choose} locate={locate} rename={() => setDialog({ mode: 'rename' })}
+        toggleRemoval={() => { setLine(null); setRemoval(removal ? null : []) }}
         deploying={!!line} toggleDeployment={() => setLine(line ? null : {})}
         rules={() => setDialog({ mode: 'rules' })} />
       {failure && <Modal title="地图导入失败" close={closeFailure}>

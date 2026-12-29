@@ -1,0 +1,7 @@
+.editor .editor-unit-options {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(60px, 1.35fr);
+}
+.editor .unit-removal-status button:last-child:enabled {
+  background: #ffcfac;
+  color: #60271b;
+}

@@ -261,10 +261,18 @@ export function readiness(s: Scenario) {
       queue.push(next)
     }
   }
-  const isolated = units.find(u => !reachable[u.at])?.at ?? cells.findIndex((c, i) => c.objective && !reachable[i])
-  if (isolated >= 0) {
+  // 先按部队顺序，再按据点格号。驻军和据点分别计数，同一格只定位一次。
+  const isolatedUnits = units.filter(u => !reachable[u.at]).map(u => u.at)
+  const isolatedObjectives: number[] = []
+  cells.forEach((cell, at) => { if (cell.objective && !reachable[at]) isolatedObjectives.push(at) })
+  const locations = [...new Set([...isolatedUnits, ...isolatedObjectives])]
+  if (locations.length) {
+    const isolated = locations[0]
     const pos = (isolated % width + 1) + ' 列 ' + (Math.floor(isolated / width) + 1) + ' 行'
-    return { ...counts, problem: pos + '与首支部队不通，请架桥', isolatedAt: isolated }
+    return {
+      ...counts, problem: pos + '与首支部队不通，请架桥', isolatedAt: isolated,
+      isolation: { locations, units: isolatedUnits.length, objectives: isolatedObjectives.length },
+    }
   }
   return { ...counts, problem: victoryProblem(s) }
 }

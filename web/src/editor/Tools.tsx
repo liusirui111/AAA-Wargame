@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
-import { CircleCheck, Eraser, Flag, Info, MapPin, Pencil, Route, Settings2, Target, TriangleAlert, Waves } from 'lucide-react'
+import { CircleCheck, Eraser, Flag, Info, ListMinus, MapPin, Pencil, Route, Settings2, Target, TriangleAlert, Waves } from 'lucide-react'
 import type { Kind, Scenario, Side, Terrain } from '../types'
 import { factionNames, kinds, maxUnits, readiness, terrains, type Tool } from './model'
 import { bridgeOptions } from './bridgeCandidates'
 
 interface Props {
   scenario: Scenario
-  brush: Tool
+  brush: Tool | { type: 'batchRemoval' }
+  toggleRemoval: () => void
   choose: (next: Tool) => void
   deploying: boolean
   toggleDeployment: () => void
@@ -69,15 +70,27 @@ function toolHint(brush: Tool) {
   }
 }
 
-export default function Tools({ scenario, brush, choose, locate, rename, rules, deploying, toggleDeployment }: Props) {
+export default function Tools({ scenario, brush, choose, locate, rename, rules, deploying, toggleDeployment, toggleRemoval }: Props) {
   const [side, setSide] = useState<Side>('blue')
   const [kind, setKind] = useState<Kind>('infantry')
   const status = useMemo(() => readiness(scenario), [scenario])
-  const bridge = useMemo(() =>
-    'isolatedAt' in status ? bridgeOptions(scenario, status.isolatedAt)[0] : undefined, [scenario, status])
+  const isolation = 'isolation' in status ? status.isolation : undefined
+  // 游标只属于本次连通检查。编辑、撤销和重做都会得到新的位置列表。
+  const [cursor, setCursor] = useState<{ locations: number[]; index: number }>()
+  const index = cursor && cursor.locations === isolation?.locations ? cursor.index : -1
+  const current = Math.max(0, index)
+  const target = isolation?.locations[current]
+  const bridge = useMemo(() => target === undefined ? undefined : bridgeOptions(scenario, target)[0], [scenario, target])
+  function locateNext() {
+    if (!isolation) return
+    const { locations } = isolation
+    const next = (index + 1) % locations.length
+    setCursor({ locations, index: next })
+    locate(locations[next])
+  }
   const { blue, red, objectives, problem } = status
   const forces = factionNames(scenario)
-  const panel = brush.type === 'name' ? 'terrain' : brush.type === 'removeUnit' ? 'unit' :
+  const panel = brush.type === 'name' ? 'terrain' : brush.type === 'removeUnit' || brush.type === 'batchRemoval' ? 'unit' :
     brush.type === 'objectiveSettings' ? 'objective' : brush.type
   const deploy = (s: Side, k: Kind) => {
     setSide(s)
@@ -143,7 +156,7 @@ export default function Tools({ scenario, brush, choose, locate, rename, rules, 
           <h2>部队部署<small>{scenario.units.length} / {maxUnits} 支</small></h2>
           <div className="editor-options editor-pair editor-factions">
             {(['blue', 'red'] as const).map(s =>
-              <button key={s} data-side={s} aria-pressed={s === side} onClick={() => deploy(s, kind)}>
+              <button key={s} data-side={s} aria-pressed={brush.type !== 'batchRemoval' && s === side} onClick={() => deploy(s, kind)}>
                 <i />{forces[s]} <b>{s === 'blue' ? blue : red}</b>
               </button>)}
             <button type="button" aria-pressed={deploying} onClick={() => {
@@ -151,7 +164,7 @@ export default function Tools({ scenario, brush, choose, locate, rename, rules, 
               toggleDeployment()
             }}>沿线部署</button>
           </div>
-          <div className="editor-options editor-samples">
+          <div className="editor-options editor-samples editor-unit-options">
             {(Object.keys(kinds) as Kind[]).map(k =>
               <button key={k} aria-pressed={brush.type === 'unit' && brush.kind === k} onClick={() => deploy(side, k)}>
                 <UnitSymbol side={side} kind={k} />{kinds[k]}
@@ -159,14 +172,24 @@ export default function Tools({ scenario, brush, choose, locate, rename, rules, 
             <button aria-label="移除部队" aria-pressed={brush.type === 'removeUnit'} onClick={() => choose({ type: 'removeUnit' })}>
               <Eraser />移除
             </button>
+            <button type="button" aria-pressed={brush.type === 'batchRemoval'} onClick={toggleRemoval}>
+              <ListMinus />批量移除
+            </button>
           </div>
         </section>
-        <p className="editor-tip"><Info />{deploying ? '两次点格确定起止，金边为部署格，红边为跳过格。拖动平移，Esc 取消。' : toolHint(brush)}</p>
+        <p className="editor-tip"><Info />{deploying ? '两次点格确定起止，金边为部署格，红边为跳过格。拖动平移，Esc 取消。' :
+          brush.type === 'batchRemoval' ? '点选部队，金边标出所选单位。再次点选可取消，Esc 退出。地形和据点保留。' : toolHint(brush)}</p>
       </div>
       <div className="editor-readiness" role="status" data-bridge={!!bridge}>
-        {'isolatedAt' in status ? (
-          <button type="button" className="editor-locate" onClick={() => locate(status.isolatedAt)}>
-            <TriangleAlert /><span>{problem}</span><b>定位</b>
+        {isolation && target !== undefined ? (
+          <button type="button" className="editor-locate" onClick={locateNext}
+            title={`共 ${isolation.units + isolation.objectives} 项与首支部队不通。驻军和据点分别计数，同格只定位一次。`}>
+            <TriangleAlert />
+            <span>
+              未连通 · 部队{isolation.units} 据点{isolation.objectives}<br />
+              {current + 1}/{isolation.locations.length} 处 · {target % scenario.width + 1} 列 {Math.floor(target / scenario.width) + 1} 行
+            </span>
+            <b>{index >= 0 && isolation.locations.length > 1 ? '下一处' : '定位'}</b>
           </button>
         ) : problem ? <><TriangleAlert />{problem}</> :
           <><CircleCheck />可开局 · {objectives} 个据点 · {scenario.units.length} 支部队</>}
