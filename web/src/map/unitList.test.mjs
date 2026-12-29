@@ -44,3 +44,21 @@ test('可补员仅从战区内筛选指定兵种，不消费共享军费', () =>
   state.funds.blue = 0
   assert.deepEqual(available(pool, ''), [])
 })
+
+test('低补给排除断供、敌军和补给达到三十的部队，按战区兵种与排序组合', () => {
+  const pool = [29, 30, 0, 4, 3, 12, 1].map((supply, i) => ({
+    id: String(i), supply, at: i, side: i === 4 ? 'red' : 'blue',
+    kind: i === 5 ? 'infantry' : 'cavalry', cutOff: i === 3, morale: 10 + i,
+  }))
+  const low = (kind, rank, sector = pool) =>
+    unitList(sector, kind, '低补给', rank, owner, {}, 'blue').map(u => u.id)
+  assert.deepEqual(low('', ''), ['0', '2', '5', '6'])
+  const north = pool.filter(u => u.at < 6)
+  assert.deepEqual(low('cavalry', '补给最低', north), ['2', '0'])
+  assert.deepEqual(low('cavalry', '士气最低', north), ['0', '2'])
+  assert.deepEqual(unitList(north, '', '断供', '', owner, {}, 'blue').map(u => u.id), ['3'])
+  pool[0].supply = 30
+  pool[2].cutOff = true
+  pool[1].supply = 29
+  assert.deepEqual(low('cavalry', '', north), ['1'])
+})

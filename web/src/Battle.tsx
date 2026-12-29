@@ -802,6 +802,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                 <button
                   key={u.id}
                   className="unit-row"
+                  style={condition === '低补给' ? { gap: 5 } : undefined}
                   aria-pressed={u.id === sel?.id || f.ids.includes(u.id)}
                   onClick={(event) => {
                     if (!winner && (event.shiftKey || event.ctrlKey || f.box)) {
@@ -817,8 +818,9 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                   <div>
                     <strong>{u.name}</strong>
                     <small>
+                      {condition === '低补给' && <span style={{ whiteSpace: 'nowrap' }}>补给 {u.supply} · </span>}
                       {kinds[u.kind]} · {status(u, minute, speed)}
-                      {rank === '补给最低' && ' · 补给 ' + u.supply}
+                      {condition !== '低补给' && rank === '补给最低' && ' · 补给 ' + u.supply}
                       {rank === '士气最低' && ' · 士气 ' + u.morale}
                       {u.autoBarrage && !u.autoAim && ' · 自动炮击'}
                       {f.owner(u.id)?.manual?.includes(u.id) && ' · 手动'}
@@ -833,7 +835,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                     <TriangleAlert size={14} />
                   ) : null}
                   <span className={u.hp <= 35 ? 'danger' : ''}>{u.hp}%</span>
-                  <ChevronRight size={15} />
+                  {condition !== '低补给' && <ChevronRight size={15} />}
                 </button>
               ))}
             {tab === 'army' && sector !== 0 && !army.some((u) => sectorOf(u.at) === sector) && (

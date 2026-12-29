@@ -1,7 +1,7 @@
 import { reinforcementQuote } from './reinforcementQuote.ts'
 import type { State, Side, Unit } from '../types'
 
-export const conditions = ['全部状态', '未编组', '独立待命', '交战', '行军', '断供', '溃退', '兵力≤35%', '手动接管', '自动炮击已关', '可补员']
+export const conditions = ['全部状态', '未编组', '独立待命', '交战', '行军', '低补给', '断供', '溃退', '兵力≤35%', '手动接管', '自动炮击已关', '可补员']
 export const rankings = ['默认顺序', '兵力最低', '士气最低', '补给最低']
 
 export function independentIdle(u: Unit, assigned: boolean) {
@@ -18,6 +18,7 @@ export function unitList(units: Unit[], kind: string, condition: string, rank: s
       case '独立待命': return independentIdle(u, !!owner(u.id))
       case '交战': return u.fighting
       case '行军': return !!u.path?.length && !u.routed
+      case '低补给': return u.side === side && !u.cutOff && u.supply < 30
       case '断供': return u.cutOff
       case '溃退': return u.routed
       case '兵力≤35%': return u.hp <= 35
