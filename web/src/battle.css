@@ -344,6 +344,26 @@
   color: #c8d2c4;
   font-size: 13px;
 }
+.latest-strip {
+  display: flex;
+  min-width: 0;
+  flex: none;
+}
+.latest-strip .latest {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.latest-strip svg { flex: none; }
+.latest-focus {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  color: var(--gold);
+  border-top: 1px solid var(--line);
+  background: #0a171356;
+}
+.latest-focus:hover { background: #f8e4af18; }
 .arrival-strip {
   display: flex;
   flex: none;
@@ -688,7 +708,7 @@
   .tabs {
     height: 38px;
   }
-  .latest {
+  .latest-strip {
     display: none;
   }
   .unit-row {
@@ -758,7 +778,7 @@
   }
   .command-bar .brand,
   .operation small,
-  .latest {
+  .latest-strip {
     display: none;
   }
   .dispatch {

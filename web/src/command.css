@@ -601,3 +601,18 @@
     font-size: 16px;
   }
 }
+.desk-defense {
+  margin-top: 7px;
+  padding-block: 6px;
+  border-block: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.desk-defense > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  text-align: center;
+}
+.desk-defense b { display: block; color: var(--gold-hi); font-size: 15px; }
+.desk-defense [data-gap=true] b { color: #ffad89; }
+.desk-defense small { display: block; color: #c1ccbe; font-size: 11px; margin-top: 3px; }

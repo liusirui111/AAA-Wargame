@@ -157,6 +157,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   const blue = goals.filter((c) => c.owner === 'blue').length
   const red = goals.filter((c) => c.owner === 'red').length
   const events = [...(state.events ?? [])].reverse()
+  const latestAt = events[0]?.at
   const focus = (at: number, overview?: number[]) =>
     setCenter((c) => ({ at, overview, seq: (c?.seq ?? 0) + 1 }))
   const f = useFormation(room, side, orders, send, receipt, focus, notify)
@@ -917,10 +918,18 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
             </div>
           )}
           {panels.latest && tab !== 'events' && tab !== 'hq' && tab !== 'combat' && events[0] && (
-            <button className="latest" onClick={() => setTab('events')}>
-              <Radio size={17} />
-              <span>{events[0].text}</span>
-            </button>
+            <div className="latest-strip">
+              <button className="latest" onClick={() => setTab('events')}>
+                <Radio size={17} />
+                <span>{events[0].text}</span>
+              </button>
+              {latestAt != null && (
+                <button className="latest-focus" aria-label="定位最新战报" title="定位最新战报"
+                  onClick={() => focus(latestAt)}>
+                  <Crosshair size={16} />
+                </button>
+              )}
+            </div>
           )}
         </aside>
       </div>

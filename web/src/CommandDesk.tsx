@@ -15,6 +15,7 @@ import { officersFor } from './Staff'
 import { ArmyBadge } from './FormationDock'
 import { armyName, formationStatus, type Formation } from './formation'
 import { missionGoals, missionLine } from './map/mission'
+import { defenseEstimate } from './map/defenseEstimate'
 import { distance } from './map/observation'
 import type { Army, LineMode, State, FieldOrders } from './types'
 import './desk.css'
@@ -124,6 +125,7 @@ export function CommandDesk({
   const d = hq.draft
   const list = d?.choices ?? []
   const manual = a?.manual?.length ?? 0
+  const estimate = a && d?.mode === 'defend' ? defenseEstimate(s, a, d.line, !!d.append) : null
   const infantry = f.group.filter((u) => u.kind !== 'artillery').length
   const held = f.group.filter((u) => u.cutOff).length
   const cell = d ? s.cells[d.target] : null
@@ -276,16 +278,27 @@ export function CommandDesk({
                   </button>
                 ))}
               </div>
-              <div className="desk-readback">
+              {estimate ? (
+                <section className="desk-defense" aria-label="固守覆盖估算">
+                  <div>
+                    <span>可通行正面<b>{estimate.front} 格</b></span>
+                    <span>可填线步骑<b>{estimate.ready} 支</b></span>
+                    <span data-gap={estimate.gap > 0}>理论缺口<b>{estimate.gap} 格</b></span>
+                  </div>
+                  <small>沿线友军占 {estimate.occupied} 格，不抵扣缺口。按每格一支估算，未核实可达性。</small>
+                  {estimate.busy > 0 && <small>交战、撤离或重整中的 {estimate.busy} 支步骑暂不计入。</small>}
+                  {estimate.manualTroops > 0 && <small>手动步骑 {estimate.manualTroops} 支{d.append ? '保持手动，不计入。' : '下令后归队，已计入。'}</small>}
+                </section>
+              ) : <div className="desk-readback">
                 <b>{d.line.length === 1 ? '单点集结' : d.line.length + ' 格正面'}</b>
                 <span>最近 {Math.min(...f.group.map((u) => distance(u.at, d.target, s.width)))} 格</span>
                 <span>{s.visible?.[d.target] ? '目视中' : '视野外'}</span>
-              </div>
+              </div>}
               <p>
-                {d.mode === 'attack' ? '步骑兵向目标推进，炮兵在后方支援。' : '沿线布防，步兵就位后掘壕。'}
+                {d.mode === 'attack' ? '步骑兵向目标推进，炮兵在后方支援。' : '炮兵、溃退部队不计入填线。'}
                 {!infantry ? '本军只有炮兵，缺少占点部队。' : ''}
-                {d.append ? '当前阶段站稳后接续。' : a.mode !== 'idle' ? '下令会替换现有任务。' : ''}
-                {manual && !d.append ? '将召回 ' + manual + ' 支手动部队。' : ''}
+                {d.append ? '排在现有阶段之后，保留手动接管。' : a.mode !== 'idle' ? '立即替换当前任务，清空后续阶段。' : ''}
+                {manual && !d.append && manual !== estimate?.manualTroops ? '将召回 ' + manual + ' 支手动部队。' : ''}
                 {held ? held + ' 支断供。' : ''}
               </p>
               <div className="desk-sign">
