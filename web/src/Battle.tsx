@@ -179,7 +179,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     f.selectSingle(unit)
     closeUp(unit.at)
   }
-  const rally = useRally(state, side, receipt, !!(hq.draft || f.drawing || f.box), send, notify)
+  const rally = useRally(state, side, receipt, !!(hq.draft || f.drawing || f.box), send, notify, orders.reset)
   const picking = !!rally.draft && !winner
   const strategyBlocked = !!(hq.draft || f.drawing || picking)
   const recruit = (at: number, kind: Kind = 'infantry') =>

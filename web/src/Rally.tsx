@@ -6,7 +6,7 @@ import type { Side, State } from './types'
 import './rally.css'
 
 export function useRally(state: State, side: Side, receipt: Receipt | null, blocked: boolean,
-  send: (cmd: Command) => void, notify: (message: string) => void) {
+  send: (cmd: Command) => void, notify: (message: string) => void, resetPreview: () => void) {
   const [draft, setDraft] = useState<RallyDraft | null>(null)
   const disabled = blocked || !!state.winner || receipt?.status === 'awaiting'
   const valid = !draft || currentBatch(state, side, draft.batch)
@@ -21,7 +21,10 @@ export function useRally(state: State, side: Side, receipt: Receipt | null, bloc
     return (cell.name || grounds[cell.terrain]) + ' ' + coords(at, state.width)
   }
   function begin(batch: Batch, clear: boolean) {
-    if (!disabled && currentBatch(state, side, batch)) setDraft({ batch: { ...batch }, clear, point: null })
+    if (!disabled && currentBatch(state, side, batch)) {
+      resetPreview()
+      setDraft({ batch: { ...batch }, clear, point: null })
+    }
   }
   const cancel = () => setDraft(null)
   function pick(at: number, right: boolean) {
