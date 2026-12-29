@@ -484,28 +484,39 @@ export function CommandStrip({
   const remaining = (u.until ?? 0) - s.minute
   const r = receipt && 'unitId' in receipt.order && receipt.order.unitId === u.id ? receipt : null
   const end = u.path?.at(-1)
-  const landing = marchLanding(u, s.units)
+  // 与防线缺口提示一样，只看友军和目视敌军。借道只看连续友军之后的第一格，远端另算。
+  const known = s.units.filter(v => v.side === side || s.visible?.[v.at] === true)
+  const reorg = (u.regroupUntil ?? 0) > s.minute
+  const canBorrow = !u.routed && u.stance !== 'withdraw' && !reorg
+  const landing = canBorrow ? marchLanding(u, known) : undefined
   const march = marchEstimate(s.cells, u, landing?.count)
-  const blocked = landing && landing.at === undefined
-  const occupied = end !== undefined && s.units.some(v => v.id !== u.id && v.at === end)
-  const enemyAhead = s.units.some(v => v.at === u.path?.[0] && v.side !== side && s.visible?.[v.at])
+  const exit = u.path?.[landing?.count ?? 0]
+  const enemyAhead = exit !== undefined && known.some(v => v.at === exit && v.side !== side)
+  const occupied = end !== undefined && known.some(v => v.id !== u.id && v.at === end)
   const readout = s.battles?.find((b) => b.unitId === u.id)
   const planPaused = s.armies?.some(a => a.side === side && a.mode !== 'idle' && a.paused &&
     a.members.includes(u.id) && !a.manual?.includes(u.id))
-  const arrival = readout ? '主动开火时暂停行军'
-    : blocked || enemyAhead ? '本段落脚格被占，仍可能继续接近'
-    : occupied ? '终点被占，暂不估时'
-    : u.fighting ? '交战中，暂不估时'
+  // 遭受炮击也可能标为交战。只有本部主动开火才能据此判断停步。
+  let obstacle = ''
+  if (enemyAhead) obstacle = landing ? '借道出口有目视敌军' : '下一格有目视敌军'
+  else if (landing && exit === undefined) {
+    obstacle = u.progress === 1 ? '友军占满，等待落脚'
+      : readout || planPaused ? '本段友军占满' : '友军占满，仍可能接近'
+  } else if (!canBorrow && known.some(v => v.at === exit)) obstacle = '下一格被占，暂不估时'
+  const caution = readout ? '主动开火时暂停行军'
     : planPaused ? '集团军计划已暂停'
-    : (u.waypoints?.length ? '本段预计 ' : '预计 ') + marchTime(s, march.total) + ' 抵达'
+    : u.fighting ? '交战中，暂不估时'
+    : exit !== undefined && s.visible?.[exit] === false ? '落脚格在视野外，暂不估时'
+    : ''
+  const legHint = [obstacle, caution].filter(Boolean).join(' · ')
+  const arrival = legHint || (occupied ? '终点被占，暂不估时'
+    : (u.waypoints?.length ? '本段预计 ' : '预计 ') + marchTime(s, march.total) + ' 抵达')
   const land = (room.rules ?? 0) >= 5
-  const reorg = (u.regroupUntil ?? 0) > s.minute
   const tail = u.waypoints?.length ?? 0
-  const pausedMarch = speed === 0 && end !== undefined && !s.winner && !readout &&
-    !u.fighting && !blocked && !enemyAhead && !occupied && !planPaused
+  const pausedMarch = speed === 0 && end !== undefined && !s.winner && !legHint && !occupied
   const marchLabel = pausedMarch
     ? isHost ? '已接令 · 按空格或点「开始推进」' : '已接令 · 等待房主推进'
-    : speed && !planPaused ? '行军中' : '已接令'
+    : speed && !legHint ? '行军中' : '已接令'
   const touch = window.matchMedia('(pointer: coarse)').matches
   const msg = mode
     ? target === null
@@ -584,12 +595,11 @@ export function CommandStrip({
         ) : (
           <MarchStops key={u.id} s={s} stops={[end, ...(u.waypoints ?? []).slice(0, 6)]}
             focus={focus} arrival={arrival}
-            estimate={landing
-              ? '借道友军 ' + landing.count + ' 格 · ' + (landing.at === undefined
-                ? '本段暂无落脚空格'
-                : '预计 ' + marchTime(s, march.remaining) + ' 落脚 ' + place(s, landing.at) + '（余 ' + march.remaining + ' 分）')
+            estimate={legHint || (landing?.at !== undefined
+              ? '借道友军 ' + landing.count + ' 格 · 预计 ' + marchTime(s, march.remaining) +
+                ' 落脚 ' + place(s, landing.at) + '（余 ' + march.remaining + ' 分）'
               : kinds[u.kind] + ' · 下一格' + grounds[march.terrain] + (march.road ? '沿路' : '') +
-                ' · ' + march.duration + ' 分钟，余 ' + march.remaining + ' 分'} />
+                ' · ' + march.duration + ' 分钟，余 ' + march.remaining + ' 分')} />
         )}
         <div className={'vitals' + (land ? ' land-vitals' : '')}>
           {[

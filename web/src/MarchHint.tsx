@@ -136,14 +136,14 @@ export function MarchHint({ state, side, selectedId, at }: Props) {
   const road = from.road && to.road ? '连续道路' : from.road ? '仅起点有路' : to.road ? '仅终点有路' : '无道路'
   return (
     <small className="march-hint">
-      地形参考 · {road}
+      整格基础耗时 · {road}
       <br />
       {(['infantry', 'cavalry', 'artillery'] as const).map((kind) => (
         <b key={kind} data-selected={unit.kind === kind}>
           {kinds[kind][0]}{marchMinutes(kind, to, from)}
         </b>
       ))}
-      分钟/格
+      分钟
     </small>
   )
 }
