@@ -7,6 +7,7 @@ import MapView from '../map/MapView'
 import type { MapProps, Scenario } from '../types'
 import { begin, change, checkMap, describeCell, paint, type Tool } from './model'
 import Tools, { toolName } from './Tools'
+import { Modal } from '../common'
 import EditorDialog, { type DialogMode } from './EditorDialog'
 import './editor.css'
 import type { DraftReceipt } from './localDraft'
@@ -31,6 +32,8 @@ function download(scenario: Scenario) {
 export default function Editor({ initial, onClose, onUse, notify }: Props) {
   const [history, update] = useReducer(change, initial, begin)
   const { present: scenario, past, future } = history
+  // 只标记成功切换的作品，撤销重做沿用历史快照的身份。
+  const replacements = useRef(new WeakSet<Scenario>())
   const start = useRef(scenario)
   const file = useRef<HTMLInputElement>(null)
   const [receipt, report] = useState<DraftReceipt>(null)
@@ -80,10 +83,37 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
   }
 
   function replaceMap(next: Scenario) {
+    replacements.current.add(next)
     update(next)
     setHover(null)
     zoom('reset')
   }
+
+  type Switch = { next: Scenario; imported: boolean }
+  const [request, requestSwitch] = useState<Switch | null>(null)
+  const [warning, warn] = useState<Switch | null>(null)
+
+  function acceptSwitch({ next, imported }: Switch) {
+    warn(null)
+    replaceMap(next)
+    if (imported) notify('已导入「' + next.name + '」，撤销可恢复原图。')
+  }
+
+  // 异步导入完成时用当前作品核对，不能沿用选文件时的保存状态。
+  useEffect(() => {
+    if (!request || dialog || warning) return
+    requestSwitch(null)
+    if (scenario !== start.current) {
+      let safe = false
+      try {
+        safe = receipt?.scenario === scenario && localStorage.getItem(receipt.key) === receipt.raw
+      } catch {
+        // 读取被拒绝时，不能确认原稿仍在。
+      }
+      if (!safe) return warn(request)
+    }
+    acceptSwitch(request)
+  }, [request, dialog, warning, scenario, receipt])
 
   async function loadMap(source: File) {
     let data: unknown
@@ -98,8 +128,7 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
       notify('导入失败。' + result.message)
       return
     }
-    replaceMap(result.scenario)
-    notify('已导入「' + result.scenario.name + '」，撤销可恢复原图。')
+    requestSwitch({ next: result.scenario, imported: true })
   }
 
   function submit(action: 'export' | 'use') {
@@ -136,7 +165,7 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
           <button type="button" aria-label="导出" title="导出 JSON 地图" onClick={() => submit('export')}>
             <Download /><span>导出</span>
           </button>
-          <LocalDrafts report={report} scenario={scenario} restore={replaceMap} notify={notify} />
+          <LocalDrafts replacements={replacements.current} report={report} scenario={scenario} restore={replaceMap} notify={notify} />
         </nav>
         <button type="button" className="editor-use" onClick={() => submit('use')}><Check />使用此地图</button>
       </header>
@@ -168,8 +197,18 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
       </section>
       <Tools scenario={scenario} brush={brush} choose={setBrush} locate={locate} rename={() => setDialog({ mode: 'rename' })}
         rules={() => setDialog({ mode: 'rules' })} />
+      {warning && <Modal title="当前作品尚未安全保存" close={() => warn(null)}>
+        <div className="modal-body" style={{ overflowWrap: 'anywhere' }}>
+          <p role="alert">「{scenario.name}」未保存或无法核实草稿。切换到「{warning.next.name}」可能丢失当前修改。</p>
+          <p>建议先保留当前稿，在「草稿」中选择「保存当前草稿」。</p>
+          <button type="button" onClick={() => warn(null)}>保留当前稿</button>
+          <button type="button" onClick={() => acceptSwitch(warning)}>
+            {warning.imported ? '放弃修改并导入' : '放弃修改并新建'}
+          </button>
+        </div>
+      </Modal>}
       {dialog && <EditorDialog receipt={receipt} dialog={dialog} scenario={scenario} close={() => setDialog(null)}
-        save={dialog.mode === 'new' ? replaceMap : update} leave={onClose} />}
+        save={dialog.mode === 'new' ? next => requestSwitch({ next, imported: false }) : update} leave={onClose} />}
     </div>
   )
 }

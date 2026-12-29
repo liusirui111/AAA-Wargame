@@ -7,10 +7,13 @@ import { deleteDraft, type DraftReceipt, type Draft, newSlot, readDrafts, saveDr
 import { readiness } from './model'
 import './local-drafts.css'
 
-type Props = { report: (receipt: DraftReceipt) => void; scenario: Scenario; restore: (s: Scenario) => void; notify: (text: string) => void }
+type Work = { key?: string; receipt?: DraftReceipt }
+type Props = { replacements: WeakSet<Scenario>; report: (receipt: DraftReceipt) => void; scenario: Scenario; restore: (s: Scenario) => void; notify: (text: string) => void }
 
-export default function LocalDrafts({ report, scenario, restore, notify }: Props) {
-  const slot = useRef<string | null>(null)
+export default function LocalDrafts({ replacements, report, scenario, restore, notify }: Props) {
+  // 作品标识不写入地图或存储。历史快照释放后，关联记录也可回收。
+  const works = useRef(new WeakMap<Scenario, Work>())
+  const active = useRef<Work>({})
   const last = useRef(scenario)
   const [problem, setProblem] = useState('')
   const [list, show] = useState<ReturnType<typeof readDrafts> | null>(null)
@@ -19,7 +22,7 @@ export default function LocalDrafts({ report, scenario, restore, notify }: Props
   function remove(d: Draft) {
     try {
       const removed = deleteDraft(localStorage, d)
-      if (removed && slot.current === d.key) slot.current = null
+      if (removed && active.current.key === d.key) active.current.key = undefined
       inform(removed ? '已删除所选草稿，当前编辑保留。' : '草稿已更改或移除，请重新选择。')
     } catch {
       inform('无法删除草稿，请检查本机存储权限。')
@@ -37,10 +40,12 @@ export default function LocalDrafts({ report, scenario, restore, notify }: Props
   }
   function save() {
     try {
-      slot.current ??= newSlot()
-      const result = saveDraft(localStorage, slot.current, scenario)
+      const work = active.current
+      if (!work.key || (work.receipt && localStorage.getItem(work.key) !== work.receipt.raw)) work.key = newSlot()
+      const result = saveDraft(localStorage, work.key, scenario)
       if ('message' in result) return fail('草稿未保存。' + result.message)
-      report({ key: slot.current, raw: result.raw, scenario })
+      work.receipt = { key: work.key, raw: result.raw, scenario }
+      report(work.receipt)
       last.current = scenario
       setProblem('')
       return true
@@ -49,7 +54,17 @@ export default function LocalDrafts({ report, scenario, restore, notify }: Props
     }
   }
   useEffect(() => {
-    if (scenario !== last.current) save()
+    const work = works.current.get(scenario) ?? (replacements.has(scenario) ? {} : active.current)
+    works.current.set(scenario, work)
+    active.current = work
+    if (work.receipt?.scenario === scenario) {
+      last.current = scenario
+      report(work.receipt)
+      setProblem('')
+    } else if (scenario !== last.current) {
+      report(null)
+      save()
+    }
   }, [scenario])
   function open() {
     select(null)
@@ -82,7 +97,7 @@ export default function LocalDrafts({ report, scenario, restore, notify }: Props
             <time>{new Date(d.saved).toLocaleString('zh-CN', {hour12:false})} · {d.scenario.width} × {d.scenario.height} · 编号 {d.key.slice(-8)}</time>
           </div>
           <button onClick={() => {
-            slot.current = null
+            works.current.set(d.scenario, { receipt: d })
             last.current = d.scenario
             setProblem('')
             report(d)

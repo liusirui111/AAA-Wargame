@@ -6,6 +6,7 @@ import type { Army, Side, State, Unit } from './types'
 import { distance } from './map/observation'
 import { combatRounds, fireKind, roundsAt, sectorsOfFire, type CombatPin, type Volley } from './map/combatSites'
 import { combatWarnings } from './map/combatWarnings'
+import { unitReports } from './map/reportFilter'
 import './engagements.css'
 
 export { sectorsOfFire }
@@ -25,6 +26,63 @@ function knownEnemy(s: State, side: Side, at: number) {
   if (!enemy) return '本格未见敌军'
   const upper = Math.ceil(enemy.hp / 25) * 25
   return kinds[enemy.kind] + ' · 兵力约 ' + (upper - 24) + '–' + upper
+}
+
+function actualReports(s: State, round: Volley) {
+  const at = round.at
+  return (
+    <section className="combat-actual">
+      <h3>战报实算 <small>{day(round.minute, s.theater)} {clock(round.minute)} · 第 {round.minute} 分</small></h3>
+      {round.reports.map((event, i) => (
+        <article key={i}>
+          <b>{reportLabels[fireKind(event)]}{event.from != null && ' · ' + coords(event.from, s.width) + ' → ' + coords(at, s.width)}</b>
+          <strong>{event.text}</strong>
+          <p>{event.calc}</p>
+        </article>
+      ))}
+      {round.reports.some((r) => r.from != null) && <p>射击火力不等于敌军实际伤亡。敌军损失未获确认。</p>}
+    </section>
+  )
+}
+
+function UnitHistory({ s, unit, locate }: { s: State; unit: Unit; locate: (at: number) => void }) {
+  // 同格可能同时有友炮、直射和受击。先按明确编号筛选，再按分钟和落点分组。
+  const rounds = combatRounds({ ...s, events: unitReports(s.events ?? [], unit.id) })
+  const [current, setCurrent] = useState<Volley>()
+  // 已打开的历史实算允许读完，不让滚动战报或其他同格部队替换它。
+  const choices = current && !rounds.some(r => r.key === current.key) ? [...rounds, current] : rounds
+  const close = () => setCurrent(undefined)
+  return <>
+    <button type="button" className="report-unit" style={{ width: '100%' }} aria-haspopup="dialog"
+      disabled={!rounds.length} onClick={() => setCurrent(rounds[0])}>
+      <span>{unit.name}</span>
+      <b>{rounds.length ? '本部近期交战' : '暂无本部实算'}</b>
+    </button>
+    {current && createPortal(
+      <Modal title="本部近期交战" close={close}>
+        <div className="combat-sheet">
+          <div className="combat-place">
+            <strong>{unit.name}</strong>
+            <button type="button" onClick={() => { close(); locate(current.at) }}>
+              <LocateFixed size={15} /> 定位此格
+            </button>
+          </div>
+          <p>{place(s, current.at)}{!s.visible?.[current.at] && ' · 当前无目视情报'}</p>
+          {choices.length > 1 && (
+            <select aria-label="选择本部交战记录" value={current.key}
+              onChange={e => setCurrent(choices.find(r => r.key === e.target.value))}>
+              {choices.map(r => (
+                <option key={r.key} value={r.key}>
+                  第 {r.minute} 分 · {place(s, r.at)} · {r.reports.map(report => reportLabels[fireKind(report)]).join('、')}
+                </option>
+              ))}
+            </select>
+          )}
+          {actualReports(s, current)}
+        </div>
+      </Modal>, document.body,
+    )}
+  </>
 }
 
 function useCombatReports({ s, side, locate }: CombatProps) {
@@ -82,17 +140,7 @@ function useCombatReports({ s, side, locate }: CombatProps) {
           </select>
         )}
         {round ? (
-          <section className="combat-actual">
-            <h3>战报实算 <small>{day(round.minute, s.theater)} {clock(round.minute)} · 第 {round.minute} 分</small></h3>
-            {round.reports.map((event, i) => (
-              <article key={i}>
-                <b>{reportLabels[fireKind(event)]}{event.from != null && ' · ' + coords(event.from, s.width) + ' → ' + coords(at, s.width)}</b>
-                <strong>{event.text}</strong>
-                <p>{event.calc}</p>
-              </article>
-            ))}
-            {round.reports.some((r) => r.from != null) && <p>射击火力不等于敌军实际伤亡。敌军损失未获确认。</p>}
-          </section>
+          actualReports(s, round)
         ) : <p>此格暂无实算战报。目视直射每 5 个战场分钟结算一次。</p>}
         {forecast.length > 0 && (
           <section className="combat-forecast">
@@ -164,6 +212,7 @@ export function CombatBubbleLayer({ pins, ...props }: CombatProps & { pins: Comb
 }
 
 export function Engagements({
+  selectedUnit,
   s,
   side,
   inspect,
@@ -174,6 +223,7 @@ export function Engagements({
 }: {
   s: State
   side: Side
+  selectedUnit?: Unit
   inspect: (u: Unit) => void
   locate: (at: number) => void
   army?: Army
@@ -207,6 +257,9 @@ export function Engagements({
         <Swords size={16} /> 交战详情 <small>按 Z 轮看战场</small>
       </header>
       {detail}
+      {selectedUnit?.id && selectedUnit.side === side && !s.winner && (
+        <UnitHistory key={selectedUnit.id} s={s} unit={selectedUnit} locate={locate} />
+      )}
       {rounds.length > 0 && (
         <div className="combat-history">
           <b>近期实算</b>

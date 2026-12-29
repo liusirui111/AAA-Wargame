@@ -879,6 +879,8 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
             )}
             {tab === 'combat' && (
               <Engagements
+                key={JSON.stringify([room.code, id, side])}
+                selectedUnit={orders.own ? sel : undefined}
                 s={state}
                 side={side}
                 locate={closeUp}
