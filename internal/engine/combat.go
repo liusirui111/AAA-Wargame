@@ -151,11 +151,14 @@ func (shot shotResult) calculation(u *Unit, info BattleInfo, order fireOrder) st
 type hitReport struct {
 	total, dispersed, suppressed int
 	firing, shock, bridge        int
-	collapse                     bool
+	collapse, friendlyBarrage    bool
 }
 
 func (r hitReport) calculation(u *Unit, loss, fatigue int) string {
 	line := fmt.Sprintf("受击合计 %d，密集火力减伤 %d\n转为压制 %d，额外损失组织度 %d", r.total, r.dispersed, r.suppressed, 2*r.suppressed)
+	if r.friendlyBarrage {
+		line += "\n受到己方炮击波及，实际损失按本轮合计结算"
+	}
 	if r.collapse {
 		line += "\n触发溃退保护，组织度耗尽，限制本轮伤亡"
 	} else if u.Routed && len(u.Path) > 0 {
@@ -171,6 +174,7 @@ func (r hitReport) calculation(u *Unit, loss, fatigue int) string {
 
 func (s *State) battle(targets []int, arrivals map[int]bool) {
 	losses := make([]int, len(s.Units))
+	friendlyBarrage := make([]bool, len(s.Units))
 	direct := make([]int, len(s.Units))
 	sources := make([]int, len(s.Units))
 	volley := s.Minute%5 == 0
@@ -190,11 +194,19 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 			orders[i].fatigue = 4
 			for k := range s.Units {
 				v := &s.Units[k]
+				var hit int
 				switch s.distance(u.Aim, v.At) {
 				case 0:
-					losses[k] += s.strike(barrageCenterPower, u, v)
+					hit = s.strike(barrageCenterPower, u, v)
 				case 1:
-					losses[k] += s.strike(barrageRingPower, u, v)
+					hit = s.strike(barrageRingPower, u, v)
+				default:
+					continue
+				}
+				losses[k] += hit
+				// 只记录本轮己方炮击是否贡献了火力，不拆分合并结算后的伤亡。
+				if hit > 0 && u.Side == v.Side {
+					friendlyBarrage[k] = true
 				}
 			}
 			s.reportBarrage(u)
@@ -229,7 +241,10 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 		if losses[i] > 0 {
 			// 普通交火每轮受击损失两点组织，单轮超过十点伤亡的部分另计冲击。
 			// 这里先计入散开隐蔽前的伤亡压力，随后单独折算实际兵员损失。
-			report := hitReport{total: losses[i], firing: order.fatigue, shock: 2 + max(0, losses[i]-10)}
+			report := hitReport{
+				total: losses[i], firing: order.fatigue, shock: 2 + max(0, losses[i]-10),
+				friendlyBarrage: friendlyBarrage[i],
+			}
 			order.fatigue += report.shock
 			// 桥面狭窄，守军无处疏散，持续受火更容易失去组织。
 			if s.Cells[u.At].Terrain == "bridge" {

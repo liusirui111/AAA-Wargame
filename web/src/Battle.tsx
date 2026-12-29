@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { ArrivalJoin } from './ArrivalJoin'
 import { LayoutMenu, useBattleLayout } from './BattleLayout'
 import { gameUrl, WindowControl } from './Desktop'
@@ -44,7 +45,7 @@ import { StrategyButton, SurrenderDialog, VictoryPanel, VictoryScore, VoteBanner
 import type { Kind, Room, Unit, Side } from './types'
 import { CommandStrip, status, useOrders } from './Orders'
 import { ReportFilter } from './ReportFilter'
-import { ReportStamp } from './ReportStamp'
+import { ReportStamp, ReportCalculation } from './ReportStamp'
 import type { ReportCategory } from './map/reportFilter'
 import Replay, { useChronicle } from './Replay'
 import { playCue } from './sound'
@@ -169,6 +170,14 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     ? events.filter(event => event.category === reportCategory)
     : events
   const latestAt = events[0]?.at
+  // 新战报插到列表开头时，已展开的实算仍跟随原记录。
+  const reportCounts = new Map<string, number>()
+  const reportKeys = tab === 'events' ? [...visibleReports].reverse().map(event => {
+    const key = JSON.stringify([event.minute, event.at, event.from, event.category, event.text, event.calc])
+    const count = reportCounts.get(key) ?? 0
+    reportCounts.set(key, count + 1)
+    return key + count
+  }).reverse() : []
   const focus = (at: number, overview?: number[]) =>
     setCenter((c) => ({ at, overview, seq: (c?.seq ?? 0) + 1 }))
   const f = useFormation(room, side, orders, send, receipt, focus, notify)
@@ -940,9 +949,9 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               )}
             {tab === 'events' &&
               visibleReports.map((e, i) => (
+                <Fragment key={reportKeys[i]}>
                 <button
                   className="log"
-                  key={i}
                   disabled={e.at == null}
                   onClick={() => {
                     if (e.at != null) focus(e.at)
@@ -951,6 +960,8 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                   <ReportStamp minute={e.minute} theater={state.theater} locate={e.at != null} />
                   <p>{e.text}</p>
                 </button>
+                <ReportCalculation calc={e.calc} />
+                </Fragment>
               ))}
           </div>
           {arrival && !winner && (

@@ -43,3 +43,7 @@
     overflow: visible;
   }
 }
+
+.report-calculation { padding: 0 12px 6px; color:#dce5d5; font-size:12px; line-height:1.7; }
+.report-calculation summary { padding:5px 0; color:#e0c38b; cursor:pointer; }
+.report-calculation div { white-space:pre-wrap; overflow-wrap:anywhere; }

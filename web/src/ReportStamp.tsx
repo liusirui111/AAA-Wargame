@@ -23,3 +23,12 @@ export function ReportStamp({ minute, theater, locate, frameMinute }: Props) {
     </span>
   )
 }
+export function ReportCalculation({ calc }: { calc?: string }) {
+  if (!calc?.trim()) return null
+  return (
+    <details className="report-calculation">
+      <summary>战报实算</summary>
+      <div>{calc}</div>
+    </details>
+  )
+}

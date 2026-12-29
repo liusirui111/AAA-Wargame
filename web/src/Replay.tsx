@@ -3,7 +3,7 @@ import { ArrowLeft, BookOpen, Castle, Crosshair, Flag, Minus, Pause, Play, Plus,
 import { clock, coords, day, grounds } from './common'
 import MapView from './map/MapView'
 import { ReportFilter, type ReportCategory } from './ReportFilter'
-import { ReportStamp } from './ReportStamp'
+import { ReportStamp, ReportCalculation } from './ReportStamp'
 import { recentReports, REPORT_LIMIT } from './map/reportFilter'
 import { leadChanges } from './map/replayLead'
 import { lossInterval, peakLossIndex } from './map/replayLoss'
@@ -702,6 +702,7 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
                       locate={at != null && at >= 0 && at < frame.width * frame.height} frameMinute={frame.minute} />
                     <span>{event.text}</span>
                   </button>
+                  <ReportCalculation calc={event.calc} />
                 </li>
               })}
             </ol> : <p className="replay-empty">{category === 'all' ? '本段暂无战报' : '截至当前帧暂无此类战报'}</p>}
