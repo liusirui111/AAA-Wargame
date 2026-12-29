@@ -17,6 +17,7 @@ import {
   Truck,
 } from 'lucide-react'
 import MapView from './map/MapView'
+import { MarchHint } from './MarchHint'
 import { CombatBubbleLayer } from './Engagements'
 import type { CombatPin } from './map/combatSites'
 import MiniMap, { type ViewportBounds } from './MiniMap'
@@ -268,6 +269,10 @@ export function Board({
           {hoveredCell.sea ? (
             <small>陆军无法通行</small>
           ) : terrainHelp[hoveredCell.terrain] && <small>{terrainHelp[hoveredCell.terrain]}</small>}
+          {battle && !battle.winner && selectedId !== null && !terrainOnly && (!aimMode || aimMode === 'move') &&
+            !field?.drawing && !field?.box && !field?.proposal && (
+              <MarchHint state={battle} side={side} selectedId={selectedId} at={hovered} />
+            )}
         </div>
       )}
       <div className="preview-tools map-control-rail" role="group" aria-label="地图工具" data-folded={folded}>

@@ -588,3 +588,27 @@ button.staff-appoint:hover,
 .recruit-times :is(strong,thead,td:last-child) { color:#efd399 }
 .recruit-times small { display:block; color:#b7bfad }
 @media(max-width:440px) { .recruit-times table { font-size:12px } }
+
+.staff-patrol {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--dim);
+}
+.staff-patrol button {
+  min-height: 28px;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  color: var(--gold-hi);
+  font-size: inherit;
+}
+.staff-patrol button:hover,
+.staff-towns .staff-locate[aria-current=true] { background: #a37b3d22; }
+
+.staff-occupants { padding:0 8px 6px; font-size:12px; color:#d7dece; }
+.staff-occupants summary { padding:8px 0; color:#e5cb93; cursor:pointer; }
+.staff-occupants p { margin:0 0 5px; line-height:1.55; }
+.staff-occupants button { display:flex; align-items:center; justify-content:space-between; gap:5px; width:100%; min-height:34px; text-align:left; border-top:1px solid var(--line); }
+.staff-occupants span { overflow-wrap:anywhere; }
+.staff-occupants small { flex:none; white-space:nowrap; color:#e5cb93; }

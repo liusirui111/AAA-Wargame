@@ -1,6 +1,7 @@
+import { musterOccupants } from './map/musterOccupants'
 import { createPortal } from 'react-dom'
 import { recruitEstimates } from './map/recruitEstimate'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Building2, ChevronRight, Flag, Medal, Package, Search, Shield, Swords, X } from 'lucide-react'
 import { coords, grounds, Modal } from './common'
 import type { Army, Cell, Kind, Side, State, Unit } from './types'
@@ -352,6 +353,7 @@ export function TownList({
 }) {
   const [query, setQuery] = useState('')
   const [chosen, setFilter] = useState<TownFilter>('all')
+  const [patrolAt, setPatrolAt] = useState<number | null>(null)
   const [queueOpen, setQueueOpen] = useState(false)
   const filter = state.winner && chosen === 'adjacent' ? 'all' : chosen
   const defenseAt = objectiveDefense(state, side)
@@ -382,6 +384,18 @@ export function TownList({
     return true
   })
 
+  // 轮巡跟随据点格号，排序变化只更新序号。离开结果集时清空记录，不自动移动镜头。
+  const patrol = !queueOpen && filter === 'adjacent'
+  const index = patrol ? shown.findIndex(o => o.at === patrolAt) : -1
+  useEffect(() => {
+    if (index < 0 && patrolAt !== null) setPatrolAt(null)
+  }, [index, patrolAt])
+  function locate(at: number) {
+    if (patrol) setPatrolAt(at)
+    focus(at)
+  }
+  const previous = shown[index <= 0 ? shown.length - 1 : index - 1]
+  const next = shown[index + 1] ?? shown[0]
   return (
     <div className="staff-towns">
       <div className="staff-town-controls">
@@ -398,9 +412,18 @@ export function TownList({
               </button>
             ))}
           </div>
-          <small className="staff-town-count" role="status">{queueOpen
+          {patrol && shown.length > 0 ? (
+            <div className="staff-patrol" role="group" aria-label="邻敌据点轮巡"
+              onKeyDown={e => { if (e.code === 'Space') e.stopPropagation() }}>
+              {shown.length > 1 && <button type="button" title={'定位' + previous.name}
+                onClick={() => locate(previous.at)}>上一处</button>}
+              <span role="status">轮巡 {index + 1} / {shown.length}</span>
+              <button type="button" title={'定位' + next.name}
+                onClick={() => locate(next.at)}>{shown.length === 1 ? '定位据点' : '下一处'}</button>
+            </div>
+          ) : <small className="staff-town-count" role="status">{queueOpen
             ? '待部署优先 · 再点训练队列返回'
-            : shown.length + ' / ' + objectives.length + ' 个据点'}</small>
+            : shown.length + ' / ' + objectives.length + ' 个据点'}</small>}
       </div>
       {(queueOpen || objectives.some(o => o.cell.terrain === 'town')) && (
         <div className="staff-muster-summary">
@@ -419,6 +442,7 @@ export function TownList({
       {shown.length ? (
         <ul className="staff-objectives">
           {shown.map(({ at, cell, name, ownTown, defense }) => {
+            const occupants = queueOpen ? musterOccupants(state, side, at) : []
             const Icon = cell.terrain === 'town' ? Building2 : Flag
             return (
               <li key={at} className="staff-objective" data-own-town={ownTown}>
@@ -427,7 +451,8 @@ export function TownList({
                   className="staff-locate"
                   aria-label={'定位' + name}
                   title={'定位' + name}
-                  onClick={() => focus(at)}
+                  aria-current={index >= 0 && patrolAt === at ? true : undefined}
+                  onClick={() => locate(at)}
                 >
                   <span className="staff-town-sign">
                     <Icon size={17} aria-hidden="true" />
@@ -459,6 +484,18 @@ export function TownList({
                 </button>
                 {ownTown && (
                   <MusterAction at={at} name={name} info={status(at, ownTown)} recruit={recruit} receipt={receipt} rally={rally} />
+                )}
+                {occupants.length > 0 && (
+                  <details className="staff-occupants" key={status(at, ownTown).record?.until}
+                    onKeyDown={e => { if (e.code === 'Space') e.stopPropagation() }}>
+                    <summary>查看占位友军 · {occupants.length}</summary>
+                    <p>仅定位城内和周边部署格的友军。腾空后仍需满足部署条件。</p>
+                    {occupants.map(u => (
+                      <button type="button" key={u.id} onClick={() => focus(u.at)}>
+                        <span>{u.name}</span><small>{u.at === at ? '城内' : '邻格'} · {coords(u.at, state.width)}</small>
+                      </button>
+                    ))}
+                  </details>
                 )}
               </li>
             )

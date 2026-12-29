@@ -1,0 +1,66 @@
+.preview-hover .march-hint {
+  border-top: 1px solid #d9cb984a;
+  padding-top: 3px;
+  color: #e1d4b7;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.march-hint b {
+  margin-right: 4px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.march-hint b[data-selected=true] {
+  color: #ffda88;
+  font-weight: 700;
+}
+/* 矮地图下方是工具栏，借用右上角空白，暂停时给提示牌留一行。 */
+@container preview-map (max-height: 260px) {
+  .preview-board .preview-hover:has(.march-hint) {
+    top: 5px;
+    left: 5px;
+    padding: 3px 4px;
+    line-height: 1.25;
+    font-size: 11px;
+    display: block;
+    max-width: min(46cqw, 180px);
+  }
+  .preview-hover:has(.march-hint) > :is(span, small:not(.march-hint)) {
+    display: inline;
+    margin-right: 4px;
+  }
+  .preview-hover .march-hint {
+    position: absolute;
+    left: calc(100cqw - 12px);
+    transform: translateX(-100%);
+    top: 0;
+    white-space: nowrap;
+    padding: 3px 4px;
+    background: #10221df2;
+    border-top: 0;
+    border-left: 2px solid #b89b62;
+    line-height: 1.3;
+  }
+  .map-frame:has(.pause-tag, .wide-score) .march-hint { top: 36px; }
+}
+@container preview-map (max-height: 170px) {
+  .preview-board .preview-hover:has(.march-hint) {
+    top: 2px;
+    padding-block: 2px;
+    max-width: min(180px, calc(100cqw - 142px));
+    line-height: 1.1;
+  }
+  .map-frame:has(.pause-tag) .preview-hover:has(.march-hint) {
+    max-width: calc(100cqw - 148px);
+  }
+  .preview-hover:has(.march-hint) > :is(span, small:not(.march-hint)) {
+    font-size: 11px;
+    margin-right: 2px;
+  }
+}
+@media (orientation: landscape) and (min-width: 560px) {
+  @container preview-map (max-height: 260px) {
+    .map-frame:has(.pause-tag) .preview-hover:has(.march-hint) { max-width: calc(50cqw - 78px); }
+    .map-frame:has(.pause-tag):not(:has(.wide-score)) .march-hint { top: 0; }
+  }
+}
