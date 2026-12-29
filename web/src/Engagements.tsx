@@ -42,9 +42,9 @@ function useCombatReports({ s, side, locate }: CombatProps) {
   if (defending) own.push(defending)
   // 只关联仍在发射格、战报名号也相符的己方射手，避免把接替驻军当成上一轮的炮手。
   for (const event of round?.reports ?? []) {
-    if (event.from == null) continue
-    const source = s.units.find(u => u.side === side && u.at === event.from &&
-      event.text === u.name + (fireKind(event) === 'barrage' ? '完成区域炮击。' : '向目视敌军开火。'))
+    // 战报名号只认服务端明确记录的部队编号，旧记录缺号时不据名称或位置补认射手。
+    if (event.category !== 'combat' || event.from == null || !event.unitId) continue
+    const source = s.units.find(u => u.side === side && u.id === event.unitId && u.at === event.from)
     if (source && !own.includes(source)) own.push(source)
   }
   const detail = at != null && createPortal(
@@ -62,7 +62,7 @@ function useCombatReports({ s, side, locate }: CombatProps) {
             <b>我方</b>
             <span>{own.length ? own.map((u) => (
               <span key={u.id}>{u.name} · {kinds[u.kind]} · 兵力 {u.hp}</span>
-            )) : '当前无参战部队'}</span>
+            )) : '当前无可确认的参战部队'}</span>
           </div>
           <div><b>敌方</b><span>{knownEnemy(s, side, at)}
             {round?.reports.some(r => fireKind(r) === 'hit') && <span>战报未确认来火部队</span>}

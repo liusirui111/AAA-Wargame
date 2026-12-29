@@ -1,6 +1,8 @@
 import { checkDraft } from './model.ts'
 import type { Scenario } from '../types'
 
+export type DraftReceipt = { key: string; raw: string; scenario: Scenario } | null
+
 const prefix = 'front1914.editor.local.v1.'
 export type Draft = { key: string; raw: string; saved: number; scenario: Scenario }
 
@@ -14,8 +16,9 @@ export function saveDraft(storage: Storage, key: string, scenario: Scenario) {
   const checked = checkDraft(scenario)
   if ('message' in checked) return checked
   const saved = Date.now()
-  storage.setItem(key, JSON.stringify({ saved, scenario: checked.scenario }))
-  return { saved }
+  const raw = JSON.stringify({ saved, scenario: checked.scenario })
+  storage.setItem(key, raw)
+  return { saved, raw }
 }
 
 // 只清理用户刚确认的版本，其他标签页改写后必须重新选择。

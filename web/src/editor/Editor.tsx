@@ -9,6 +9,7 @@ import { begin, change, checkMap, describeCell, paint, type Tool } from './model
 import Tools, { toolName } from './Tools'
 import EditorDialog, { type DialogMode } from './EditorDialog'
 import './editor.css'
+import type { DraftReceipt } from './localDraft'
 import LocalDrafts from './LocalDrafts'
 
 interface Props {
@@ -32,6 +33,7 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
   const { present: scenario, past, future } = history
   const start = useRef(scenario)
   const file = useRef<HTMLInputElement>(null)
+  const [receipt, report] = useState<DraftReceipt>(null)
   const [dialog, setDialog] = useState<DialogMode | null>(null)
   const [selectedTool, setBrush] = useState<Tool>({ type: 'terrain', terrain: 'plain' })
   const brush: Tool = selectedTool
@@ -134,7 +136,7 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
           <button type="button" aria-label="导出" title="导出 JSON 地图" onClick={() => submit('export')}>
             <Download /><span>导出</span>
           </button>
-          <LocalDrafts scenario={scenario} restore={replaceMap} notify={notify} />
+          <LocalDrafts report={report} scenario={scenario} restore={replaceMap} notify={notify} />
         </nav>
         <button type="button" className="editor-use" onClick={() => submit('use')}><Check />使用此地图</button>
       </header>
@@ -166,7 +168,7 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
       </section>
       <Tools scenario={scenario} brush={brush} choose={setBrush} locate={locate} rename={() => setDialog({ mode: 'rename' })}
         rules={() => setDialog({ mode: 'rules' })} />
-      {dialog && <EditorDialog dialog={dialog} scenario={scenario} close={() => setDialog(null)}
+      {dialog && <EditorDialog receipt={receipt} dialog={dialog} scenario={scenario} close={() => setDialog(null)}
         save={dialog.mode === 'new' ? replaceMap : update} leave={onClose} />}
     </div>
   )

@@ -3,13 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Archive } from 'lucide-react'
 import { Modal } from '../common'
 import type { Scenario } from '../types'
-import { deleteDraft, type Draft, newSlot, readDrafts, saveDraft } from './localDraft'
+import { deleteDraft, type DraftReceipt, type Draft, newSlot, readDrafts, saveDraft } from './localDraft'
 import { readiness } from './model'
 import './local-drafts.css'
 
-type Props = { scenario: Scenario; restore: (s: Scenario) => void; notify: (text: string) => void }
+type Props = { report: (receipt: DraftReceipt) => void; scenario: Scenario; restore: (s: Scenario) => void; notify: (text: string) => void }
 
-export default function LocalDrafts({ scenario, restore, notify }: Props) {
+export default function LocalDrafts({ report, scenario, restore, notify }: Props) {
   const slot = useRef<string | null>(null)
   const last = useRef(scenario)
   const [problem, setProblem] = useState('')
@@ -40,6 +40,7 @@ export default function LocalDrafts({ scenario, restore, notify }: Props) {
       slot.current ??= newSlot()
       const result = saveDraft(localStorage, slot.current, scenario)
       if ('message' in result) return fail('草稿未保存。' + result.message)
+      report({ key: slot.current, raw: result.raw, scenario })
       last.current = scenario
       setProblem('')
       return true
@@ -84,6 +85,7 @@ export default function LocalDrafts({ scenario, restore, notify }: Props) {
             slot.current = null
             last.current = d.scenario
             setProblem('')
+            report(d)
             restore(d.scenario)
             show(null)
             notify('已恢复草稿，撤销可返回原图。')

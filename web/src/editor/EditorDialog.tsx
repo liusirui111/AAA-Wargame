@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import type { DraftReceipt } from './localDraft'
 import { X } from 'lucide-react'
 import type { Scenario, Side } from '../types'
 import {
@@ -9,6 +10,7 @@ import {
 export type DialogMode = { mode: 'new' | 'rename' | 'leave' | 'rules' } | { mode: 'place' | 'objective'; at: number }
 
 interface Props {
+  receipt: DraftReceipt
   dialog: DialogMode
   scenario: Scenario
   close: () => void
@@ -18,13 +20,25 @@ interface Props {
 
 const titles = {
   new: '新建空白地图', rename: '修改地图名称', place: '编辑地名',
-  leave: '放弃本次编辑？', rules: '胜利规则', objective: '据点设置',
+  leave: '返回大厅？', rules: '胜利规则', objective: '据点设置',
 }
 
-export default function EditorDialog({ dialog, scenario, close, save, leave }: Props) {
+export default function EditorDialog({ receipt, dialog, scenario, close, save, leave }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const [error, setError] = useState('')
   const { mode } = dialog
+  function draftStatus() {
+    if (mode !== 'leave' || receipt?.scenario !== scenario) return 'failed'
+    try { return localStorage.getItem(receipt.key) === receipt.raw ? 'saved' : 'changed' }
+    catch { return 'unknown' }
+  }
+  const [status, setStatus] = useState(draftStatus)
+  useEffect(() => {
+    if (mode !== 'leave') return
+    const refresh = () => setStatus(draftStatus())
+    window.addEventListener('storage', refresh)
+    return () => window.removeEventListener('storage', refresh)
+  }, [mode, receipt, scenario])
   const [text, setText] = useState(mode === 'place' ? scenario.cells[dialog.at].name ?? ''
     : mode === 'rename' ? scenario.name : '新地图')
   const [scoring, setScoring] = useState(!!scenario.victoryTarget || scenario.theater === 'east')
@@ -47,6 +61,9 @@ export default function EditorDialog({ dialog, scenario, close, save, leave }: P
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (mode === 'leave') {
+      // 确认前再核对，避免其他标签页刚刚移除草稿。
+      const latest = draftStatus()
+      if (latest !== status) return setStatus(latest)
       leave()
       return
     }
@@ -102,7 +119,10 @@ export default function EditorDialog({ dialog, scenario, close, save, leave }: P
           <h2>{titles[mode]}</h2>
           <button type="button" aria-label="关闭" onClick={close}><X /></button>
         </header>
-        {mode === 'leave' && <p>返回后，尚未使用的修改会丢失。要保留地图，请继续编辑并选择「使用此地图」或「导出」。</p>}
+        {mode === 'leave' && <p aria-live="polite">{status === 'saved'
+          ? '当前修改已保存为本机草稿。下次进入编辑器可从「草稿」恢复，尚未用于战役。'
+          : (status === 'changed' ? '对应草稿已删除或更改。' : status === 'unknown' ? '无法核实本机草稿。' : '当前修改未保存到草稿。')
+            + '返回可能丢失修改。请继续编辑，在「草稿」中选择「保存当前草稿」。'}</p>}
         {mode === 'rules' && overview && <>
           <label>胜利模式
             <select value={scoring ? 'points' : 'classic'} onChange={e => {
@@ -184,7 +204,7 @@ export default function EditorDialog({ dialog, scenario, close, save, leave }: P
         {error && <p role="alert">{error}</p>}
         <footer>
           <button type="button" onClick={close}>{mode === 'leave' ? '继续编辑' : '取消'}</button>
-          <button type="submit">{mode === 'leave' ? '放弃并返回' : mode === 'new' ? '新建地图' : '保存'}</button>
+          <button type="submit">{mode === 'leave' ? (status === 'saved' ? '返回大厅' : '放弃并返回') : mode === 'new' ? '新建地图' : '保存'}</button>
         </footer>
       </form>
     </dialog>
