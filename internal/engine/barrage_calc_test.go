@@ -79,9 +79,11 @@ func TestBarrageCalcImpactVision(t *testing.T) {
 			for _, e := range s.ViewFor("blue").Events {
 				if e.Text == "蓝军完成区域炮击。" {
 					completed++
-					if e.Minute != 8 || e.At == nil || *e.At != 4 {
-						t.Fatalf("Invalid impact coordinates: %+v", e)
+					if e.Category != "combat" || e.Minute != 8 || e.At == nil || *e.At != 4 {
+						t.Fatalf("Invalid impact report: %+v", e)
 					}
+				} else if e.Category == "combat" {
+					t.Fatalf("Unexpected combat report before impact: %+v", e)
 				}
 				if tc.after == 16 && (e.Calc != "" || e.From != nil) {
 					t.Fatalf("Blind or cancelled barrage exposed fire data: %+v", e)

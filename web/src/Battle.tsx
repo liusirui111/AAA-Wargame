@@ -40,6 +40,8 @@ import { factionFor, goalSummary, resolveSettlement, sectorFor, sectorsFor, situ
 import { StrategyButton, SurrenderDialog, VictoryPanel, VictoryScore, VoteBanner, surrenderStatus } from './VictoryPanel'
 import type { Kind, Room, Unit, Side } from './types'
 import { CommandStrip, status, useOrders } from './Orders'
+import { ReportFilter } from './ReportFilter'
+import type { ReportCategory } from './map/reportFilter'
 import Replay, { useChronicle } from './Replay'
 import { playCue } from './sound'
 import type { Command, Receipt } from './session'
@@ -108,6 +110,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     const front = units.find((u) => u.side === side && sectorFor(state, u.at) === 1)
     return front ? { at: front.at, seq: 1 } : null
   })
+  const [reportCategory, setReportCategory] = useState<ReportCategory>('all')
   const [tab, setTab] = useState<'army' | 'events' | 'goals' | 'intel' | 'hq' | 'combat'>(
     state.name === '桥头反击战' && state.battles?.length ? 'combat' : 'army',
   )
@@ -157,6 +160,9 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   const blue = goals.filter((c) => c.owner === 'blue').length
   const red = goals.filter((c) => c.owner === 'red').length
   const events = [...(state.events ?? [])].reverse()
+  const visibleReports = tab === 'events' && reportCategory !== 'all'
+    ? events.filter(event => event.category === reportCategory)
+    : events
   const latestAt = events[0]?.at
   const focus = (at: number, overview?: number[]) =>
     setCenter((c) => ({ at, overview, seq: (c?.seq ?? 0) + 1 }))
@@ -769,7 +775,8 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               </button>
             </div>
           )}
-          <div className="scroll-area" key={tab === 'army' ? tab + sector + kindFilter + condition + rank : tab}>
+          {tab === 'events' && <ReportFilter value={reportCategory} onChange={setReportCategory} />}
+          <div className="scroll-area" key={tab === 'army' ? tab + sector + kindFilter + condition + rank : tab === 'events' ? tab + reportCategory : tab}>
             {tab === 'army' && !visibleArmy.length && (
               <p className="unit-empty">{sectorUnits.length ? '没有符合条件的部队，可重置筛选。' : sector ? '本区暂无部队。' : '暂无部队。'}</p>
             )}
@@ -886,7 +893,11 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               </>
             )}
             {tab === 'events' &&
-              events.map((e, i) => (
+              !visibleReports.length && (
+                <p className="unit-empty" role="status">{reportCategory === 'all' ? '暂无战报。' : '该分类暂无战报。'}</p>
+              )}
+            {tab === 'events' &&
+              visibleReports.map((e, i) => (
                 <button
                   className="log"
                   key={i}
@@ -919,7 +930,10 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
           )}
           {panels.latest && tab !== 'events' && tab !== 'hq' && tab !== 'combat' && events[0] && (
             <div className="latest-strip">
-              <button className="latest" onClick={() => setTab('events')}>
+              <button className="latest" onClick={() => {
+                setReportCategory('all')
+                setTab('events')
+              }}>
                 <Radio size={17} />
                 <span>{events[0].text}</span>
               </button>

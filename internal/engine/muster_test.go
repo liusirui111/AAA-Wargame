@@ -151,6 +151,9 @@ func TestMusterBlockedAndReleased(t *testing.T) {
 	if len(s.Units) != 3 || s.Units[2].At != 8 || len(s.Musters) != 0 {
 		t.Fatal("Delayed reinforcement failed to deploy into an open neighbor")
 	}
+	// 开训、等待和最终部署仍各自产生一条战报，部署位置跟随实际落点。
+	checkReportLocations(t, s, "blue", "recruit", 0, 0, 8)
+	checkReportLocations(t, s, "red", "recruit")
 	startMuster(t, s, "blue", 0)
 }
 

@@ -226,6 +226,16 @@ func ValidateState(s *State) error {
 		if e.Audience != "" && e.Audience != "blue" && e.Audience != "red" && e.Audience != "private" {
 			return errors.New("Invalid event audience")
 		}
+		// 旧战报和未分类消息不补分类。战斗与征兵明细不能作为公共消息载入。
+		switch e.Category {
+		case "", eventObjective:
+		case eventCombat, eventRecruit:
+			if e.Audience == "" {
+				return errors.New("Invalid event audience")
+			}
+		default:
+			return errors.New("Invalid event category")
+		}
 		counts[e.Audience]++
 		if e.From != nil && ((e.Audience != "blue" && e.Audience != "red") || e.At == nil || *e.From < 0 || *e.From >= len(s.Cells) || *e.From == *e.At) {
 			return errors.New("Invalid fire event")

@@ -397,6 +397,15 @@
   line-height: 1.65;
   font-size: 13px;
 }
+.dispatch > .report-filter {
+  flex: none;
+  margin: 5px 8px;
+}
+.dispatch .log p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dispatch .log :is(time, svg) { flex: none; }
 .log time {
   font:
     14px Georgia,

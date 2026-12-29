@@ -145,7 +145,14 @@ export interface State extends Scenario {
   holdMinutes: number
   minute: number
   winner: Side | 'draw' | ''
-  events: { minute: number; text: string; at?: number; from?: number; calc?: string }[] | null
+  events: {
+    minute: number
+    text: string
+    at?: number
+    from?: number
+    calc?: string
+    category?: 'combat' | 'recruit' | 'objective'
+  }[] | null
 }
 export interface MapProps {
   terrainOnly?: boolean

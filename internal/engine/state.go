@@ -103,7 +103,11 @@ func (s *State) reportSide(side, format string, args ...any) {
 }
 
 func (s *State) reportAt(side string, at int, format string, args ...any) {
-	s.addEvent(Event{Minute: s.Minute, Audience: side, At: &at, Text: fmt.Sprintf(format, args...)})
+	s.reportCategoryAt(side, at, "", format, args...)
+}
+
+func (s *State) reportCategoryAt(side string, at int, category, format string, args ...any) {
+	s.addEvent(Event{Minute: s.Minute, Audience: side, Category: category, At: &at, Text: fmt.Sprintf(format, args...)})
 }
 
 // 各阵营和全局公告独立保留，敌方私有消息不能挤掉己方历史战报。
@@ -301,9 +305,9 @@ func (s *State) capture() {
 		}
 		c.Owner = u.Side
 		if c.Name != "" {
-			s.reportAt("", u.At, "%s占领了%s。", s.sideName(u.Side), c.Name)
+			s.reportCategoryAt("", u.At, eventObjective, "%s占领了%s。", s.sideName(u.Side), c.Name)
 		} else {
-			s.reportAt("", u.At, "%s占领了第%d号据点。", s.sideName(u.Side), u.At)
+			s.reportCategoryAt("", u.At, eventObjective, "%s占领了第%d号据点。", s.sideName(u.Side), u.At)
 		}
 	}
 }

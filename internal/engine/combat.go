@@ -67,7 +67,7 @@ const (
 
 func (s *State) reportBarrage(u *Unit) {
 	from, at := u.At, u.Aim
-	event := Event{Minute: s.Minute, Audience: u.Side, At: &at, Text: u.Name + "完成区域炮击。"}
+	event := Event{Minute: s.Minute, Audience: u.Side, Category: eventCombat, At: &at, Text: u.Name + "完成区域炮击。"}
 	// 自动炮击已在开火前复核视野。手动炮击按此刻的落点视野判定，不沿用瞄准时的情报。
 	if u.AutoAim || s.Vision(u.Side)[at] {
 		// 始终按空格试算，只取中心地形，不读取覆盖范围内的驻军、工事或伤亡。
@@ -211,7 +211,7 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 		sources[j]++
 		losses[j] += shot.hit
 		from, at := u.At, v.At
-		s.addEvent(Event{Minute: s.Minute, Audience: u.Side, From: &from, At: &at, Text: u.Name + "向目视敌军开火。", Calc: shot.calculation(u, info, order)})
+		s.addEvent(Event{Minute: s.Minute, Audience: u.Side, Category: eventCombat, From: &from, At: &at, Text: u.Name + "向目视敌军开火。", Calc: shot.calculation(u, info, order)})
 	}
 	survivors := s.Units[:0]
 	broken := false
@@ -258,7 +258,7 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 				loss = min(loss, 50, u.HP-5)
 			}
 			at, actual := u.At, min(loss, u.HP)
-			s.addEvent(Event{Minute: s.Minute, Audience: u.Side, At: &at,
+			s.addEvent(Event{Minute: s.Minute, Audience: u.Side, Category: eventCombat, At: &at,
 				Text: fmt.Sprintf("%s遭受火力打击，损失%d点兵力。", u.Name, actual),
 				Calc: report.calculation(&u, actual, order.fatigue)})
 			u.HP -= loss
@@ -276,7 +276,7 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 			}
 		}
 		if u.HP <= 0 {
-			s.reportAt(u.Side, u.At, "%s被歼灭。", u.Name)
+			s.reportCategoryAt(u.Side, u.At, eventCombat, "%s被歼灭。", u.Name)
 			continue
 		}
 		u.Disruption = min(100, u.Disruption+order.fatigue)

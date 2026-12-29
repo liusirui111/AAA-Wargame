@@ -47,8 +47,16 @@ type Scenario struct {
 	Cells         []Cell `json:"cells"`
 	Units         []Unit `json:"units"`
 }
+
+const (
+	eventCombat    = "combat"
+	eventRecruit   = "recruit"
+	eventObjective = "objective"
+)
+
 type Event struct {
 	Audience string `json:"audience,omitempty"`
+	Category string `json:"category,omitempty"`
 	From     *int   `json:"from,omitempty"`
 	At       *int   `json:"at,omitempty"`
 	Minute   int    `json:"minute"`

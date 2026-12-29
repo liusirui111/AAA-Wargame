@@ -120,7 +120,7 @@ func (s *State) recruit(side string, at int, kind string) error {
 	s.Musters = append(s.Musters, Muster{
 		Side: side, At: at, Kind: kind, Until: s.Minute + spec.minutes, ReadyAt: s.Minute + musterCooldown,
 	})
-	s.reportAt(side, at, "城镇开始征兵，预计%d分钟后完成%s训练。", spec.minutes, spec.name)
+	s.reportCategoryAt(side, at, eventRecruit, "城镇开始征兵，预计%d分钟后完成%s训练。", spec.minutes, spec.name)
 	return nil
 }
 
@@ -183,7 +183,7 @@ func (s *State) resolveMusters() {
 	for _, m := range s.Musters {
 		if !s.ownsMusterTown(m.Side, m.At) {
 			if m.Until != 0 {
-				s.reportAt(m.Side, m.At, "城镇失守，征兵取消。")
+				s.reportCategoryAt(m.Side, m.At, eventRecruit, "城镇失守，征兵取消。")
 			}
 			continue
 		}
@@ -196,10 +196,10 @@ func (s *State) resolveMusters() {
 					ID: s.musterID(m, number), Name: name, Side: m.Side, Kind: spec.kind,
 					At: at, HP: 70, Morale: 75, Supply: 80, AutoBarrage: spec.kind == "artillery",
 				})
-				s.reportAt(m.Side, at, "%s完成训练，已部署。", name)
+				s.reportCategoryAt(m.Side, at, eventRecruit, "%s完成训练，已部署。", name)
 				m.Until = 0
 			} else if m.Until == s.Minute {
-				s.reportAt(m.Side, m.At, "%s已完成训练，等待部署。", spec.name)
+				s.reportCategoryAt(m.Side, m.At, eventRecruit, "%s已完成训练，等待部署。", spec.name)
 			}
 		}
 		if m.Until != 0 || s.Minute < m.ReadyAt {

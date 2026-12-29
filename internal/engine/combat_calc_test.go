@@ -18,6 +18,9 @@ func combatDetail(t *testing.T, s *State, side string, minute, at int, shot bool
 	if len(matches) != 1 || !strings.Contains(matches[0].Calc, "\n") {
 		t.Fatalf("Expected one private calculation at %d for %s, got %+v", at, side, matches)
 	}
+	if matches[0].Category != "combat" {
+		t.Fatalf("Unclassified combat calculation: %+v", matches[0])
+	}
 	for _, part := range parts {
 		if !strings.Contains(matches[0].Calc, part) {
 			t.Fatalf("Missing %q in %q", part, matches[0].Calc)

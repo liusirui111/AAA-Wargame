@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, BookOpen, Castle, Crosshair, Flag, Minus, Pause, Play, Plus, ScanLine, SkipBack, SkipForward } from 'lucide-react'
 import { clock, coords, day, grounds } from './common'
 import MapView from './map/MapView'
+import { ReportFilter, type ReportCategory } from './ReportFilter'
+import { recentReports, REPORT_LIMIT } from './map/reportFilter'
 import type { Army, Cell, MapProps, Room, Side, State, Unit } from './types'
 import { cityName, factionFor, pointsFor, resolveSettlement, situation } from './victory'
 import './replay.css'
@@ -19,7 +21,6 @@ export interface Frame {
 
 const FRAME_LIMIT = 180
 const SAMPLE_MINUTES = 5
-const REPORT_LIMIT = 24
 const FRAME_REPORT_LIMIT = 128
 const ROUTE_BYTES_LIMIT = 12 * 1024 * 1024
 const SIDES: Side[] = ['blue', 'red']
@@ -263,7 +264,7 @@ function limitFrames(frames: RecordedFrame[]) {
 }
 
 function reportKey(event: Report) {
-  return JSON.stringify([event.text, event.at, event.from])
+  return JSON.stringify([event.text, event.at, event.from, event.category])
 }
 
 function newReports(previous: State | undefined, current: State): Report[] {
@@ -341,17 +342,6 @@ function phases(frames: Frame[], side: Side) {
     if (groups.at(-1)?.label !== label) groups.push({ label, index })
   }
   return groups
-}
-
-function recentReports(frames: Frame[], index: number) {
-  const reports: { event: Report; frameIndex: number; key: string }[] = []
-  for (let frameIndex = index; frameIndex >= 0 && reports.length < REPORT_LIMIT; frameIndex--) {
-    const { events } = frames[frameIndex]
-    for (let i = events.length - 1; i >= 0 && reports.length < REPORT_LIMIT; i--) {
-      reports.push({ event: events[i], frameIndex, key: `${frameIndex}-${i}` })
-    }
-  }
-  return reports
 }
 
 function Forces({ state, first, side }: { state: Snapshot; first: Snapshot; side: Side }) {
@@ -529,7 +519,8 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
   const segments = useMemo(() => phases(frames, side), [frames, side])
   const armyChanges = useMemo(() => frames.flatMap((frame, at) => frame.armyChanged ? [at] : []), [frames])
   const phase = segments.filter((segment) => segment.index <= index).at(-1)
-  const reports = recentReports(frames, index)
+  const [category, setCategory] = useState<ReportCategory>('all')
+  const reports = useMemo(() => recentReports(frames, index, category), [frames, index, category])
   const final = !!state.winner
   const names = factionFor(state)
   const result = state.winner === 'draw' ? '平局' : state.winner
@@ -639,7 +630,8 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
           }} />
           <section className="replay-reports" aria-labelledby="replay-reports-title">
             <header><h2 id="replay-reports-title"><BookOpen size={15} /> 战报</h2><small>截至当前帧 · 最近 {REPORT_LIMIT} 条</small></header>
-            {reports.length ? <ol>
+            <ReportFilter value={category} onChange={setCategory} />
+            {reports.length ? <ol key={category}>
               {reports.map(({ event, frameIndex, key }) => {
                 const at = event.at
                 return <li key={key}>
@@ -652,7 +644,7 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
                   </button>
                 </li>
               })}
-            </ol> : <p className="replay-empty">本段暂无战报</p>}
+            </ol> : <p className="replay-empty">{category === 'all' ? '本段暂无战报' : '截至当前帧暂无此类战报'}</p>}
           </section>
         </aside>
       </div>
