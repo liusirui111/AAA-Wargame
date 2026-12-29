@@ -1,6 +1,7 @@
 import { Container, Sprite, Texture, TilingSprite, type Application } from 'pixi.js'
 import type { FieldOrders, MapProps, Unit } from '../types'
 import { Camera } from './camera'
+import { combatSites, projectCombat, type CombatPin, type CombatSite } from './combatSites'
 import { strategicNames, type LabelBox } from './strategicNames'
 import { countryside, sheet, Topography } from './cartography'
 import { boundary, center, STEP } from './geometry'
@@ -80,9 +81,23 @@ export class MapScene {
   private spacing = 0
   private lastView = ''
   private queued = 0
+  private previousView?: ReturnType<Camera['viewpoint']>
+
+  returnToView() {
+    if (!this.previousView) return
+    this.camera.restore(this.previousView)
+    this.previousView = undefined
+    this.onHistory?.(false)
+    this.invalidate()
+  }
+
   private focusSeq?: number
   private effects: Effect[] = []
   private shots: Shot[] = []
+  private sites: CombatSite[] = []
+  private lastCombatMinute?: number
+  private pins: CombatPin[] = []
+  private pinExpiry?: number
   private supply?: SupplyEstimate
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   private models = new MiniatureSet()
@@ -91,6 +106,8 @@ export class MapScene {
     private app: Application,
     private host: HTMLDivElement,
     private props: MapProps,
+    private onHistory?: (available: boolean) => void,
+    private onCombatPins?: (pins: CombatPin[]) => void,
   ) {
     this.intel = observation(props)
     if (this.intel.state) this.models.load(props.scenario.theater, this.invalidate)
@@ -134,8 +151,14 @@ export class MapScene {
       keys()
       pointer()
     }
-    this.observer = new ResizeObserver(() => this.resize())
+    this.observer = new ResizeObserver(() => {
+      this.resize()
+      if (this.sites.length) this.invalidate()
+    })
     this.observer.observe(host)
+    if (onCombatPins) {
+      host.parentElement?.querySelectorAll('.preview-tools, .preview-map-dock').forEach(el => this.observer.observe(el))
+    }
     this.resize()
   }
 
@@ -188,6 +211,8 @@ export class MapScene {
     const { focus, scenario } = this.props
     if (!focus || focus.seq === this.focusSeq) return
     this.focusSeq = focus.seq
+    // 只记录明确的定位命令，小地图拖动、平移和战况推送均不写入。
+    const before = this.onHistory && focus.action === 'locate' ? this.camera.viewpoint() : null
     this.camera.stopZoom()
     if (focus.action === 'reset') this.camera.reset()
     if (focus.closeUp) this.camera.zoom(clamp(this.camera.width / 9, 100, 146) / this.camera.spacing)
@@ -215,6 +240,13 @@ export class MapScene {
       } else this.camera.centerOn(destination)
       this.effects.push({ at: focus.at, type: 'focus', start: performance.now() })
     }
+    if (before) {
+      const after = this.camera.viewpoint()
+      if (Math.hypot(before.x - after.x, before.y - after.y, before.zoom - after.zoom) > 1e-7) {
+        this.previousView = before
+        this.onHistory?.(true)
+      }
+    }
     if (focus.action === 'in') this.camera.zoom(1.25)
     if (focus.action === 'out') this.camera.zoom(0.8)
     this.invalidate()
@@ -224,6 +256,11 @@ export class MapScene {
     const prev = this.props
     const wasBattle = !!this.intel.state && !this.intel.state.winner
     const theaterChanged = prev.scenario.theater !== next.scenario.theater
+    if (this.previousView && (theaterChanged || prev.side !== next.side ||
+      prev.scenario.width !== next.scenario.width || prev.scenario.height !== next.scenario.height)) {
+      this.previousView = undefined
+      this.onHistory?.(false)
+    }
     const oldOrders = this.orders
     this.props = next
     const refresh = prev.scenario !== next.scenario || prev.editing !== next.editing || prev.side !== next.side
@@ -304,6 +341,10 @@ export class MapScene {
       this.fog.update(visible)
     } else this.fog = undefined
     const now = performance.now()
+    this.sites = this.onCombatPins && state && !state.winner
+      ? combatSites(state, this.props.side, now, reset ? [] : this.sites, reset ? undefined : this.lastCombatMinute)
+      : []
+    this.lastCombatMinute = state?.minute
     if (reset || !state) this.effects = []
     const active = new Set(units.map((unit) => unit.id))
     const friendly = new Set(units.filter((unit) => unit.side === this.props.side).map((unit) => unit.at))
@@ -385,6 +426,36 @@ export class MapScene {
       this.props.onHover(at)
       this.invalidate()
     }
+  }
+
+  private projectFights(occupied: LabelBox[], busy: boolean) {
+    if (!this.onCombatPins || (!this.sites.length && !this.pins.length)) return
+    window.clearTimeout(this.pinExpiry)
+    const now = performance.now()
+    const live = this.sites.filter((site) => !site.until || site.until > now)
+    const expiry = Math.min(...live.map((site) => site.until ?? Infinity))
+    if (Number.isFinite(expiry)) this.pinExpiry = window.setTimeout(this.invalidate, Math.ceil(expiry - now))
+    let pins: CombatPin[] = []
+    if (!busy && live.length) {
+      const frame = this.host.closest('.map-frame') ?? this.host.parentElement!
+      const origin = this.host.getBoundingClientRect()
+      const taken = occupied.slice()
+      for (const node of frame.querySelectorAll('.preview-tools, .preview-map-dock, .preview-legend, .pause-tag, .sighting, .wide-score, .wide-victory')) {
+        const b = node.getBoundingClientRect()
+        if (b.width && b.height) taken.push({
+          x: b.left - origin.left + b.width / 2, y: b.top - origin.top + b.height / 2, w: b.width, h: b.height,
+        })
+      }
+      pins = projectCombat(this.camera, live, taken)
+      for (const p of pins) occupied.push({ x: p.x, y: p.y, w: p.size + 4, h: p.size + 4 })
+    }
+    if (pins.length === this.pins.length && pins.every((p, i) => {
+      const last = this.pins[i]
+      return p.at === last.at && p.x === last.x && p.y === last.y && p.size === last.size &&
+        p.dx === last.dx && p.dy === last.dy && p.count === last.count && p.kind === last.kind && p.minute === last.minute
+    })) return
+    this.pins = pins
+    this.onCombatPins(pins)
   }
 
   private invalidate = () => {
@@ -572,11 +643,12 @@ export class MapScene {
       const marks = friendlyPassages(routes, units, side, selectedId)
       drawPassages(c, cam, marks, avoid, figures)
     }
+    const blocked: LabelBox[] = avoid ?? pieces.map(({ sprite }) => ({
+      x: sprite.x, y: sprite.y, w: Math.max(9, size * .9), h: Math.max(7, size * .68),
+    }))
+    this.projectFights(blocked, !!(this.selection || aimMode || orders?.drawing || orders?.proposal || orders?.box))
     // 先放据点名，次要地名需要给当前能看见的部队和旗标留白。
     if (weighted) {
-      const blocked: LabelBox[] = avoid ?? pieces.map(({ sprite }) => ({
-        x: sprite.x, y: sprite.y, w: Math.max(9, size * .9), h: Math.max(7, size * .68),
-      }))
       const reserve = (at: number, radius: number) => {
         blocked.push({ ...cam.cell(at), w: radius * 2, h: radius * 2 })
       }
@@ -607,6 +679,7 @@ export class MapScene {
   }
 
   destroy() {
+    window.clearTimeout(this.pinExpiry)
     this.models.release()
     cancelAnimationFrame(this.queued)
     this.observer.disconnect()

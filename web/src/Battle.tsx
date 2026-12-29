@@ -1,9 +1,10 @@
+import { LayoutMenu, useBattleLayout } from './BattleLayout'
 import { gameUrl, WindowControl } from './Desktop'
 import { TownList, TownRecruitment } from './Staff'
 import { SpeedInput } from './SpeedInput'
 import { useFormation } from './formation'
 import { CommandDesk, useMission } from './CommandDesk'
-import { CombatBubbleLayer, Engagements, sectorsOfFire } from './Engagements'
+import { Engagements, sectorsOfFire } from './Engagements'
 import { Casualties } from './Casualties'
 import { ArmyBadge, DrawBanner, FormationBar, FormationDock } from './FormationDock'
 import { useState, useEffect, useRef } from 'react'
@@ -35,7 +36,7 @@ import { Brand, Modal, SoundSwitch, clock, day, coords, kinds, grounds } from '.
 import StrategyMap from './StrategyMap'
 import { factionFor, goalSummary, resolveSettlement, sectorFor, sectorsFor, situation } from './victory'
 import { StrategyButton, SurrenderDialog, VictoryPanel, VictoryScore, VoteBanner, surrenderStatus } from './VictoryPanel'
-import type { Room, Unit, Side } from './types'
+import type { Kind, Room, Unit, Side } from './types'
 import { CommandStrip, status, useOrders } from './Orders'
 import Replay, { useChronicle } from './Replay'
 import { playCue } from './sound'
@@ -109,7 +110,14 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     state.name === '桥头反击战' && state.battles?.length ? 'combat' : 'army',
   )
   const lastFire = useRef(-1)
-  const [wide, setWide] = useState(false)
+  const layout = useBattleLayout()
+  const { panels, change } = layout
+  const clean = layout.clean && !winner
+  const wide = !panels.sidebar || clean
+  function setWide(hidden: boolean) {
+    layout.setClean(false)
+    change('sidebar', !hidden)
+  }
   const [town, setTown] = useState<number | null>(null)
   const lastSpeed = useRef(1)
   useEffect(() => {
@@ -120,7 +128,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   const sectorOf = (at: number) => 1 + sectorFor(state, at)
   const army = units.filter((u) => u.side === side)
   const large = state.width >= 40
-  const [modal, setModal] = useState<'room' | 'exit' | 'surrender' | 'strategy' | null>(null)
+  const [modal, setModal] = useState<'room' | 'exit' | 'surrender' | 'strategy' | 'layout' | null>(null)
   const [review, setReview] = useState(false)
   const sel = orders.sel
   const selected = sel?.id ?? null
@@ -133,8 +141,19 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     setCenter((c) => ({ at, overview, seq: (c?.seq ?? 0) + 1 }))
   const f = useFormation(room, side, orders, send, receipt, focus, notify)
   const hq = useMission(state, f, tab === 'hq', focus, notify)
+  const inAction = !!(orders.mode || f.drawing || f.box || hq.draft)
+  const dockVisible = panels.orders || inAction
+  const distressed = army.filter(u => u.cutOff || u.routed)
+  const danger = distressed.length
+  function inspectDistress() {
+    const next = distressed.findIndex(u => u.id === selected) + 1
+    const unit = distressed[next % danger]
+    f.selectSingle(unit)
+    closeUp(unit.at)
+  }
   const strategyBlocked = !!(hq.draft || f.drawing)
-  const recruit = (at: number) => send({ type: 'tactic', unitId: 'town', action: 'recruit', target: at })
+  const recruit = (at: number, kind: Kind = 'infantry') =>
+    send({ type: 'tactic', unitId: 'town', action: kind === 'infantry' ? 'recruit' : `recruit-${kind}`, target: at })
   const townOwner = town === null ? undefined : cells[town].owner
   useEffect(() => {
     if (townOwner !== side || winner || f.engaged || f.box || hq.draft || (sel && sel.at !== town && !orders.mode)) {
@@ -151,7 +170,10 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     send({ type: 'surrender', action })
   }
   useEffect(() => {
-    if (winner) setModal(null)
+    if (winner) {
+      setModal(null)
+      layout.setClean(false)
+    }
   }, [winner])
   useEffect(() => {
     if (winner && (tab === 'hq' || tab === 'combat')) setTab('events')
@@ -252,6 +274,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     if (f.handleCell(at, right, append)) return
     const cell = cells[at]
     if (!right && !winner && !orders.mode && !f.box && cell.objective && cell.terrain === 'town' && cell.owner === side) {
+      layout.setClean(false)
       setTown(at)
     } else if (
       !right &&
@@ -293,10 +316,15 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
         }
         return
       }
+      if (e.key.toLowerCase() === 'i' && !e.ctrlKey && !e.shiftKey && !winner) {
+        e.preventDefault()
+        layout.setClean(!clean)
+        return
+      }
       if (e.key === 'F8' && !e.ctrlKey && !winner) {
         e.preventDefault()
         if (hq.draft) notify('先下达或取消预案，再收起侧栏')
-        else setWide((v) => !v)
+        else setWide(!wide)
         return
       }
       if (!e.ctrlKey && e.key.toLowerCase() === 'h' && !winner) {
@@ -373,7 +401,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   const close = () => setModal(null)
   if (replay && winner) return <Replay frames={frames} side={side} close={() => setReplay(false)} />
   return (
-    <main className={weighted ? 'battle weighted-battle' : 'battle'}>
+    <main data-clean={clean} data-chart={panels.chart} data-tools={panels.tools} data-score={panels.score || !!winner} className={weighted ? 'battle weighted-battle' : 'battle'}>
       <header className="command-bar">
         <Brand />
         <div className="operation">
@@ -412,6 +440,13 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
         </div>
         <div className="commands">
           <WindowControl />
+          {!winner && <>
+            <button className="chart-toggle" aria-keyshortcuts="I" aria-pressed={clean}
+              title="临时收起面板，再按 I 恢复原布局" onClick={() => layout.setClean(!clean)}>
+              {clean ? '恢复布局' : '净地图'}<kbd>I</kbd>
+            </button>
+            <button className="layout-trigger" aria-haspopup="dialog" onClick={() => setModal('layout')}>布局</button>
+          </>}
           <Casualties state={state} side={side} />
           {!winner && (
             <button
@@ -452,7 +487,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               'map-frame' + (f.drawing || f.box ? ' issuing-line' : '') + (hq.draft ? ' mission-preview' : '')
             }
           >
-            <Board
+            <Board key={code}
               map={state}
               landRules={f.landRules}
               side={side}
@@ -463,8 +498,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               plannedAt={orders.target}
               field={winner ? undefined : { ...f.field, proposal: hq.draft }}
             />
-            <CombatBubbleLayer s={state} side={side} locate={closeUp} />
-            {expanded && weighted && (
+            {!clean && expanded && weighted && (
               <div className="wide-victory">
                 <button className="wide-score" aria-label="展开胜利点战况" onClick={() => setWide(false)}>
                   <PanelRightOpen size={15} />
@@ -476,7 +510,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                 <StrategyButton open={openStrategy} blocked={strategyBlocked} />
               </div>
             )}
-            {expanded && !weighted && (
+            {!clean && expanded && !weighted && (
               <button
                 type="button"
                 className="wide-score"
@@ -540,13 +574,28 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               </div>
             )}
           </div>
+          {!winner && (clean || (!dockVisible && (sel || f.engaged)) || (danger > 0 && expanded)) && (
+            <button className="field-summary" onClick={() => {
+              if (clean) layout.setClean(false)
+              else if (!dockVisible && (sel || f.engaged)) change('orders', true)
+              else setWide(false)
+            }}>
+              {danger > 0 && <strong>断供或溃退 {danger}</strong>}
+              <span>{hq.draft ? '预案待确认' : f.drawing ? '画线中' : f.box ? '框选中' :
+                orders.mode ? '选择命令目标' : f.engaged ? '已选 ' + f.ids.length + ' 支' :
+                sel ? (orders.own ? sel.name + ' · ' + status(sel, minute, speed) : '目视敌军') : deadline}</span>
+              {receipt && receipt.status !== 'accepted' && <span>{receipt.message}</span>}
+              <b>{clean ? '恢复布局' : !dockVisible && (sel || f.engaged) ? '展开命令' : '展开战况'}</b>
+            </button>
+          )}
           {!winner && town !== null && townOwner === side && (
             <TownRecruitment state={state} side={side} at={town} recruit={recruit} receipt={receipt}
               close={() => setTown(null)} />
           )}
-          {!winner && <FormationBar f={f} sector={sector} />}
-          {!winner && f.engaged ? (
-            <FormationDock f={f} state={state} planning={!!hq.draft} />
+          {!winner && panels.armies && <FormationBar f={f} sector={sector} />}
+          {(winner || (dockVisible && (f.engaged || sel || panels.tips))) && (!winner && f.engaged ? (
+            <FormationDock f={f} state={state} planning={!!hq.draft}
+              detailsOpen={panels.details} onDetailsOpenChange={(open: boolean) => change('details', open)} />
           ) : (
             <CommandStrip
               orders={orders}
@@ -556,9 +605,10 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               focus={focus}
               isHost={isHost}
               changeSpeed={changeSpeed}
+              fold={!inAction ? () => change('orders', false) : undefined}
               showReplay={showReplay}
             />
-          )}
+          ))}
         </div>
         <aside className="dispatch">
           {weighted ? (
@@ -598,7 +648,10 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               <Binoculars size={14} />
               当前目视 {threats.length} 支
             </span>
-            <span>旧情报 {contacts.length} 条</span>
+            {!winner && danger > 0 ? (
+              <button className="distress-link" disabled={inAction} onClick={inspectDistress}
+                title="依次定位断供或溃退部队">断供或溃退 {danger}</button>
+            ) : <span>旧情报 {contacts.length} 条</span>}
           </div>
           <div className="tabs">
             {!winner && (
@@ -805,7 +858,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                 </button>
               ))}
           </div>
-          {tab !== 'events' && tab !== 'hq' && tab !== 'combat' && events[0] && (
+          {panels.latest && tab !== 'events' && tab !== 'hq' && tab !== 'combat' && events[0] && (
             <button className="latest" onClick={() => setTab('events')}>
               <Radio size={17} />
               <span>{events[0].text}</span>
@@ -813,6 +866,9 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
           )}
         </aside>
       </div>
+      {modal === 'layout' && !winner && (
+        <LayoutMenu layout={layout} close={close} locked={!!hq.draft} />
+      )}
       {modal === 'strategy' && !showResult && (
         <StrategyMap state={state} side={side} focus={focus} close={close} formation={f} />
       )}

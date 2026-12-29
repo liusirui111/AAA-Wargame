@@ -60,6 +60,26 @@ func (s *State) strike(power int, u, v *Unit) int {
 	return s.scaledStrike(power, u, v, organizationPower(u)).hit
 }
 
+const (
+	barrageCenterPower = 34
+	barrageRingPower   = 16
+)
+
+func (s *State) reportBarrage(u *Unit) {
+	from, at := u.At, u.Aim
+	event := Event{Minute: s.Minute, Audience: u.Side, At: &at, Text: u.Name + "完成区域炮击。"}
+	// 自动炮击已在开火前复核视野。手动炮击按此刻的落点视野判定，不沿用瞄准时的情报。
+	if u.AutoAim || s.Vision(u.Side)[at] {
+		// 始终按空格试算，只取中心地形，不读取覆盖范围内的驻军、工事或伤亡。
+		efficiency := organizationPower(u)
+		center := s.scaledStrike(barrageCenterPower, u, &Unit{At: at}, efficiency)
+		event.From = &from
+		event.Calc = fmt.Sprintf("区域炮击，中心基础 %d，邻格基础 %d\n%s\n组织效率 %d%%，%s，中心地形 ×%d%%\n中心原始火力 %d，邻格按各自地形折算，不代表实际伤亡",
+			barrageCenterPower, barrageRingPower, firingFactors(u), efficiency, veteranFactors(u), center.terrain, center.hit)
+	}
+	s.addEvent(event)
+}
+
 // 密集火力的超额部分按尚在阵位的兵力折算伤亡，压制仍按全部来火结算。
 func casualties(hp, pressure int) int {
 	if pressure <= 10 {
@@ -93,6 +113,22 @@ func (s *State) scaledStrike(power int, u, v *Unit, efficiency int) shotResult {
 	return shot
 }
 
+func firingFactors(u *Unit) string {
+	line := fmt.Sprintf("兵力 ×%d/200，士气 ×%d/200，补给 ×%d/200", 100+u.HP, 100+u.Morale, 100+u.Supply)
+	if u.HP < 25 {
+		line += fmt.Sprintf("，残部再乘 %d/25", u.HP)
+	}
+	return line
+}
+
+func veteranFactors(u *Unit) string {
+	attack := 100
+	if u.General == 1 {
+		attack = 115
+	}
+	return fmt.Sprintf("经验加成 +%d%%，将领 ×%d%%", u.XP/25*5, attack)
+}
+
 // 只披露射手自身和公开地形。用无私有防护的目标计算原始火力，避免泄露敌方将领和工事。
 func (shot shotResult) calculation(u *Unit, info BattleInfo, order fireOrder) string {
 	raw := adjustedDamage(int(shot.strength*int64(shot.terrain)/100), u, &Unit{})
@@ -106,16 +142,9 @@ func (shot shotResult) calculation(u *Unit, info BattleInfo, order fireOrder) st
 	if info.Supporting {
 		tactics += "，超宽支援 ×45%"
 	}
-	attack := 100
-	if u.General == 1 {
-		attack = 115
-	}
-	line := fmt.Sprintf("直射基础 %d，姿态修正后 %d\n兵力 ×%d/200，士气 ×%d/200，补给 ×%d/200", shot.base, shot.power, 100+u.HP, 100+u.Morale, 100+u.Supply)
-	if u.HP < 25 {
-		line += fmt.Sprintf("，残部再乘 %d/25", u.HP)
-	}
-	return line + fmt.Sprintf("\n正面宽度 %d%s\n军令 ×%d%%，组织效率 ×%d%%，综合射击效率 %d%%\n经验加成 +%d%%，将领 ×%d%%，地形 ×%d%%\n命中原始火力 %d，未计敌方工事、防御将领与伤亡折减",
-		info.Width, tactics, order.power, organizationPower(u), info.Power, u.XP/25*5, attack, shot.terrain, raw)
+	line := fmt.Sprintf("直射基础 %d，姿态修正后 %d\n%s", shot.base, shot.power, firingFactors(u))
+	return line + fmt.Sprintf("\n正面宽度 %d%s\n军令 ×%d%%，组织效率 ×%d%%，综合射击效率 %d%%\n%s，地形 ×%d%%\n命中原始火力 %d，未计敌方工事、防御将领与伤亡折减",
+		info.Width, tactics, order.power, organizationPower(u), info.Power, veteranFactors(u), shot.terrain, raw)
 }
 
 // 受击报告不记录来火方向、射手或每一笔火力，避免从合计反查视野外的部署。
@@ -163,12 +192,12 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 				v := &s.Units[k]
 				switch s.distance(u.Aim, v.At) {
 				case 0:
-					losses[k] += s.strike(34, u, v)
+					losses[k] += s.strike(barrageCenterPower, u, v)
 				case 1:
-					losses[k] += s.strike(16, u, v)
+					losses[k] += s.strike(barrageRingPower, u, v)
 				}
 			}
-			s.reportAt(u.Side, u.Aim, "%s完成区域炮击。", u.Name)
+			s.reportBarrage(u)
 		}
 		if !volley || j < 0 {
 			continue

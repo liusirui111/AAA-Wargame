@@ -3,7 +3,7 @@ import type { Cell, Kind, Scenario, Side, Unit } from './types'
 type Point = readonly [column: number, row: number]
 type Route = readonly Point[]
 type Region = readonly [center: Point, width: number, height: number, angle: number]
-type Post = readonly [at: Point, name: string, owner?: Side | '']
+type Post = readonly [at: Point, name: string, owner?: Side | '', townLevel?: 1 | 2 | 3]
 type Detachment = readonly [at: Point, kind: Kind, name: string]
 
 const width = 84
@@ -57,13 +57,13 @@ const forests: readonly Region[] = [
 ]
 
 const posts: readonly Post[] = [
-  [[5, 37], '拉尼', 'blue'], [[13, 36], '克雷西', 'blue'], [[30, 45], '库洛米耶', 'blue'],
-  [[37, 36], '雷巴伊', 'blue'], [[61, 43], '拉费泰戈谢', 'blue'], [[78, 47], '塞扎讷', 'blue'],
-  [[11, 12], '南特伊', 'red'], [[25, 12], '贝茨', 'red'], [[41, 17], '维莱科特雷', 'red'],
-  [[52, 15], '乌尔希', 'red'], [[67, 13], '费尔昂塔德努瓦', 'red'], [[78, 14], '沙蒂永', 'red'],
-  [[17, 20], '埃特雷皮伊', ''], [[40, 28], '拉费泰桥', ''], [[56, 25], '蒂耶里堡桥', ''],
-  [[71, 25], '多尔芒桥', ''], [[67, 40], '蒙米拉伊', ''],
-  [[32, 35], '于西南村', ''], [[72, 35], '欧尔拜', ''],
+  [[5, 37], '拉尼', 'blue', 2], [[13, 36], '克雷西', 'blue', 1], [[30, 45], '库洛米耶', 'blue', 3],
+  [[37, 36], '雷巴伊', 'blue', 1], [[61, 43], '拉费泰戈谢', 'blue', 2], [[78, 47], '塞扎讷', 'blue', 3],
+  [[11, 12], '南特伊', 'red', 2], [[25, 12], '贝茨', 'red', 1], [[41, 17], '维莱科特雷', 'red', 3],
+  [[52, 15], '乌尔希', 'red', 1], [[67, 13], '费尔昂塔德努瓦', 'red', 3], [[78, 14], '沙蒂永', 'red', 2],
+  [[17, 20], '埃特雷皮伊', '', 1], [[40, 28], '拉费泰桥', ''], [[56, 25], '蒂耶里堡桥', ''],
+  [[71, 25], '多尔芒桥', ''], [[67, 40], '蒙米拉伊', '', 2],
+  [[32, 35], '于西南村', '', 1], [[72, 35], '欧尔拜', '', 1],
   [[16, 31], '莫城石桥'], [[29, 31], '于西渡口'], [[23, 23], '乌尔克桥'],
   [[40, 24], '萨西路口'], [[54, 33], '布瓦村'],
   [[7, 32], '马恩河下游'], [[29, 6], '乌尔克河'], [[68, 44], '小莫兰河'], [[49, 49], '大莫兰河'],
@@ -174,11 +174,14 @@ function makeCampaign(): Scenario {
     if (cell.terrain === 'river') cell.terrain = 'bridge'
     cell.road = true
   })
-  for (const [point, name, owner] of posts) {
+  for (const [point, name, owner, townLevel] of posts) {
     const cell = cells[index(point)]
     cell.name = name
     if (owner !== undefined) {
-      if (cell.terrain !== 'bridge' && cell.terrain !== 'river') cell.terrain = 'town'
+      if (cell.terrain !== 'bridge' && cell.terrain !== 'river') {
+        cell.terrain = 'town'
+        cell.townLevel = townLevel
+      }
       cell.objective = true
       cell.owner = owner
     }

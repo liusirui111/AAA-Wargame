@@ -21,7 +21,7 @@ export const dimensionMessage = `列数须为 ${widthRange}，行数须为 ${hei
 export type Brush =
   | { type: 'terrain'; terrain: Terrain; sea?: true }
   | { type: 'road'; enabled: boolean }
-  | { type: 'objective'; owner: Side | '' | null; vp?: number; hq?: boolean }
+  | { type: 'objective'; owner: Side | '' | null; vp?: number; hq?: boolean; townLevel?: 1 | 2 | 3 | null }
   | { type: 'unit'; side: Side; kind: Kind }
   | { type: 'removeUnit' }
   | { type: 'name'; name: string }
@@ -38,6 +38,14 @@ export function factionNames(s: Scenario) {
   return s.theater === 'east' ? easternForces : forces
 }
 
+export function townLevel(cell: Cell) {
+  return cell.townLevel ?? (cell.hq || (cell.vp ?? 0) >= 4 ? 3 : cell.vp === 3 ? 2 : 1)
+}
+
+function validLevel(level: unknown): level is 1 | 2 | 3 {
+  return level === 1 || level === 2 || level === 3
+}
+
 export function describeCell(s: Scenario, at: number) {
   const cell = s.cells[at]
   const unit = s.units.find(u => u.at === at)
@@ -45,6 +53,7 @@ export function describeCell(s: Scenario, at: number) {
   return [
     cell.name, cell.sea ? '海面' : terrains[cell.terrain], cell.road && '道路', cell.objective && owner + '据点',
     cell.objective && s.victoryTarget && (cell.vp || 1) + ' 分', cell.hq && '战略中枢',
+    cell.objective && cell.terrain === 'town' && townLevel(cell) + ' 级城镇',
     unit && kinds[unit.kind] + ' · ' + unit.name,
   ].filter(Boolean).join(' / ')
 }
@@ -80,6 +89,7 @@ export function paint(s: Scenario, at: number, brush: Brush): Result {
         return { message: '此格有道路、据点或部队，请先移除。' }
       }
       next.terrain = brush.terrain
+      if (brush.terrain !== 'town') delete next.townLevel
       if (sea) next.sea = true
       else delete next.sea
       break
@@ -94,11 +104,18 @@ export function paint(s: Scenario, at: number, brush: Brush): Result {
       if (brush.owner === null) {
         if (!current.objective) return { scenario: s }
         delete next.objective
+        delete next.townLevel
         delete next.owner
         delete next.vp
         delete next.hq
       } else {
         if (current.terrain === 'river') return { message: '河流上无法设置据点，请先架桥。' }
+        const level = brush.townLevel === undefined ? current.townLevel : brush.townLevel ?? undefined
+        if (level !== undefined && (current.terrain !== 'town' || !validLevel(level))) {
+          return { message: '仅城镇据点可设置 1 至 3 级城镇等级。' }
+        }
+        if (level) next.townLevel = level
+        else delete next.townLevel
         const vp = brush.vp ?? current.vp ?? 0
         const hq = brush.hq === undefined ? current.hq : brush.hq ? brush.owner : undefined
         if (!integer(vp, 0, maxPointValue)) return { message: '据点分值须为 1 至 20 的整数。' }
@@ -106,7 +123,7 @@ export function paint(s: Scenario, at: number, brush: Brush): Result {
         if ((hq || brush.hq) && (!brush.owner || hq !== brush.owner || current.terrain !== 'town')) {
           return { message: '战略中枢须为本方城镇据点，请在据点设置中同时调整归属。' }
         }
-        if (current.objective && (current.owner || '') === brush.owner && (current.vp || 0) === vp && current.hq === hq) {
+        if (current.objective && (current.owner || '') === brush.owner && (current.vp || 0) === vp && current.hq === hq && current.townLevel === level) {
           return { scenario: s }
         }
         next.objective = true
@@ -280,6 +297,12 @@ export function checkMap(value: unknown): Result {
     if (c.sea !== undefined && (typeof c.sea !== 'boolean' || (c.sea && c.terrain !== 'river'))) {
       return { message: pos + '的海面标记无效，海面须使用河流地形。' }
     }
+    if (c.townLevel !== undefined) {
+      if (!c.objective || c.terrain !== 'town' || !validLevel(c.townLevel)) {
+        return { message: pos + '的城镇等级须为 1 至 3 的整数，且仅适用于城镇据点。' }
+      }
+
+    }
     if (c.vp !== undefined && (!integer(c.vp, 0, maxPointValue) || (c.vp > 0 && (!c.objective || !scenario.victoryTarget)))) {
       return { message: pos + '的分值无效，只有胜利点模式的据点可设置 1 至 20 分。' }
     }
@@ -293,6 +316,7 @@ export function checkMap(value: unknown): Result {
     if (c.objective) cell.objective = true
     if (c.owner) cell.owner = c.owner
     if (c.sea) cell.sea = true
+    if (validLevel(c.townLevel)) cell.townLevel = c.townLevel
     if (c.vp) cell.vp = c.vp
     if (c.hq) cell.hq = c.hq
     scenario.cells.push(cell)

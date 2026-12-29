@@ -235,9 +235,15 @@ func TestMusterInvalidSaves(t *testing.T) {
 	first := Muster{Side: "blue", At: 1, Until: 45, ReadyAt: 180}
 	for i, records := range [][]Muster{
 		{first, first},
-		{first, {"blue", 2, 45, 180}, {"blue", 3, 45, 180}},
-		{{"blue", 46, 45, 180}}, {{"blue", -1, 45, 180}}, {{"blue", 1, 46, 180}},
-		{{"red", 46, 45, 179}}, {{"blue", 1, 0, 181}}, {{"blue", 1, 100, 235}},
+		{first, {Side: "blue", At: 2, Until: 45, ReadyAt: 180}, {Side: "blue", At: 3, Until: 45, ReadyAt: 180}},
+		{{Side: "blue", At: 46, Until: 45, ReadyAt: 180}},
+		{{Side: "blue", At: -1, Until: 45, ReadyAt: 180}},
+		{{Side: "blue", At: 1, Until: 46, ReadyAt: 180}},
+		{{Side: "red", At: 46, Until: 45, ReadyAt: 179}},
+		{{Side: "blue", At: 1, Until: 0, ReadyAt: 181}},
+		{{Side: "blue", At: 1, Until: 100, ReadyAt: 235}},
+		{{Side: "blue", At: 1, Until: 60, ReadyAt: 180, Kind: "cavalry"}},
+		{{Side: "blue", At: 1, Until: 45, ReadyAt: 180, Kind: "unknown"}},
 	} {
 		s.Musters = records
 		if s.validMusters() || ValidateState(s) == nil {

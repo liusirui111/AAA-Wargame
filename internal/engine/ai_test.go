@@ -202,6 +202,7 @@ func TestAIBridgeResponse(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New(DefaultScenario())
+			disableAutoBarrages(t, s)
 			counterMinute := 50
 			if tc.name == "north" {
 				counterMinute = 60

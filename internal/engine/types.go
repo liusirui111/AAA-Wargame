@@ -9,6 +9,7 @@ type Cell struct {
 	VP        int    `json:"vp,omitempty"`
 	HQ        string `json:"hq,omitempty"`
 	Sea       bool   `json:"sea,omitempty"`
+	TownLevel int    `json:"townLevel,omitempty"`
 }
 type Unit struct {
 	Waypoints    []int   `json:"waypoints,omitempty"`
@@ -67,6 +68,7 @@ type Muster struct {
 	At      int    `json:"at"`
 	Until   int    `json:"until"`
 	ReadyAt int    `json:"readyAt"`
+	Kind    string `json:"kind,omitempty"`
 }
 
 type ArmyStage struct {

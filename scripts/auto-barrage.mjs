@@ -50,7 +50,9 @@ async function openRoom(options) {
   const [opening, enemy] = await Promise.all([blue.receive('state'), red.receive('state')])
   checkFog(opening, 'blue', scenario)
   verifyRed(enemy)
-  check(opening.speed === 0 && opening.state.minute === 0 && !unit(opening).autoBarrage, 'Auto barrage should start disabled')
+  check(opening.speed === 0 && opening.state.minute === 0 &&
+    [gun, manualGun].every(id => unit(opening, id).autoBarrage === true && !unit(opening, id).autoAim) &&
+    [guard, scout].every(id => !unit(opening, id).autoBarrage), 'Only artillery should start with automatic fire enabled')
 
   function verifyRed(room) {
     checkFog(room, 'red', scenario)
@@ -90,6 +92,12 @@ async function mainFlow() {
     'Fixture needs a visible target and an opposing observer of the battery')
   await blue.rejectCommand(toggle(guard, true), /^wrong unit kind$/i)
   await red.rejectCommand(toggle(gun, true), /your unit/i)
+  const all = enabled => army(0, enabled ? 'fire-on' : 'fire-off', { unitIds: [gun, manualGun] })
+  for (const enabled of [false, true, false]) {
+    const changed = await blue.command(all(enabled))
+    check([gun, manualGun].every(id => !!unit(changed, id).autoBarrage === enabled),
+      'Global fire switch did not update both batteries')
+  }
   await blue.command(toggle(gun, true))
   const retreat = at(3, 2)
   await blue.command(tactic(gun, 'withdraw', retreat))
@@ -104,6 +112,7 @@ async function mainFlow() {
   await blue.rejectCommand(army(2, 'fire-on'), /^wrong unit kind$/i)
   const march = await blue.command(army(1, 'attack', { unitIds: [gun], line: [at(12, 2)] }))
   const plan = march.state.armies.find(a => a.id === 1)
+  check(!unit(march).autoBarrage && !unit(march, manualGun).autoBarrage, 'Formation reset manually disabled fire')
   check(unit(march).path?.length, 'Army fixture did not assign a moving battery')
   const enabled = await blue.command(army(1, 'fire-on'))
   check(unit(enabled).autoBarrage && !unit(enabled, manualGun).autoBarrage &&
@@ -111,6 +120,7 @@ async function mainFlow() {
     isDeepStrictEqual(unit(enabled).path, unit(march).path), 'Army fire switch changed a route, plan or unrelated gun')
   check(red.queue.length === 0, 'Private fire command was sent to the opponent')
   const [moving] = await frame(4, r => r.state.minute > enabled.state.minute)
+  check(!unit(moving, manualGun).autoBarrage, 'Unrelated battery re-enabled after a clock tick')
   check(unit(moving).path?.length && unit(moving).progress > 0 && !preparing(moving),
     'Automatic fire interrupted a march')
   await frame(0)
@@ -153,7 +163,6 @@ async function safetyFlow() {
   setStage('Fog and impact recheck')
   const hidden = await openRoom({ blind: true })
   check(!hidden.opening.state.visible[targetAt], 'Target should open in fog')
-  await hidden.blue.command(toggle(gun, true))
   const [blind] = await hidden.frame(4, r => r.state.minute >= 4)
   check(!preparing(blind) && !unit(blind).readyAt && unit(blind).supply === 100, 'A hidden target started automatic fire')
   await hidden.frame(0)
@@ -170,7 +179,6 @@ async function safetyFlow() {
 
   setStage('Friendly splash protection')
   const protectedRoom = await openRoom({ friendly: true })
-  await protectedRoom.blue.command(toggle(gun, true))
   const [protectedFrame] = await protectedRoom.frame(4, r => r.state.minute >= 4)
   check(protectedFrame.state.visible[targetAt] && unit(protectedFrame, guard).at === at(9, 2) &&
     unit(protectedFrame).autoBarrage && !unit(protectedFrame).autoAim && !unit(protectedFrame).readyAt,

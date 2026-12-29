@@ -1,15 +1,22 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useImperativeHandle, type Ref } from 'react'
 import { Application } from 'pixi.js'
 // 使用不依赖动态生成脚本的渲染实现，适配服务器的内容安全策略。
 import 'pixi.js/unsafe-eval'
 import type { MapProps } from '../types'
 import { PAPER } from './landscape'
 import { MapScene } from './scene'
+import type { CombatPin } from './combatSites'
 
-export default function MapView(props: MapProps) {
+export default function MapView({ ref, onHistory, onCombatPins, ...props }: MapProps & {
+  ref?: Ref<{ returnToView: () => void }>
+  onHistory?: (available: boolean) => void
+  onCombatPins?: (pins: CombatPin[]) => void
+}) {
   const host = useRef<HTMLDivElement>(null)
   const current = useRef(props)
   const scene = useRef<MapScene | null>(null)
+
+  useImperativeHandle(ref, () => ({ returnToView: () => scene.current?.returnToView() }), [])
 
   useLayoutEffect(() => {
     current.current = props
@@ -29,7 +36,7 @@ export default function MapView(props: MapProps) {
         app.destroy(true, true)
         return
       }
-      scene.current = new MapScene(app, element, current.current)
+      scene.current = new MapScene(app, element, current.current, onHistory, onCombatPins)
     })
     return () => {
       disposed = true

@@ -11,6 +11,7 @@ async (page) => {
     p.screenshot({ path: 'output/playwright/army-' + name + '.png', animations: 'disabled' })
   const board = p.locator('.map-view canvas')
   const note = p.locator('.plan-note')
+  const waitForMarch = () => p.locator('.army-overview [data-status=行军] b').filter({ hasText: /^[1-9][0-9]*$/ }).waitFor()
   const shortcut = (key) => p.keyboard.press(key)
   const fire = (state) => p.locator('.fire-switch[aria-pressed="' + state + '"]').waitFor()
   async function drag(points, frame) {
@@ -31,6 +32,13 @@ async (page) => {
     await click('开始推演')
     await board.waitFor()
     await p.waitForTimeout(520)
+    await fire('true')
+    if ((await p.locator('.unit-row').filter({ hasText: '自动炮击' }).count()) !== 5)
+      throw Error('Opening batteries are not all enabled')
+    await click('全军自动炮击')
+    await fire('false')
+    if (await p.locator('.unit-row').filter({ hasText: '自动炮击' }).count())
+      throw Error('Global disable left an active battery')
     await click('全军自动炮击')
     await fire('true')
     const battery = p.locator('.unit-row').filter({ hasText: '炮兵' }).first()
@@ -51,6 +59,7 @@ async (page) => {
     await click('所选自动炮击')
     await fire('true')
     await shortcut('g')
+    await click('详情')
     const officer = p.locator('.staff-army-appoint')
     await officer.click()
     await capture('officers')
@@ -74,7 +83,7 @@ async (page) => {
       ],
       'draw',
     )
-    await note.filter({ hasText: '行军' }).waitFor()
+    await waitForMarch()
     await capture('defense')
     await click('进攻线')
     await drag([
@@ -115,13 +124,13 @@ async (page) => {
       [0, 1],
       [3, 0.5],
     ])
-    await note.filter({ hasText: '行军' }).waitFor()
+    await waitForMarch()
     await p.waitForTimeout(1500)
     await click('暂停')
     await p.reload()
     await board.waitFor()
     await click('选择第一集团军')
-    await note.filter({ hasText: '行军' }).waitFor()
+    await waitForMarch()
     if ((await officer.textContent()) !== general) throw Error('General lost on reconnect')
     await fire('true')
     await shortcut('Control+a')
@@ -140,7 +149,7 @@ async (page) => {
       [3, 0],
     ])
     await officer.waitFor()
-    await note.filter({ hasText: '行军' }).waitFor()
+    await waitForMarch()
     const automatic = await note.textContent()
     await click('管理编制')
     await click('解散集团军')
@@ -157,14 +166,14 @@ async (page) => {
       [-2, 1],
       [2, 1],
     ])
-    await note.filter({ hasText: '行军' }).waitFor()
+    await waitForMarch()
     await shortcut('3')
     await shortcut('a')
     await drag([
       [-3, -1],
       [2, -2],
     ])
-    await note.filter({ hasText: '行军' }).waitFor()
+    await waitForMarch()
     await p.setViewportSize({ width: 1440, height: 900 })
     await p.waitForTimeout(550)
     await capture('sectors')

@@ -20,6 +20,17 @@ export class Camera {
 
   get zoomOutRatio() { return Math.min(1, Math.exp(this.impulse)) }
 
+  viewpoint() {
+    const center = this.world({ x: this.width / 2, y: this.height / 2 })
+    return { ...center, zoom: this.scale / this.fit }
+  }
+
+  restore(view: ReturnType<Camera['viewpoint']>) {
+    // 和窗口缩放使用同一比例，侧栏开合后仍对准原来的地理位置。
+    this.scale = Math.min(view.zoom * this.fit, this.maxScale)
+    this.centerOn(view)
+  }
+
   viewport() {
     const { w, h } = extent(this.cols, this.rows)
     const x = clamp(-this.x / (w * this.scale), 0, 1)

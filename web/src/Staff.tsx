@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Building2, ChevronRight, Flag, Medal, Package, Search, Shield, Swords, X } from 'lucide-react'
 import { coords, grounds, Modal } from './common'
-import type { Army, Side, State, Unit } from './types'
+import type { Army, Cell, Kind, Side, State, Unit } from './types'
 import type { Receipt } from './session'
 import { armyName } from './formation'
 import { cityName, factionFor, opposing, pointsFor } from './victory'
@@ -206,7 +206,15 @@ export function OfficerBar({
   )
 }
 
-const trainingMinutes = 45
+const branches = [
+  { kind: 'infantry', label: '步兵', level: 1, minutes: 45, action: 'recruit' },
+  { kind: 'cavalry', label: '骑兵', level: 2, minutes: 60, action: 'recruit-cavalry' },
+  { kind: 'artillery', label: '炮兵', level: 3, minutes: 90, action: 'recruit-artillery' },
+] as const
+
+function townLevel(cell: Cell) {
+  return cell.townLevel ?? (cell.hq || (cell.vp ?? 0) >= 4 ? 3 : cell.vp === 3 ? 2 : 1)
+}
 const cooldownMinutes = 180
 const trainingLimit = 2
 const armyLimit = 32
@@ -231,14 +239,15 @@ function musterStatus(state: State, side: Side) {
     const remaining = training ? Math.max(0, record.until - state.minute) : 0
     const cooling = record ? Math.max(0, record.readyAt - state.minute) : 0
     const canRecruit = ownTown && !training && !cooling && !recruitBlocked
-    return { training, remaining, cooling, canRecruit, recruitBlocked }
+    return { training, remaining, cooling, canRecruit, recruitBlocked,
+      level: townLevel(state.cells[at]), kind: record?.kind ?? 'infantry' }
   }
   return { trainingCount, unitCount, status }
 }
 
 type RecruitmentProps = {
   at: number
-  recruit: (at: number) => void
+  recruit: (at: number, kind?: Kind) => void
   receipt?: Receipt | null
 }
 
@@ -246,49 +255,52 @@ function MusterAction({ at, name, info, recruit, receipt }: RecruitmentProps & {
   name: string
   info: ReturnType<ReturnType<typeof musterStatus>['status']>
 }) {
-  const { training, remaining, cooling, canRecruit, recruitBlocked } = info
+  const { training, remaining, cooling, canRecruit, recruitBlocked, level, kind } = info
+  const current = branches.find(b => b.kind === kind)!
   const order = receipt?.order
-  const reply = order?.type === 'tactic' && order.action === 'recruit' && order.target === at ? receipt : null
+  const sent = order?.type === 'tactic' && order.unitId === 'town' && order.target === at
+    ? branches.find(b => b.action === order.action) : undefined
+  const reply = sent ? receipt : null
   const pending = reply?.status === 'awaiting'
   return (
     <>
       <div className="staff-muster">
+        <div className="staff-enlist-head">
+          <b>{level} 级城镇</b>
+          <span>{cooling ? '征兵冷却 · 余 ' + cooling + ' 分钟'
+            : recruitBlocked && !training ? recruitBlocked : '开训起冷却 ' + cooldownMinutes + ' 分钟'}</span>
+        </div>
         {training ? (
           <div className="staff-training">
-            <span>{remaining ? '步兵训练中' : '训练完成 · 等待部署'}</span>
+            <span>{current.label}{remaining ? '训练中 · 共 ' + current.minutes + ' 分钟' : '训练完成 · 等待部署'}</span>
             {remaining > 0 && <span>余 {remaining} 分钟</span>}
             <progress
-              aria-label={name + '步兵训练进度'}
-              max={trainingMinutes}
-              value={Math.max(0, trainingMinutes - remaining)}
+              aria-label={name + current.label + '训练进度'}
+              max={current.minutes}
+              value={Math.max(0, current.minutes - remaining)}
             />
           </div>
         ) : (
-          <>
-            <span>
-              {cooling
-                ? '征兵冷却 · 余 ' + cooling + ' 分钟'
-                : recruitBlocked || '训练步兵 · 45 分钟'}
-            </span>
-            <button
-              type="button"
-              className="staff-action"
-              disabled={!canRecruit || pending}
-              aria-label={'在' + name + '征兵'}
-              title={
-                canRecruit
-                  ? '步兵：兵力 70，士气 75，补给 80。冷却从开训起 ' + cooldownMinutes + ' 分钟。'
-                  : undefined
-              }
-              onClick={() => recruit(at)}
-            >
-              {pending ? '发送中' : '征兵'}
-            </button>
-          </>
+          <div className="staff-branches">
+            {branches.map(b => {
+              const locked = level < b.level
+              const reason = locked ? '需 ' + b.level + ' 级城镇' : cooling ? '城镇冷却中' : recruitBlocked
+              return (
+                <button key={b.kind} type="button" className="staff-action"
+                  disabled={locked || !canRecruit || pending}
+                  aria-label={'在' + name + (b.kind === 'infantry' ? '征兵' : '招募' + b.label)}
+                  title={b.label + '训练 ' + b.minutes + ' 分钟 · ' + (reason || '兵力 70，士气 75，补给 80')}
+                  onClick={() => recruit(at, b.kind)}>
+                  {pending && sent === b ? '发送中' : b.label}
+                  <small>{locked ? '需 ' + b.level + ' 级' : b.minutes + ' 分钟'}</small>
+                </button>
+              )
+            })}
+          </div>
         )}
       </div>
       {reply && <small className="staff-receipt" role="status" data-rejected={reply.status === 'rejected'}>
-        {reply.status === 'accepted' ? '征兵已确认' : reply.message}
+        {sent?.label} · {reply.status === 'accepted' ? '征兵已确认' : reply.message}
       </small>}
     </>
   )
@@ -301,6 +313,8 @@ export function TownRecruitment({ state, side, at, close, ...action }: Recruitme
 }) {
   const name = cityName(state.cells[at], at)
   const { status } = musterStatus(state, side)
+  const cell = state.cells[at]
+  if (!cell.objective || cell.terrain !== 'town' || cell.owner !== side) return null
   return (
     <section className="staff-city-order" aria-label={name + '征兵操作'}>
       <Building2 size={16} />
@@ -321,7 +335,7 @@ export function TownList({
   state: State
   side: Side
   focus: (at: number) => void
-  recruit: (at: number) => void
+  recruit: (at: number, kind?: Kind) => void
   receipt?: Receipt | null
 }) {
   const [query, setQuery] = useState('')
@@ -403,7 +417,7 @@ export function TownList({
                   <span className="staff-town-name">
                     <strong>{name}</strong>
                     <small>
-                      {grounds[cell.terrain]} · {coords(at, state.width)}
+                      {cell.terrain === 'town' && !ownTown && townLevel(cell) + ' 级'}{grounds[cell.terrain]} · {coords(at, state.width)}
                     </small>
                     {weighted && (
                       <span className="staff-town-values">

@@ -21,6 +21,7 @@ import { clock, coords, grounds, kinds, Modal } from './common'
 import './supply-status.css'
 import { playCue } from './sound'
 import { marchEstimate, marchLanding } from './march'
+import { passageExit } from './passThrough'
 
 type Mode = 'move' | 'withdraw' | 'barrage'
 const actionByKind = { infantry: 'dig', cavalry: 'scout', artillery: 'barrage' } as const
@@ -84,7 +85,8 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
   const { state: s } = room
   const [id, setId] = useState<string | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
-  const [target, setTarget] = useState<number | null>(null)
+  const [aimed, setTarget] = useState<{ at: number; crossing: boolean } | null>(null)
+  const target = aimed?.at ?? null
   const sel = s.units.find((u) => u.id === id)
   const own = sel?.side === side
   function reset() {
@@ -115,7 +117,8 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
       playCue('select')
     }
   }
-  const friendlyEnd = '友军格只可借道，请选后方空格作为终点'
+  const friendlyEnd = '友军格不能停驻，请点相邻友军跨越或选后方空格'
+  const noExit = '前方无落脚空格，不能跨越河面、敌军或地图边界'
   function command(action: Tactic | 'move', at = -1) {
     if (!sel || !own || s.winner || routed()) return
     if ((sel.regroupUntil ?? 0) > s.minute && action !== 'withdraw' && action !== 'appoint') {
@@ -123,8 +126,15 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
       return
     }
     if ((action === 'move' || action === 'waypoint') && s.units.some(u => u.side === side && u.at === at && u.id !== sel.id)) {
-      notify(friendlyEnd)
-      return
+      if (action === 'waypoint' || distance(sel.at, at, s.width) !== 1) {
+        notify(action === 'waypoint' ? '追加途经点请选友军后方空格' : friendlyEnd)
+        return
+      }
+      if (sel.fighting || !passageExit(s, sel, at)) {
+        notify(sel.fighting ? '交战中，请使用撤离指令' : noExit)
+        return
+      }
+      action = 'pass-through'
     }
     if (action === 'move') send({ type: 'order', unitId: sel.id, target: at })
     else send({ type: 'tactic', action, unitId: sel.id, target: at })
@@ -165,7 +175,7 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
         command('move', at)
         return
       }
-      setTarget(at)
+      setTarget({ at, crossing: mode === 'move' && unit?.side === side && unit.id !== sel?.id })
       playCue('select')
       return
     }
@@ -186,11 +196,13 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
         return
       }
       aim('move')
-      setTarget(at)
+      setTarget({ at, crossing: false })
     }
   }
   const range = target !== null && sel ? distance(sel.at, target, s.width) : 0
   const occupied = target !== null ? s.units.find((u) => u.at === target) : null
+  const crossing = !!aimed?.crossing
+  const exit = crossing && sel && target !== null ? passageExit(s, sel, target) : null
   let invalid = ''
   if (target !== null && mode) {
     if (mode === 'barrage') {
@@ -198,8 +210,11 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
       else if (occupied?.side === side) invalid = '该格有友军'
     } else if (s.cells[target].terrain === 'river') invalid = '河面无法通行，请改走桥梁'
     else if (mode === 'withdraw' && (range !== 1 || occupied)) invalid = '请选择相邻的空格撤离'
-    else if (occupied?.side === side) invalid = occupied.id === sel?.id ? '请选择其他格作为终点' : friendlyEnd
     else if (mode === 'move' && sel?.fighting) invalid = '交战中，请使用撤离指令'
+    else if (crossing) {
+      if (occupied?.side !== side || range !== 1) invalid = friendlyEnd
+      else if (!exit) invalid = noExit
+    } else if (occupied?.side === side) invalid = occupied.id === sel?.id ? '请选择其他格作为终点' : friendlyEnd
   }
   function confirm() {
     if (target !== null && mode && !invalid) command(mode, target)
@@ -217,7 +232,7 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
     if (k === 'm' && !s.victoryTarget) aim('move')
     if (k === 'enter') confirm()
   }
-  return { sel, own, choose, mode, aim, reset, confirm, special, command, target, range, invalid, onCell, key }
+  return { sel, own, choose, mode, aim, reset, confirm, special, command, target, range, invalid, crossing, exit, onCell, key }
 }
 type Orders = ReturnType<typeof useOrders>
 
@@ -277,6 +292,7 @@ export function CommandStrip({
   focus,
   isHost,
   changeSpeed,
+  fold,
   showReplay,
 }: {
   orders: Orders
@@ -286,6 +302,7 @@ export function CommandStrip({
   focus: (at: number) => void
   isHost: boolean
   changeSpeed: (n: number) => void
+  fold?: () => void
   showReplay: () => void
 }) {
   const { state: s, speed } = room
@@ -401,9 +418,13 @@ export function CommandStrip({
           ? u.autoAim
             ? '手动改瞄将重新校射 8 分钟，不重复消耗补给。注意避开友军。'
             : explain.artillery
-          : '可穿过友军，不能停在友军格 · 右键直接行军'
+          : '左键相邻友军预览跨越，右键直接跨越'
       : o.invalid ||
-        place(s, target) + ' · ' + o.range + ' 格' + (s.visible?.[target] === false ? ' · 视野外' : '')
+        (o.exit
+          ? '跨越 ' + o.exit.count + ' 支友军 · 落脚 ' + place(s, o.exit.at) +
+            (s.cells[o.exit.at].name ? ' ' + coords(o.exit.at, s.width) : '') +
+            (s.visible?.[o.exit.at] === false ? ' · 视野外，按已知敌情预计' : '')
+          : place(s, target) + ' · ' + o.range + ' 格' + (s.visible?.[target] === false ? ' · 视野外' : ''))
     : r?.status === 'rejected' || r?.status === 'awaiting'
       ? r.message
       : reorg
@@ -436,11 +457,9 @@ export function CommandStrip({
                     (tail ? ' · 后续 ' + tail + ' 站' : land ? ' · Shift + 右键续行' : '')
                   : u.cutOff
                     ? '补给中断，向己方据点靠拢'
-                    : s.minute === 0 && open
-                      ? '点选「' + place(s, open.at) + '」确认行军，或右键直接下令'
-                      : explain[u.kind]
+                    : land ? '右键行军 · Shift + 右键续行' : '右键行军'
   return (
-    <section className="command-dock">
+    <section className="command-dock" data-full={u.hp === 100}>
       <Portrait kind={u.kind} />
       <div className="readout">
         <div className="readout-name">
@@ -452,6 +471,7 @@ export function CommandStrip({
             o.choose(v)
             focus(v.at)
           }} />
+          {fold && <button className="fold-orders" onClick={fold} title="保留选择，收起命令" aria-label="收起命令">收起</button>}
           <button className="deselect" aria-label="取消选中" onClick={() => o.choose()}>
             <X size={16} />
           </button>
@@ -462,7 +482,7 @@ export function CommandStrip({
               ? '前方无空格，等待通路'
               : '预计 ' + clock(s.minute + march.remaining) + ' 落脚 ' + place(s, landing.at) + '（余 ' + march.remaining + ' 分）'}
           </small>
-        ) : <small className="march-estimate">
+        ) : <small className="march-estimate" data-idle={end === undefined}>
           {kinds[u.kind]} · {end === undefined ? '本格' : '下一格'}{grounds[march.terrain]}
           {march.road ? '沿路' : ''} · {end === undefined ? '基础 ' : ''}{march.duration} 分钟
           {end !== undefined && '，余 ' + march.remaining + ' 分'}
@@ -543,7 +563,7 @@ export function CommandStrip({
               {target !== null && (
                 <button className="confirm-action" disabled={!!o.invalid} onClick={o.confirm}>
                   <Check size={13} />
-                  确认{labels[mode]}
+                  确认{o.crossing ? '跨越' : labels[mode]}
                 </button>
               )}
             </div>

@@ -275,6 +275,15 @@ window.addEventListener('load', async () => {
     await wait(() => !document.querySelector('.formation-slot'), 'Army disband failed')
     await click('按战区编组')
     await wait(() => document.querySelectorAll('.formation-slot').length === 3, 'Sector organization failed')
+    await wait(
+      () => document.querySelector('.fire-switch[aria-pressed="true"]'),
+      'Automatic artillery is not enabled at startup',
+    )
+    await click('全军自动炮击')
+    await wait(
+      () => document.querySelector('.fire-switch[aria-pressed="false"]'),
+      'Global artillery shutdown failed',
+    )
     await click('全军自动炮击')
     await wait(
       () => document.querySelector('.fire-switch[aria-pressed="true"]'),

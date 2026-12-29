@@ -41,18 +41,18 @@ func DefaultScenario() Scenario {
 			m.Cells[at(p[0], p[1])].Road = true
 		}
 	}
-	town := func(x, y int, name, owner string) {
-		m.Cells[at(x, y)] = Cell{Terrain: "town", Road: true, Name: name, Owner: owner, Objective: owner != ""}
+	town := func(x, y int, name, owner string, level int) {
+		m.Cells[at(x, y)] = Cell{Terrain: "town", Road: true, Name: name, Owner: owner, Objective: owner != "", TownLevel: level}
 	}
-	town(4, 8, "莫城", "blue")
-	town(13, 9, "蒙米拉伊", "blue")
-	town(6, 5, "利济", "red")
-	town(16, 4, "蒂耶里堡", "red")
+	town(4, 8, "莫城", "blue", 3)
+	town(13, 9, "蒙米拉伊", "blue", 2)
+	town(6, 5, "利济", "red", 2)
+	town(16, 4, "蒂耶里堡", "red", 3)
 	m.Cells[at(10, 7)] = Cell{Terrain: "bridge", Road: true, Name: "拉费泰桥", Objective: true}
-	town(1, 4, "达马尔坦", "")
-	town(7, 1, "维莱科特雷", "")
-	town(7, 11, "库洛米耶", "")
-	town(19, 4, "多尔芒", "")
+	town(1, 4, "达马尔坦", "", 0)
+	town(7, 1, "维莱科特雷", "", 0)
+	town(7, 11, "库洛米耶", "", 0)
+	town(19, 4, "多尔芒", "", 0)
 
 	deploy := func(id, name, side, kind string, x, y int) {
 		m.Units = append(m.Units, Unit{

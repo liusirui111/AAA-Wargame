@@ -194,8 +194,6 @@
   font-size: 12px;
   color: var(--gold-hi);
 }
-.combat-bubble,
-.combat-bubble span,
 .combat-history button,
 .combat-target,
 .combat-place,
@@ -206,32 +204,49 @@
   align-items: center;
   gap: 7px;
 }
-.combat-bubble {
+.combat-pins {
   position: absolute;
-  top: 14px;
-  right: 14px;
-  padding: 6px 9px;
-  border-radius: 16px;
-  border: 1px solid #deb97a;
-  background: #532f22f5;
-  color: #ffe2ac;
-  box-shadow: 0 2px 6px #281c1755;
-  font-size: 12px;
-  white-space: nowrap;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
-.combat-bubble span {
-  padding-left: 7px;
-  border-left: 1px solid #efd49f52;
-  font-variant-numeric: tabular-nums;
+.combat-anchor {
+  position: absolute;
 }
-.combat-bubble:enabled:hover {
-  background: #713d27;
-  color: #fff1bf;
+.combat-anchor i {
+  position: absolute;
+  height: 1.5px;
+  transform-origin: left center;
+  background: #512a19;
+  box-shadow: 0 0 0 1px #ffe7ae9c;
 }
-.wide-map .combat-bubble {
-  top: 61px;
+.combat-pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px solid #ffdea2;
+  color: #fff1c7;
+  background: #534133;
+  box-shadow: 0 0 0 1px #382619, 0 2px 4px #27190e70, inset 0 1px 3px #ffd58e40;
+  pointer-events: auto;
+  touch-action: none;
 }
-.map-frame:is(.issuing-line, .mission-preview) .combat-bubble {
+.combat-pin[data-kind='active'] {
+  background: radial-gradient(at 40% 25%, #b94229, #722016 80%);
+}
+.combat-pin[data-kind='hit'] { background: #334f61; }
+.combat-pin[data-kind='barrage'] { background: #8b5218; }
+.combat-pin:enabled:hover,
+.combat-pin:focus-visible {
+  outline: 2px solid #fff3bb;
+  outline-offset: 1px;
+  filter: brightness(1.24);
+}
+.battle[data-clean='true'] .combat-pins,
+.map-frame:is(.issuing-line, .mission-preview) .combat-pins {
   display: none;
 }
 .combat-history {
@@ -327,6 +342,15 @@
 .combat-sheet p {
   margin-top: 8px;
 }
+.combat-intel > div {
+  display: grid;
+  grid-template-columns: 3em 1fr;
+  padding: 5px 9px;
+  background: #0b1916a1;
+  line-height: 1.65;
+}
+.combat-intel b { color: #dabc88; }
+.combat-intel span span { display: block; }
 .combat-actual article {
   border-left: 2px solid #d09960;
   background: #0b1916a1;
@@ -357,13 +381,7 @@
   font: 700 19px var(--latin);
 }
 @media (max-width: 900px) {
-  .combat-bubble { right: 7px; top: 9px; }
-  .combat-bubble span { display: none; }
   .combat-sheet { padding: 12px; }
-}
-@media (max-width: 720px) and (orientation: portrait) {
-  .map-frame:has(.pause-tag, .sighting) .combat-bubble { top: 80px; }
-  .wide-map .combat-bubble { top: 82px; }
 }
 @media (max-width: 1220px) {
   .dispatch .tabs:has(.fire-toggle) button svg {

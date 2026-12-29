@@ -59,7 +59,7 @@ function toolHint(brush: Tool) {
     case 'name': return '点按格子填写地名，留空保存可移除地名。'
     case 'road': return '相邻道路自动相连。跨河时先架桥，再在桥面上铺路。'
     case 'objective': return '点按空格设置据点，点按已有据点可改归属。开局时驻军会占领所在据点。'
-    case 'objectiveSettings': return '点按已有据点，可设置归属、分值和战略中枢。'
+    case 'objectiveSettings': return '点按已有据点，可设置归属和城镇等级，胜利点模式可设置分值与中枢。'
     case 'unit': return '先选阵营和兵种，再点空格部署。每格限一支部队。'
     case 'removeUnit': return '点按军标所在格即可移除部队，保留此格的据点和地名。'
   }
@@ -126,11 +126,11 @@ export default function Tools({ scenario, brush, choose, rename, rules }: Props)
             <button aria-label="移除据点" aria-pressed={brush.type === 'objective' && brush.owner === null}
               onClick={() => choose({ type: 'objective', owner: null })}><Eraser />移除</button>
           </div>
-          {scenario.victoryTarget ? <div className="editor-options editor-point-settings">
+          <div className="editor-options editor-point-settings">
             <button type="button" aria-pressed={brush.type === 'objectiveSettings'} onClick={() => choose({ type: 'objectiveSettings' })}>
-              <Settings2 />设置分值与中枢
+              <Settings2 />{scenario.victoryTarget ? '设置分值与中枢、城镇等级' : '设置归属与城镇等级'}
             </button>
-          </div> : null}
+          </div>
         </section>
         <section data-active={panel === 'unit'}>
           <h2>部队部署<small>{scenario.units.length} / {maxUnits} 支</small></h2>

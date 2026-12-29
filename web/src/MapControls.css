@@ -1,0 +1,247 @@
+/* 两侧控件按战场实际宽度分配空间，侧栏展开或从横屏转入竖屏时不依赖初次加载的尺寸。 */
+.preview-board.map-controls-host {
+  container-type: size;
+}
+.map-control-rail,
+.map-control-dock {
+  --map-inset: 12px;
+  --chart-width: clamp(144px, 22cqw, 226px);
+  --chart-height: min(22dvh, 146px);
+  bottom: var(--map-inset);
+  border: 0;
+}
+.map-control-rail {
+  left: var(--map-inset);
+  width: max-content;
+  max-width: calc(100% - var(--chart-width) - 3 * var(--map-inset));
+  flex-wrap: wrap;
+  gap: 0;
+  padding: 2px;
+  background: #10261ff2;
+  box-shadow: 0 2px 6px #08181142;
+  border-radius: 3px;
+}
+.map-control-rail button {
+  flex: none;
+  width: 34px;
+  height: 33px;
+  color: #e5d8b7;
+  border: 0;
+}
+.map-control-rail .pieces-toggle {
+  width: 58px;
+}
+.map-control-rail button:focus-visible,
+.map-control-dock .preview-mini-toggle:focus-visible {
+  outline-offset: -2px;
+}
+.map-control-rail button[aria-pressed='true'],
+.map-control-rail button:not(.map-control-fold)[aria-expanded='true'] {
+  background: #435b48;
+  color: #ffedb2;
+  box-shadow: inset 0 -2px #d6b26d;
+}
+.map-control-rail .map-control-fold {
+  color: #efd08b;
+  background: transparent;
+  border-right: 1px solid #cfbd9140;
+}
+.map-control-rail[data-folded='true'] button:not(.map-control-fold, .map-control-return) {
+  display: none;
+}
+.map-control-rail .map-control-return {
+  color: #ffe2a2;
+  background: #80563088;
+}
+.map-control-rail .preview-legend,
+.map-control-rail:not(:has(.preview-legend)) button:focus-visible::after,
+.map-control-dock .preview-mini-hint {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  padding: 7px 9px;
+  background: #11261ff5;
+  border: 0;
+  color: #eee2c5;
+  font: 12px/1.45 'Microsoft YaHei UI', sans-serif;
+  pointer-events: none;
+}
+.map-control-rail .preview-legend {
+  left: 0;
+  width: max-content;
+  max-width: calc(100cqw - 2 * var(--map-inset));
+  gap: 6px 12px;
+  pointer-events: auto;
+}
+.map-control-rail .preview-legend:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+.map-control-rail .preview-legend small {
+  grid-column: 1 / -1;
+  color: #bdd1bd;
+  font-size: 11px;
+}
+.map-control-rail .map-touch-help {
+  display: none;
+}
+.map-control-rail:not(:has(.preview-legend)) button:focus-visible::after {
+  content: attr(title);
+  left: 0;
+  width: max-content;
+  max-width: calc(100cqw - var(--chart-width) - 3 * var(--map-inset));
+}
+.map-control-dock {
+  right: var(--map-inset);
+  max-width: var(--chart-width);
+  gap: 3px;
+}
+.map-control-dock .preview-mini {
+  border: 0;
+  border-radius: 3px;
+  box-shadow: 0 2px 6px #08181142;
+}
+.map-control-dock .preview-mini-toggle {
+  min-height: 27px;
+  padding: 0 7px;
+  gap: 5px;
+  font-size: 12px;
+}
+.map-control-dock .preview-mini-map {
+  width: var(--chart-width);
+  max-height: var(--chart-height);
+  border: 0;
+  padding: 0;
+}
+.map-control-dock .preview-mini-hint {
+  display: none;
+  right: 0;
+  white-space: nowrap;
+}
+.map-control-dock .preview-mini:has(.preview-mini-map:focus-visible, .preview-mini-toggle:focus-visible) .preview-mini-hint {
+  display: block;
+}
+.map-control-dock .preview-scale {
+  padding: 2px 4px;
+  gap: 4px;
+  border: 0;
+}
+@media (hover: hover) {
+  .map-control-dock .preview-mini:hover:not(:active) .preview-mini-hint {
+    display: block;
+  }
+}
+@media (max-height: 800px) {
+  .map-control-rail,
+  .map-control-dock {
+    --chart-width: clamp(144px, 19cqw, 192px);
+    --chart-height: min(20dvh, 116px);
+    --map-inset: 10px;
+  }
+}
+@container preview-map (max-width: 600px) {
+  .map-control-rail,
+  .map-control-dock {
+    --chart-width: clamp(122px, 34cqw, 150px);
+    --map-inset: 6px;
+  }
+  .map-control-rail button,
+  .map-control-rail .pieces-toggle {
+    width: clamp(29px, calc((100cqw - var(--chart-width) - 24px) / 6), 36px);
+    height: 35px;
+  }
+  .map-control-rail .pieces-toggle span,
+  .map-control-dock .preview-scale-level {
+    display: none;
+  }
+  .map-control-dock .preview-scale {
+    gap: 2px;
+    padding-inline: 2px;
+    max-width: var(--chart-width);
+  }
+  .map-control-dock .preview-mini-toggle {
+    min-height: 33px;
+  }
+}
+@media (pointer: coarse) {
+  .map-control-rail .map-pointer-help { display: none; }
+  .map-control-rail .map-touch-help { display: block; }
+  .map-control-dock .preview-mini-toggle { min-height: 36px; }
+  .map-control-rail button { height: 38px; }
+}
+/* 选中部队后命令区会压低战场，把原有小图开关移到图侧，留出上方暂停键。 */
+@container preview-map (max-height: 200px) {
+  .map-control-dock {
+    --chart-height: min(84px, 100cqh - 82px);
+  }
+  .map-control-dock:has(.preview-mini-map):not(.full-view) .preview-scale {
+    display: none;
+  }
+  .map-control-rail button {
+    height: 31px;
+  }
+  /* 矮屏只在查看图例时借用工具栏原位，保留同一个开关，防止提示越过地图边界。 */
+  .map-control-rail:has(.preview-legend) {
+    display: grid;
+    width: 280px;
+    grid-template-columns: 30px minmax(0, 1fr);
+    grid-template-rows: repeat(2, 33px);
+  }
+  .map-control-rail:has(.preview-legend) button {
+    width: 30px;
+    height: 33px;
+  }
+  .map-control-rail:has(.preview-legend) button:not(.map-control-fold, .map-control-legend) {
+    display: none;
+  }
+  .map-control-rail .preview-legend {
+    position: static;
+    grid-area: 1 / 2 / 3 / 3;
+    grid-template-columns: auto auto;
+    width: 100%;
+    gap: 4px;
+    padding: 4px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    font-size: 11px;
+    line-height: 1.4;
+    box-shadow: none;
+  }
+  .map-control-rail .preview-legend span { gap: 3px; white-space: nowrap; }
+  /* 敌情提示出现时，将图例贴到工具栏底边，超出可用高度的内容沿用原有滚动。 */
+  .map-frame:has(> .sighting) .map-control-rail .preview-legend {
+    align-self: end;
+    max-height: clamp(26px, 100cqh - var(--map-inset) - 100px, 66px);
+  }
+  .map-control-rail .preview-legend .map-pointer-help,
+  .map-control-rail .preview-legend .map-touch-help { display: none; }
+  .map-control-rail:not(:has(.preview-legend)) button:focus-visible::after {
+    max-height: calc(100cqh - 86px);
+    overflow: hidden;
+  }
+}
+@container preview-map (max-height: 152px) {
+  .map-control-rail:not(:has(.preview-legend)) button:focus-visible::after { display: none; }
+  .map-control-dock:not(.full-view) .preview-scale { display: none; }
+  .map-control-dock .preview-mini:has(.preview-mini-map) {
+    flex-direction: row-reverse;
+  }
+  .map-control-dock .preview-mini-map {
+    width: calc(var(--chart-width) - 28px);
+    max-height: min(68px, 100cqh - 48px);
+  }
+  .map-control-dock .preview-mini-toggle[aria-expanded='true'] {
+    width: 28px;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .map-control-dock .preview-mini-toggle[aria-expanded='true'] span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .map-control-dock .preview-mini-toggle[aria-expanded='true'] svg:last-child {
+    transform: rotate(-90deg);
+  }
+}

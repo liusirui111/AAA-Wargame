@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { begin, blankMap, change, checkMap, paint, readiness, setVictoryTarget, terrains, victoryOverview } from './model.ts'
+import { begin, blankMap, change, checkMap, paint, readiness, setVictoryTarget, terrains, townLevel, victoryOverview } from './model.ts'
 
 function apply(s, at, brush) {
   const result = paint(s, at, brush)
@@ -297,4 +297,39 @@ test('Sea prevents construction and rejects mismatched terrain or flags', () => 
     assert.ok(checkMap(invalid).message)
   }
   assert.ok(checkMap(apply(coast, 5, { type: 'terrain', terrain: 'plain' })).scenario)
+})
+
+test('Town levels survive JSON, ownership and scoring changes without rewriting points', () => {
+  const base = apply(playable(), 10, { type: 'terrain', terrain: 'town' })
+  assert.equal(checkMap(base).scenario.cells[10].townLevel, undefined)
+  for (const level of [1, 2, 3]) {
+    const board = apply(base, 10, { ...neutral, townLevel: level })
+    const round = checkMap(JSON.parse(JSON.stringify(board))).scenario
+    assert.equal(round.cells[10].townLevel, level)
+    assert.equal(round.cells[10].vp, undefined)
+    assert.equal(apply(round, 10, { ...neutral, owner: 'blue' }).cells[10].townLevel, level)
+    for (const brush of [{ ...neutral, townLevel: null }, { ...neutral, owner: null }, { type: 'terrain', terrain: 'hill' }]) {
+      assert.equal(apply(round, 10, brush).cells[10].townLevel, undefined)
+    }
+  }
+  for (const [vp, expected] of [[undefined, 1], [2, 1], [3, 2], [4, 3], [9, 3]]) {
+    const cell = { ...base.cells[10], vp }
+    assert.equal(townLevel(cell), expected)
+    assert.equal(townLevel({ ...cell, hq: 'blue' }), 3)
+    assert.equal(townLevel({ ...cell, hq: 'blue', townLevel: 1 }), 1)
+  }
+  const scored = setVictoryTarget(base, 10).scenario
+  const updated = apply(apply(scored, 10, { ...neutral, vp: 5 }), 10, { ...neutral, townLevel: 1 })
+  assert.equal(updated.cells[10].vp, 5)
+  assert.equal(setVictoryTarget(updated, 0).scenario.cells[10].townLevel, 1)
+})
+
+test('Reject invalid levels and non-town or non-objective levels', () => {
+  for (const patch of [ ...[0, 4, 1.5, null, true, '2'].map(townLevel => ({ townLevel })),
+    { terrain: 'plain', townLevel: 1 }, { objective: false, townLevel: 2 }]) {
+    const s = playable()
+    Object.assign(s.cells[10], { terrain: 'town' }, patch)
+    assert.ok(checkMap(s).message)
+  }
+  assert.ok(paint(playable(), 10, { ...neutral, townLevel: 2 }).message)
 })

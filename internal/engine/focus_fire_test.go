@@ -22,6 +22,7 @@ func focusField(t *testing.T) *State {
 
 func TestFocusFireChangesTargetWithoutMoving(t *testing.T) {
 	s := focusField(t)
+	disableAutoBarrages(t, s)
 	prior := s.Units[0]
 	if info := s.BattleReadout("blue"); len(info) != 1 || info[0].At != 1 {
 		t.Fatalf("Wrong default target: %+v", info)

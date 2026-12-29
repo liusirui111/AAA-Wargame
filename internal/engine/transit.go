@@ -1,6 +1,51 @@
 package engine
 
-import "slices"
+import (
+	"errors"
+	"slices"
+)
+
+// 点相邻友军确定方向。用六角轴坐标逐格前进，避免穿过奇偶行时偏向另一条斜线。
+func (s *State) passThrough(u *Unit, target int) error {
+	known := s.KnownOccupancy(u.Side)
+	if !s.passable(target) || s.distance(u.At, target) != 1 || known[target] == 0 || s.Units[known[target]-1].Side != u.Side {
+		return errors.New("Select adjacent friendly unit")
+	}
+	if u.Fighting {
+		return errors.New("Use withdrawal")
+	}
+	startRow, r := u.At/s.Width, target/s.Width
+	q := target%s.Width - r/2
+	dq, dr := q-(u.At%s.Width-startRow/2), r-startRow
+	path := []int{target}
+	for {
+		q, r = q+dq, r+dr
+		x := q + r/2
+		if x < 0 || x >= s.Width || r < 0 || r >= s.Height {
+			return errors.New("No passage exit")
+		}
+		at := r*s.Width + x
+		n := known[at]
+		if !s.passable(at) || n != 0 && s.Units[n-1].Side != u.Side {
+			return errors.New("No passage exit")
+		}
+		path = append(path, at)
+		if n == 0 {
+			break
+		}
+	}
+
+	// 只在确认出口后接管。直接提交直线路径，不能让最短耗时寻路绕开玩家指定的友军。
+	if u.Stance != "" {
+		u.endStance()
+		u.setPath(nil)
+	}
+	u.Waypoints = nil
+	s.redirect(u, path)
+	s.takeManualControl(u)
+	s.refreshObservation()
+	return nil
+}
 
 // 借道只计算本段，始终由出发格或上一支友军观察下一格，不探查出口以外的敌情。
 type marchLeg struct {

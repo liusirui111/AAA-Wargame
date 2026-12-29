@@ -33,8 +33,7 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
   const file = useRef<HTMLInputElement>(null)
   const [dialog, setDialog] = useState<DialogMode | null>(null)
   const [selectedTool, setBrush] = useState<Tool>({ type: 'terrain', terrain: 'plain' })
-  const brush: Tool = selectedTool.type === 'objectiveSettings' && !scenario.victoryTarget
-    ? { type: 'objective', owner: '' } : selectedTool
+  const brush: Tool = selectedTool
   const [grid, setGrid] = useState(true)
   const [focus, setFocus] = useState<MapProps['focus']>(null)
   const [spacing, setSpacing] = useState(0)

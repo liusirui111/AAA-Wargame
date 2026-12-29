@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"encoding/json"
+	"os"
 	"reflect"
 	"testing"
 )
@@ -16,9 +18,78 @@ func batteryField() Scenario {
 	return m
 }
 
+// 固定直射和既定军令的战例需要显式关闭区域炮击，避免自动选敌改变交火时序。
+func disableAutoBarrages(t *testing.T, s *State) {
+	t.Helper()
+	for _, u := range s.Units {
+		if u.Kind == "artillery" {
+			if err := s.Tactic(u.Side, u.ID, "auto-barrage", 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestAutoBarrageOpening(t *testing.T) {
+	custom := batteryField()
+	custom.Units[1].Kind = "artillery"
+	maps := []Scenario{custom, DefaultScenario(), aiMeasuredField(t)}
+	if os.Getenv("WARGAME_AI_EAST") == "1" {
+		maps = append(maps, assaultEastMap(t))
+	}
+	for _, m := range maps {
+		t.Run(m.Name, func(t *testing.T) {
+			limit := 240
+			room, err := NewWithSettlement(m, &Settlement{TimeLimit: &limit})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, s := range []*State{room, New(m)} {
+				guns := map[string]int{}
+				for i, u := range s.Units {
+					if u.AutoBarrage != (u.Kind == "artillery") || u.AutoAim || u.Stance != "" {
+						t.Fatalf("Wrong opening fire mode for %s %s: %+v", u.Side, u.ID, u)
+					}
+					if u.AutoBarrage {
+						guns[u.Side]++
+					}
+					if m.Units[i].AutoBarrage {
+						t.Fatal("Opening fire setting leaked into the reusable scenario")
+					}
+				}
+				if guns["blue"] == 0 || guns["red"] == 0 {
+					t.Fatal("Expected artillery on both sides")
+				}
+			}
+		})
+	}
+}
+
+func TestAutoBarrageOpeningRestore(t *testing.T) {
+	m := batteryField()
+	s := New(m)
+	// 关闭首炮后，另一门炮仍应自动接战。读档后不应把首炮的缺省字段解释成开启。
+	activate(t, s, "auto-barrage", 0)
+	var restored State
+	if err := json.Unmarshal([]byte(intelJSON(t, s)), &restored); err != nil {
+		t.Fatal(err)
+	}
+	for _, game := range []*State{s, &restored} {
+		advance(t, game, 1)
+		off, on := game.Units[0], game.Units[3]
+		if off.AutoBarrage || off.AutoAim || off.Supply != 100 || !on.AutoBarrage || !on.AutoAim || on.Aim != 4 {
+			t.Fatalf("Unexpected manual and automatic fire state: %+v %+v", off, on)
+		}
+	}
+	if !New(m).Units[0].AutoBarrage {
+		t.Fatal("Manual fire setting carried over to a new game")
+	}
+}
+
 func TestAutoBarrageSelection(t *testing.T) {
 	s := New(batteryField())
 	send := func(cmd ArmyOrder) { t.Helper(); sendArmyOrder(t, s, "blue", cmd) }
+	send(ArmyOrder{Action: "fire-off", UnitIDs: []string{"b", "gun"}})
 	send(ArmyOrder{ArmyID: 1, Action: "form", UnitIDs: []string{"watch"}})
 	rejectArmyMutation(t, s, "Wrong unit kind", func() error {
 		return s.CommandArmy("blue", ArmyOrder{ArmyID: 1, Action: "fire-on"})
@@ -85,6 +156,7 @@ func TestAutoBarrageImpact(t *testing.T) {
 
 func TestAutoBarrageManualPriority(t *testing.T) {
 	s := New(batteryField())
+	disableAutoBarrages(t, s)
 	activate(t, s, "auto-barrage", 1)
 	advance(t, s, 3)
 	rejectArmyMutation(t, s, "Barrage out of range", func() error { return s.Tactic("blue", "b", "barrage", 1) })

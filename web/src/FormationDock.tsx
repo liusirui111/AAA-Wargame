@@ -90,7 +90,7 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
         {f.armies.map((a) => (
           <div className="formation-slot" style={accent(a.id)} key={a.id}>
             <button
-              aria-label={'选择' + armyName(a.id)}
+              aria-label={'选择' + armyName(a.id)} disabled={!!f.drawing}
               aria-pressed={a === f.active}
               onClick={() => f.selectArmy(a, true)}
               title={
@@ -120,7 +120,7 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
                 title={'编入' + armyName(a.id)}
                 aria-label={'编入' + armyName(a.id)}
                 onClick={() => f.assign(a)}
-                disabled={f.busy}
+                disabled={f.busy || !!f.drawing}
               >
                 <Plus />
               </button>
@@ -133,7 +133,7 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
           </span>
         )}
         {unit && !f.active && (
-          <button onClick={() => f.selectArmy(unit)} className="home-army">
+          <button disabled={!!f.drawing} onClick={() => f.selectArmy(unit)} className="home-army">
             <ChevronRight />
             回到{armyName(unit.id)}
           </button>
@@ -296,17 +296,22 @@ function resultLine(a: Army) {
     (a.queue?.length ? ' · 后续 ' + a.queue.length + ' 阶段' : '')
 }
 
-function ArmyOverview({ army, troops, state, focus }: {
+function defenseGaps(front: Set<number>, troops: Unit[], state: State) {
+  return [...front].filter(at => state.cells[at].terrain !== 'river' &&
+    !troops.some(u => !u.routed && u.kind !== 'artillery' && u.at === at))
+}
+
+function ArmyOverview({ army, troops, state, f }: {
+  f: Formation
   army: Army
   troops: Unit[]
   state: State
-  focus: Formation['focus']
 }) {
+  const { focus } = f
   const [last, setLast] = useState<Record<string, string>>({})
   const { minute } = state
   const front = new Set(army.mode === 'defend' ? army.front : [])
-  const gaps = [...front].filter(at => state.cells[at].terrain !== 'river' &&
-    !troops.some(u => !u.routed && u.kind !== 'artillery' && u.at === at))
+  const gaps = defenseGaps(front, troops, state)
   const reserves = troops.filter(u => {
     const at = army.targets?.[u.id]
     return army.mode === 'defend' && !u.routed && u.kind !== 'artillery' &&
@@ -340,10 +345,22 @@ function ArmyOverview({ army, troops, state, focus }: {
         <button type="button" disabled={!gaps.length} data-status="缺口"
           title="本军非溃退步骑兵未驻守的可通行防线格，点击逐格定位"
           onClick={() => cycle('缺口', gaps)}>缺口 <b>{gaps.length}</b> ↗</button>
-        <button type="button" disabled={!reserves.length}
+        <button type="button" data-status="预备队" disabled={!reserves.length}
           title="阵位在防线外的自动指挥步骑兵，点击定位其当前位置"
           onClick={() => cycle('预备队', reserves.map(u => u.at))}>预备队 <b>{reserves.length}</b> ↗</button>
       </>}
+      {f.armies.map(other => {
+        if (other.id === army.id || other.mode !== 'defend') return null
+        const units = f.own.filter(u => other.members.includes(u.id))
+        const gaps = defenseGaps(new Set(other.front), units, state)
+        if (!gaps.length) return null
+        return <button key={other.id} className="other-gap" disabled={f.busy || f.box}
+          aria-label={'定位' + armyName(other.id) + '防线缺口'}
+          title={armyName(other.id) + ' · 切换并定位首个缺口'}
+          onClick={() => { f.selectArmy(other); f.focus(gaps[0], gaps) }}>
+          {other.id}军缺口 {gaps.length} ↗
+        </button>
+      })}
       {Object.entries(groups).map(([label, members]) => {
         if (!members.length) return null
         const index = members.findIndex((u) => u.id === last[label])
@@ -394,7 +411,13 @@ function StageStatus({ f, state, note }: { f: Formation; state: State; note: str
   )
 }
 
-export function FormationDock({ f, state, planning }: { f: Formation; state: State; planning: boolean }) {
+export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenChange }: {
+  f: Formation
+  state: State
+  planning: boolean
+  detailsOpen: boolean
+  onDetailsOpenChange: (open: boolean) => void
+}) {
   const a = f.active
   const [manage, setManage] = useState(false)
   const troops = f.own.filter((u) => f.ids.includes(u.id))
@@ -422,7 +445,9 @@ export function FormationDock({ f, state, planning }: { f: Formation; state: Sta
               ? '选中部队中有 ' + different + ' 支已有编制。新建或画线将把它们转入新军。'
               : '直接画线可自动编组，或右键点一格集结布防。'
   return (
-    <section className="formation-dock" style={a ? accent(a.id) : {}}>
+    <section className="formation-dock" data-compact={!!a && !detailsOpen} style={a ? accent(a.id) : {}}>
+      {a && <button className="formation-toggle" aria-expanded={detailsOpen}
+        onClick={() => onDetailsOpenChange(!detailsOpen)}>{detailsOpen ? '收起' : '详情'}</button>}
       <div className="formation-summary">
         <div className="formation-head">
           {a ? <ArmyBadge army={a} /> : <Users size={20} />}
@@ -513,7 +538,7 @@ export function FormationDock({ f, state, planning }: { f: Formation; state: Sta
         </div>
         {!planning && !f.drawing && <OperationsBar f={f} state={state} />}
         {a && !planning && !f.drawing && (
-          <ArmyOverview key={a.id} army={a} troops={troops} state={state} focus={f.focus} />
+          <ArmyOverview key={a.id} army={a} troops={troops} state={state} f={f} />
         )}
         <div role="status" className="plan-note">
           {planning || f.drawing || f.busy ? (

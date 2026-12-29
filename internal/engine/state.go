@@ -73,6 +73,8 @@ func newState(m Scenario, options *Settlement) *State {
 		s.Units[i].setPath(nil)
 		s.Units[i].endStance()
 		s.Units[i].ReadyAt = 0
+		// 仅新对局默认开启双方炮兵自动炮击，读档沿用各部队的开关。
+		s.Units[i].AutoBarrage = s.Units[i].Kind == "artillery"
 	}
 	if s.Settlement != nil {
 		rules.reportOpening(s)

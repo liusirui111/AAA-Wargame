@@ -2,6 +2,7 @@ export type Side = 'red' | 'blue'
 export type Terrain = 'plain' | 'forest' | 'hill' | 'river' | 'bridge' | 'town' | 'trench'
 export type Kind = 'infantry' | 'cavalry' | 'artillery'
 export interface Cell {
+  townLevel?: 1 | 2 | 3
   vp?: number
   hq?: Side
   sea?: boolean
@@ -137,7 +138,7 @@ export interface State extends Scenario {
   surrendered?: Side
   battles?: BattleInfo[]
   armies?: Army[]
-  musters?: { side: Side; at: number; until: number; readyAt: number }[]
+  musters?: { side: Side; at: number; until: number; readyAt: number; kind?: Kind }[]
   visible?: boolean[]
   contacts?: { at: number; kind: Kind; minute: number }[]
   holdSide: Side | ''

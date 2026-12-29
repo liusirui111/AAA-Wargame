@@ -61,10 +61,12 @@ export default function EditorDialog({ dialog, scenario, close, save, leave }: P
       return
     }
     if (mode === 'objective') {
-      const vp = Number(form.get('vp'))
+      const level = form.get('townLevel')
+      const vp = scenario.victoryTarget ? Number(form.get('vp')) : 1
       if (!Number.isInteger(vp) || vp < 1 || vp > maxPointValue) return setError('据点分值须为 1 至 20 的整数。')
       const result = paint(scenario, dialog.at, {
         type: 'objective', owner, vp: vp === 1 && objective?.vp !== 1 ? 0 : vp, hq: headquarters,
+        townLevel: level ? Number(level) as 1 | 2 | 3 : null,
       })
       if ('message' in result) return setError(result.message)
       save(result.scenario)
@@ -136,16 +138,26 @@ export default function EditorDialog({ dialog, scenario, close, save, leave }: P
                 <option value="red">{factions.red}</option>
               </select>
             </label>
-            <label>分值（1 至 20）
+            {!!scenario.victoryTarget && <label>分值（1 至 20）
               <input name="vp" type="number" required min={1} max={maxPointValue} defaultValue={objective.vp || 1} />
-            </label>
+            </label>}
           </div>
+          {objective.terrain === 'town' && <label>城镇等级
+            <select name="townLevel" defaultValue={objective.townLevel ?? ''}>
+              <option value="">自动判定</option>
+              <option value="1">1 级 · 步兵 45 分钟</option>
+              <option value="2">2 级 · 增加骑兵 60 分钟</option>
+              <option value="3">3 级 · 增加炮兵 90 分钟</option>
+            </select>
+            <small>自动判定时，中枢或至少 4 分为 3 级，3 分为 2 级，其余为 1 级。</small>
+          </label>}
+          {!!scenario.victoryTarget && <>
           <label className="editor-check">
             <input type="checkbox" checked={headquarters} onChange={e => setHeadquarters(e.target.checked)}
               disabled={!owner || objective.terrain !== 'town'} />
             设为战略中枢
           </label>
-          <p>只有有归属的城镇据点可设为战略中枢。启用中枢时双方各需至少一处，占领对方全部中枢可迫使其投降。</p>
+          <p>只有有归属的城镇据点可设为战略中枢。启用中枢时双方各需至少一处，占领对方全部中枢可迫使其投降。</p></>}
         </>}
         {(mode === 'place' || mode === 'rename' || mode === 'new') && <>
           {mode === 'place' && <p>{dialog.at % scenario.width + 1} 列 {Math.floor(dialog.at / scenario.width) + 1} 行　{describeCell(scenario, dialog.at)}</p>}

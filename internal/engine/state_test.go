@@ -117,6 +117,7 @@ func TestArtilleryRangeAndAdvanceUnderFire(t *testing.T) {
 	m.Units = append(m.Units, Unit{ID: "observer", Name: "观察哨", Side: "blue", Kind: "cavalry", At: 9, HP: 100, Morale: 100, Supply: 100})
 	m.Units[1].At = 4
 	s := New(m)
+	disableAutoBarrages(t, s)
 	advance(t, s, 5)
 	if s.Units[1].HP != 100 || s.Units[1].Fighting {
 		t.Fatal("Out of artillery range")
@@ -124,6 +125,7 @@ func TestArtilleryRangeAndAdvanceUnderFire(t *testing.T) {
 	m.Units[1].At = 3
 	m.Cells[1].Terrain = "river"
 	s = New(m)
+	disableAutoBarrages(t, s)
 	issue(t, s, 1, 2)
 	advance(t, s, 5)
 	if u := s.Units[1]; u.HP != 85 || u.Fighting || u.Morale != 92 || u.Supply != 100 || u.Progress == 0 {
@@ -286,12 +288,14 @@ func TestArtillerySelectsOneTarget(t *testing.T) {
 	m.Units[1].At = 2
 	m.Units = append(m.Units, Unit{ID: "r2", Name: "前锋", Side: "red", Kind: "infantry", At: 9, HP: 90, Supply: 100, Morale: 100})
 	s := New(m)
+	disableAutoBarrages(t, s)
 	advance(t, s, 5)
 	if s.Units[2].HP != 75 || s.Units[1].HP != 100 {
 		t.Fatal("Expected one shot at the weaker equidistant target")
 	}
 	m.Units[1].At = 1
 	s = New(m)
+	disableAutoBarrages(t, s)
 	advance(t, s, 5)
 	if s.Units[1].HP != 94 || s.Units[2].HP != 90 {
 		t.Fatal("Artillery should prioritize an adjacent opponent at reduced power")

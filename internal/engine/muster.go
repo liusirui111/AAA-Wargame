@@ -17,6 +17,41 @@ const (
 	musterArmyCap  = 32
 )
 
+// 旧图没有显式等级，按中枢和胜利点推定。只有城镇据点能开设训练。
+func (c Cell) recruitmentLevel() int {
+	switch {
+	case c.Terrain != "town" || !c.Objective:
+		return 0
+	case c.TownLevel != 0:
+		return c.TownLevel
+	case c.HQ != "" || c.VP >= 4:
+		return 3
+	case c.VP == 3:
+		return 2
+	default:
+		return 1
+	}
+}
+
+type musterSpec struct {
+	kind, name     string
+	level, minutes int
+}
+
+// 空兵种沿用旧档的步兵含义。开训、读档和部署共用同一份训练规则。
+func trainingFor(kind string) (musterSpec, bool) {
+	switch kind {
+	case "", "infantry":
+		return musterSpec{"infantry", "步兵", 1, musterDuration}, true
+	case "cavalry":
+		return musterSpec{"cavalry", "骑兵", 2, 60}, true
+	case "artillery":
+		return musterSpec{"artillery", "炮兵", 3, 90}, true
+	default:
+		return musterSpec{}, false
+	}
+}
+
 func (s *State) ownsMusterTown(side string, at int) bool {
 	if (side != "blue" && side != "red") || at < 0 || at >= len(s.Cells) {
 		return false
@@ -37,6 +72,10 @@ func (s *State) musterStrength(side string) int {
 
 // Recruit 只用公开的城镇归属和本方兵力决定是否受理，训练中的队伍预占本方名额。
 func (s *State) Recruit(side string, at int) error {
+	return s.recruit(side, at, "")
+}
+
+func (s *State) recruit(side string, at int, kind string) error {
 	if s.Winner != "" || s.Minute > math.MaxInt-musterCooldown {
 		return errors.New("Game over")
 	}
@@ -45,6 +84,13 @@ func (s *State) Recruit(side string, at int) error {
 	}
 	if !s.ownsMusterTown(side, at) {
 		return errors.New("Not your town")
+	}
+	spec, ok := trainingFor(kind)
+	if !ok {
+		return errors.New("Wrong unit kind")
+	}
+	if s.Cells[at].recruitmentLevel() < spec.level {
+		return errors.New("Town level too low")
 	}
 	strength := s.musterStrength(side)
 	if strength == 0 {
@@ -72,9 +118,9 @@ func (s *State) Recruit(side string, at int) error {
 		return errors.New("Unit limit reached")
 	}
 	s.Musters = append(s.Musters, Muster{
-		Side: side, At: at, Until: s.Minute + musterDuration, ReadyAt: s.Minute + musterCooldown,
+		Side: side, At: at, Kind: kind, Until: s.Minute + spec.minutes, ReadyAt: s.Minute + musterCooldown,
 	})
-	s.reportAt(side, at, "城镇开始征兵，预计%d分钟后完成步兵训练。", musterDuration)
+	s.reportAt(side, at, "城镇开始征兵，预计%d分钟后完成%s训练。", spec.minutes, spec.name)
 	return nil
 }
 
@@ -142,17 +188,18 @@ func (s *State) resolveMusters() {
 			continue
 		}
 		if m.Until != 0 && s.Minute >= m.Until {
+			spec, _ := trainingFor(m.Kind)
 			if at := s.musterPosition(m); at >= 0 {
 				number := s.musterNumber(m.Side)
-				name := fmt.Sprintf("新编步兵第%d旅", number)
+				name := fmt.Sprintf("新编%s第%d旅", spec.name, number)
 				s.Units = append(s.Units, Unit{
-					ID: s.musterID(m, number), Name: name, Side: m.Side, Kind: "infantry",
-					At: at, HP: 70, Morale: 75, Supply: 80,
+					ID: s.musterID(m, number), Name: name, Side: m.Side, Kind: spec.kind,
+					At: at, HP: 70, Morale: 75, Supply: 80, AutoBarrage: spec.kind == "artillery",
 				})
 				s.reportAt(m.Side, at, "%s完成训练，已部署。", name)
 				m.Until = 0
 			} else if m.Until == s.Minute {
-				s.reportAt(m.Side, m.At, "步兵已完成训练，等待部署。")
+				s.reportAt(m.Side, m.At, "%s已完成训练，等待部署。", spec.name)
 			}
 		}
 		if m.Until != 0 || s.Minute < m.ReadyAt {
@@ -170,18 +217,22 @@ func (s *State) validMusters() bool {
 		if !s.ownsMusterTown(m.Side, m.At) || seen[m.At] || m.ReadyAt < musterCooldown {
 			return false
 		}
+		spec, ok := trainingFor(m.Kind)
+		if !ok || s.Cells[m.At].recruitmentLevel() < spec.level {
+			return false
+		}
 		seen[m.At] = true
 		start := m.ReadyAt - musterCooldown
 		if start > s.Minute {
 			return false
 		}
 		if m.Until == 0 {
-			if s.Minute < start+musterDuration || s.Minute >= m.ReadyAt {
+			if s.Minute < start+spec.minutes || s.Minute >= m.ReadyAt {
 				return false
 			}
 			continue
 		}
-		if m.Until != start+musterDuration {
+		if m.Until != start+spec.minutes {
 			return false
 		}
 		training[m.Side]++

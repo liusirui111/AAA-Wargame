@@ -58,6 +58,9 @@ await run(
     }
     setStage('Team priority, private targets and cancellation')
     await command({ type: 'army', armyId: 0, action: 'organize' })
+    // 这组专测首轮直射集火，避免八分钟的自动校射占用指定火炮。
+    check(opening.state.units.find(u => u.id === 'b3')?.autoBarrage, 'Expected automatic barrage at startup')
+    await command({ type: 'tactic', unitId: 'b3', action: 'auto-barrage', target: 0 })
     await ally.rejectCommand({ ...priority, line: [at('r5')] }, /focus target unavailable/i)
     await ally.rejectCommand({ ...priority, line: [at('r7')] }, /focus target unavailable/i)
     await red.rejectCommand(priority, /invalid army order/i)

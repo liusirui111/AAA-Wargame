@@ -69,6 +69,9 @@ func (m *Scenario) validateBoard() error {
 		if c.Sea && c.Terrain != "river" {
 			return errors.New("Invalid sea")
 		}
+		if c.TownLevel != 0 && (c.TownLevel < 1 || c.TownLevel > 3 || !c.Objective || c.Terrain != "town") {
+			return errors.New("Invalid town level")
+		}
 		if c.VP < 0 || c.VP > 20 || c.VP > 0 && (!c.Objective || m.VictoryTarget == 0) {
 			return errors.New("Invalid victory points")
 		}

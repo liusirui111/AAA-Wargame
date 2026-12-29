@@ -27,8 +27,15 @@ func (u *Unit) endStance() {
 
 // 先完整校验，再一起提交路线、姿态、补给和冷却变化。
 func (s *State) Tactic(side, unitID, action string, target int) error {
-	if action == "recruit" && unitID == "town" {
-		return s.Recruit(side, target)
+	if unitID == "town" {
+		switch action {
+		case "recruit":
+			return s.Recruit(side, target)
+		case "recruit-cavalry":
+			return s.recruit(side, target, "cavalry")
+		case "recruit-artillery":
+			return s.recruit(side, target, "artillery")
+		}
 	}
 	if action == "reinforce" {
 		return s.Reinforce(side, unitID, target)
@@ -53,6 +60,9 @@ func (s *State) Tactic(side, unitID, action string, target int) error {
 	}
 	if u.RegroupUntil > s.Minute && action != "withdraw" {
 		return errors.New("Unit regrouping")
+	}
+	if action == "pass-through" {
+		return s.passThrough(u, target)
 	}
 	if action == "waypoint" || action == "undo-waypoint" {
 		return s.waypoint(u, action, target)

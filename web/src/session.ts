@@ -35,11 +35,14 @@ const messages: Record<string, string> = {
   'plan is paused': '先恢复计划才能进入下一阶段',
   'unit regrouping': '部队正在重整，目前只能撤往相邻空格',
   'no queued waypoint': '当前没有后续途经点',
+  'no passage exit': '沿该方向无法落脚，请换方向或选择其他空格',
+  'select adjacent friendly unit': '请选择相邻友军跨越，或直接点选后方空格',
   'waypoint queue full': '最多追加六站，按 Ctrl + Z 撤回末站',
   'repeated destination': '相邻两站不能相同',
   'use army appointment': '请从所属集团军任命将领',
   'town already recruiting': '该城镇已有征兵计划',
   'town on cooldown': '该城镇的兵源尚未恢复',
+  'town level too low': '城镇等级不足，骑兵需 2 级，炮兵需 3 级',
   'recruitment limit reached': '最多同时在两座城镇征兵',
   'unit limit reached': '己方部队数量已达上限',
   'not your town': '只能在己方控制的城镇据点征兵',
@@ -121,6 +124,7 @@ export async function loadPublicSettlement(code: string, signal: AbortSignal): P
 export type Tactic =
   | 'reinforce'
   | 'waypoint'
+  | 'pass-through'
   | 'undo-waypoint'
   | 'dig'
   | 'scout'
@@ -129,6 +133,8 @@ export type Tactic =
   | 'cancel'
   | 'appoint'
   | 'recruit'
+  | 'recruit-cavalry'
+  | 'recruit-artillery'
   | 'auto-barrage'
 export type Command =
   | ArmyOrder

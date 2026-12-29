@@ -2,47 +2,28 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Calculator, Crosshair, LocateFixed, ShieldAlert, Swords, TimerReset } from 'lucide-react'
 import { clock, coords, day, grounds, kinds, Modal } from './common'
-import type { Army, BattleInfo, Side, State, Unit } from './types'
+import type { Army, Side, State, Unit } from './types'
 import { distance } from './map/observation'
+import { combatRounds, fireKind, roundsAt, sectorsOfFire, type CombatPin, type Volley } from './map/combatSites'
 import './engagements.css'
 
-export function sectorsOfFire(s: State, side: Side) {
-  const targets = new Map<number, { unit: Unit; fire: BattleInfo }[]>()
-  for (const fire of s.battles ?? []) {
-    const unit = s.units.find((u) => u.side === side && u.id === fire.unitId)
-    if (!unit || !s.visible?.[fire.at]) continue
-    const shooters = targets.get(fire.at) ?? []
-    shooters.push({ unit, fire })
-    targets.set(fire.at, shooters)
-  }
-  return [...targets.entries()].sort((a, b) => b[1].length - a[1].length || a[0] - b[0])
-}
+export { sectorsOfFire }
 
 type CombatProps = { s: State; side: Side; locate: (at: number) => void }
-type Volley = {
-  key: string
-  at: number
-  minute: number
-  reports: NonNullable<State['events']>
-}
-
-// 只使用服务端下发的本方计算记录。同一分钟同一落点的直射归在一起，不按附近敌军推断来火。
-function combatRounds(s: State) {
-  const rounds = new Map<string, Volley>()
-  for (const event of s.events ?? []) {
-    const { at, minute, calc } = event
-    if (at == null || !calc?.trim()) continue
-    const key = minute + '/' + at
-    const round: Volley = rounds.get(key) ?? { key, at, minute, reports: [] }
-    round.reports.push(event)
-    rounds.set(key, round)
-  }
-  return [...rounds.values()].reverse()
-}
 
 function place(s: State, at: number) {
   const cell = s.cells[at]
   return (cell.name || grounds[cell.terrain]) + ' ' + coords(at, s.width)
+}
+
+const reportLabels = { direct: '己方直射', barrage: '区域炮击', hit: '己方受击' }
+
+function knownEnemy(s: State, side: Side, at: number) {
+  if (!s.visible?.[at]) return '当前无目视情报'
+  const enemy = s.units.find((u) => u.side !== side && u.at === at)
+  if (!enemy) return '本格未见敌军'
+  const upper = Math.ceil(enemy.hp / 25) * 25
+  return kinds[enemy.kind] + ' · 兵力约 ' + (upper - 24) + '–' + upper
 }
 
 function useCombatReports({ s, side, locate }: CombatProps) {
@@ -54,8 +35,17 @@ function useCombatReports({ s, side, locate }: CombatProps) {
   const at = selected?.at
   const round = selected && (selected.round ?? rounds.find((r) => r.at === at))
   const forecast = at == null ? [] : sectorsOfFire(s, side).find(([target]) => target === at)?.[1] ?? []
-  const choices = selected ? rounds.filter((r) => r.key !== round?.key) : []
-  if (round) choices.unshift(round)
+  const choices = at == null ? [] : roundsAt(rounds, at, selected?.round)
+  const defending = at == null ? undefined : s.units.find(u => u.at === at && u.side === side)
+  const own = forecast.map(({ unit }) => unit)
+  if (defending) own.push(defending)
+  // 只关联仍在发射格、战报名号也相符的己方射手，避免把接替驻军当成上一轮的炮手。
+  for (const event of round?.reports ?? []) {
+    if (event.from == null) continue
+    const source = s.units.find(u => u.side === side && u.at === event.from &&
+      event.text === u.name + (fireKind(event) === 'barrage' ? '完成区域炮击。' : '向目视敌军开火。'))
+    if (source && !own.includes(source)) own.push(source)
+  }
   const detail = at != null && createPortal(
     <Modal title="交战计算" close={close}>
       <div className="combat-sheet">
@@ -65,13 +55,24 @@ function useCombatReports({ s, side, locate }: CombatProps) {
             <LocateFixed size={15} /> 定位此格
           </button>
         </div>
-        {choices.length > 0 && (
+        <section className="combat-intel">
+          <h3>当前兵力 <small>第 {s.minute} 分 · 目视情报</small></h3>
+          <div>
+            <b>我方</b>
+            <span>{own.length ? own.map((u) => (
+              <span key={u.id}>{u.name} · {kinds[u.kind]} · 兵力 {u.hp}</span>
+            )) : '当前无参战部队'}</span>
+          </div>
+          <div><b>敌方</b><span>{knownEnemy(s, side, at)}
+            {round?.reports.some(r => fireKind(r) === 'hit') && <span>战报未确认来火部队</span>}
+          </span></div>
+        </section>
+        {choices.length > 1 && (
           <select aria-label="按战场分钟和坐标查看实算" value={round?.key ?? ''}
             onChange={(e) => {
               const next = choices.find((r) => r.key === e.target.value)!
               select({ at: next.at, round: next })
             }}>
-            {!round && <option value="" disabled>查看其他地点的实算</option>}
             {choices.map((r) => (
               <option key={r.key} value={r.key}>
                 第 {r.minute} 分 · {clock(r.minute)}　{place(s, r.at)}　{r.reports.length} 条
@@ -84,11 +85,12 @@ function useCombatReports({ s, side, locate }: CombatProps) {
             <h3>战报实算 <small>{day(round.minute, s.theater)} {clock(round.minute)} · 第 {round.minute} 分</small></h3>
             {round.reports.map((event, i) => (
               <article key={i}>
-                <b>{event.from == null ? '己方受击' : '己方直射 · ' + coords(event.from, s.width) + ' → ' + coords(at, s.width)}</b>
+                <b>{reportLabels[fireKind(event)]}{event.from != null && ' · ' + coords(event.from, s.width) + ' → ' + coords(at, s.width)}</b>
                 <strong>{event.text}</strong>
                 <p>{event.calc}</p>
               </article>
             ))}
+            {round.reports.some((r) => r.from != null) && <p>射击火力不等于敌军实际伤亡。敌军损失未获确认。</p>}
           </section>
         ) : <p>此格暂无实算战报。目视直射每 5 个战场分钟结算一次。</p>}
         {forecast.length > 0 && (
@@ -98,7 +100,7 @@ function useCombatReports({ s, side, locate }: CombatProps) {
               <div key={unit.id}>
                 <span>{unit.name}
                   <small>
-                    组织 {100 - (unit.disruption ?? 0)} · 补给 {unit.supply}
+                    正面宽度 {fire.width} · 组织 {100 - (unit.disruption ?? 0)} · 补给 {unit.supply}
                     {fire.flank && ' · 夹击 +20%'}{fire.combined && ' · 步炮协同 +15%'}
                     {fire.supporting && ' · 超宽 ×45%'}
                   </small>
@@ -115,21 +117,41 @@ function useCombatReports({ s, side, locate }: CombatProps) {
   return { rounds, open, detail }
 }
 
-export function CombatBubbleLayer(props: CombatProps) {
+const pinIcons = { active: Swords, direct: Calculator, barrage: Crosshair, hit: ShieldAlert }
+
+export function CombatBubbleLayer({ pins, ...props }: CombatProps & { pins: CombatPin[] }) {
   const { s } = props
-  const { rounds, open, detail } = useCombatReports(props)
-  const latest = rounds[0]
-  const target = latest?.at ?? sectorsOfFire(s, props.side)[0]?.[0]
+  const { open, detail } = useCombatReports(props)
   return (
     <>
-      {target != null && (
-        <button type="button" className="combat-bubble" aria-haspopup="dialog"
-          title={place(s, target) + ' · 查看交战计算'} onClick={() => open(target)}>
-          <Swords size={15} />
-          {latest ? '交战实算' : '交战预判'}
-          <span>{latest ? clock(latest.minute) : coords(target, s.width)}</span>
-        </button>
-      )}
+      <div className="combat-pins" onContextMenu={e => e.preventDefault()}
+        onPointerDown={e => {
+          // 右键下令、中键平移和组合键交给原地图处理。画布捕获后接管后续拖动与松键。
+          if (e.button === 0 && !e.shiftKey && !e.ctrlKey) return
+          const canvas = e.currentTarget.parentElement?.querySelector('canvas')
+          canvas?.dispatchEvent(new PointerEvent('pointerdown', e.nativeEvent))
+        }}
+        onWheel={e => {
+          const canvas = e.currentTarget.parentElement?.querySelector('canvas')
+          canvas?.dispatchEvent(new WheelEvent('wheel', e.nativeEvent))
+        }}>
+        {pins.map(p => {
+          if (!s.visible?.[p.at]) return null
+          const Icon = pinIcons[p.kind]
+          const status = p.kind === 'active' ? p.count + ' 支部队交战中' : reportLabels[p.kind] + ' · 第 ' + p.minute + ' 分'
+          const title = place(s, p.at) + ' · ' + status + ' · 查看交战计算'
+          return (
+            <div key={p.at} className="combat-anchor" style={{ left: p.x, top: p.y }}>
+              <i aria-hidden="true" style={{ width: Math.hypot(p.dx, p.dy), transform: 'rotate(' + Math.atan2(p.dy, p.dx) + 'rad)' }} />
+              <button type="button" className="combat-pin" data-at={p.at} data-kind={p.kind}
+                style={{ width: p.size, height: p.size }} aria-haspopup="dialog" aria-label={title} title={title}
+                onClick={e => { if (!e.shiftKey && !e.ctrlKey) open(p.at) }}>
+                <Icon size={p.size - 8} strokeWidth={2.4} />
+              </button>
+            </div>
+          )
+        })}
+      </div>
       {detail}
     </>
   )
@@ -154,6 +176,7 @@ export function Engagements({
 }) {
   const sectors = sectorsOfFire(s, side)
   const { rounds, open, detail } = useCombatReports({ s, side, locate })
+  const [expanded, setExpanded] = useState(false)
   const regroup = s.units.filter((u) => u.side === side && u.regroupUntil)
   const ready = army
     ? s.units.filter(
@@ -181,7 +204,7 @@ export function Engagements({
       {rounds.length > 0 && (
         <div className="combat-history">
           <b>近期实算</b>
-          {rounds.slice(0, 3).map((round) => (
+          {(expanded ? rounds : rounds.slice(0, 3)).map((round) => (
             <button key={round.key} type="button" aria-haspopup="dialog"
               onClick={() => open(round.at, round)}>
               <span>{clock(round.minute)}</span>
@@ -189,6 +212,9 @@ export function Engagements({
               <small>{round.reports.length} 条</small>
             </button>
           ))}
+          {rounds.length > 3 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? '收起战报' : '查看其余 ' + (rounds.length - 3) + ' 轮'}
+          </button>}
         </div>
       )}
       {army && targets.length > 0 && (

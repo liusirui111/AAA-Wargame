@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  Undo2,
   Box,
+  ChevronsLeft,
+  ChevronsRight,
   Grid3X3,
   Landmark,
   Layers,
@@ -14,12 +17,15 @@ import {
   Truck,
 } from 'lucide-react'
 import MapView from './map/MapView'
+import { CombatBubbleLayer } from './Engagements'
+import type { CombatPin } from './map/combatSites'
 import MiniMap, { type ViewportBounds } from './MiniMap'
 import { clock, coords, grounds, kinds } from './common'
 import { frontage } from './map/operations'
 import type { MapProps, Scenario, Settlement, Side, State, Terrain } from './types'
 import { cityName, factionFor, goalSummary, pointsFor, resolveSettlement, situation } from './victory'
 import './preview.css'
+import './MapControls.css'
 
 export type BoardProps = {
   landRules?: boolean
@@ -81,6 +87,10 @@ export function Board({
 }: BoardProps) {
   const [grid, setGrid] = useState(true)
   const [peek, setPeek] = useState(false)
+  const camera = useRef<{ returnToView: () => void }>(null)
+  const [history, setHistory] = useState(false)
+  const [combatPins, setCombatPins] = useState<CombatPin[]>([])
+  const canReturn = history && !!field && !field.drawing && !field.proposal && !field.box && !peek
   const terrainOnly = peek && !!field && !field.drawing && !field.proposal && !field.box
   const [models, setModels] = useState(() => localStorage.getItem('front1914.pieces') !== 'counters')
   const [overlay, setOverlay] = useState<NonNullable<MapProps['overlay']>>('normal')
@@ -102,11 +112,12 @@ export function Board({
         e.isComposing ||
         (e.target instanceof HTMLElement &&
           (e.target.isContentEditable || e.target.closest('input,select,textarea'))) ||
-        document.querySelector('dialog[open]')
+        document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')
       )
         return
       const k = e.key.toLowerCase()
-      if (k === 'd') setPeek(true)
+      if (k === 'backspace' && !e.shiftKey && canReturn) camera.current?.returnToView()
+      else if (k === 'd') setPeek(true)
       else if (k === 'v') toggleModels()
       else if (k === 'l') options('supply')
       else if (k === 'j' && landRules) options('frontage')
@@ -125,8 +136,18 @@ export function Board({
       window.removeEventListener('keyup', keyUp)
       window.removeEventListener('blur', release)
     }
-  }, [!!field, models, landRules])
+  }, [!!field, models, landRules, canReturn])
   const [legend, setLegend] = useState(false)
+  // 折叠只影响当前工具栏，战场布局与小地图各自管理原有开关。
+  const [folded, setFolded] = useState(false)
+  const foldLabel = folded ? '展开地图工具' : '收起地图工具'
+  const gesture = field?.proposal
+    ? '点击据点换目标 · 右键取消预案'
+    : field?.quickStage
+      ? 'Shift + 空地拖画 · 追加进攻'
+      : field
+        ? '左拖框选 · 右拖平移 · 滚轮缩放'
+        : '拖动平移 · 滚轮缩放'
   const legendId = useId()
   const [hovered, setHovered] = useState<number | null>(null)
   const [spacing, setSpacing] = useState(0)
@@ -181,8 +202,11 @@ export function Board({
   const pieces = !!battle && models
 
   return (
-    <div className={'preview-board' + (terrainOnly ? ' terrain-only' : '')}>
+    <div className={'preview-board map-controls-host' + (terrainOnly ? ' terrain-only' : '')}>
       <MapView
+        ref={camera}
+        onHistory={battle ? setHistory : undefined}
+        onCombatPins={battle ? setCombatPins : undefined}
         scenario={map}
         terrainOnly={terrainOnly}
         miniatures={pieces}
@@ -200,6 +224,11 @@ export function Board({
         onZoom={setSpacing}
         onViewport={setViewport}
       />
+      {battle && !battle.winner && (
+        <CombatBubbleLayer s={battle} side={side}
+          pins={terrainOnly || aimMode || field?.drawing || field?.box || field?.proposal ? [] : combatPins}
+          locate={at => setFocus(last => ({ action: 'locate', at, closeUp: true, seq: (last?.seq ?? 0) + 1 }))} />
+      )}
       {hoveredCell && hovered !== null && (
         <div className="preview-hover">
           <span>{hoveredCell.name || `地块 ${coords(hovered, map.width)}`}</span>
@@ -237,79 +266,64 @@ export function Board({
           ) : terrainHelp[hoveredCell.terrain] && <small>{terrainHelp[hoveredCell.terrain]}</small>}
         </div>
       )}
-      {legend && (
-        <div className="preview-legend" id={legendId} role="group" aria-label="地图图例">
-          <span>
-            <i className="preview-key preview-key-objective" />
-            {map.victoryTarget ? '胜利点据点' : '据点'}
-          </span>
-          {battle && (
-            <>
-              <span>
-                <i className={`preview-key preview-map-${side}`} />
-                己方部队
-              </span>
-              <span>
-                <i className={`preview-key preview-map-${side === 'blue' ? 'red' : 'blue'}`} />
-                敌方部队
-              </span>
-            </>
-          )}
-          {visible && (
-            <>
-              <span>
-                <i className="preview-key preview-key-fog" />
-                视野外
-              </span>
-              <span>
-                <i className="preview-key preview-key-contact" />
-                最后目击
-              </span>
-            </>
-          )}
-          <span>
-            <i className="preview-key preview-key-viewport" />
-            当前地图范围
-          </span>
-        </div>
-      )}
-      {terrainOnly && (
-        <div className="operations-key">
-          <strong>地形</strong>松开 D 显示部队与计划
-        </div>
-      )}
-      {!legend && !terrainOnly && overlay !== 'normal' && (
-        <div className="operations-key">
-          {overlay === 'supply' ? (
-            <>
-              <strong>补给</strong> 青绿畅通 · 黄色不足 30 · 红色断供
-              <br />
-              选中部队显示按已知敌情估算的补给线
-            </>
-          ) : (
-            <>
-              <strong>交战</strong> 一点窄桥 · 两点受限 · 平原三队
-              <br />
-              金色夹击 · 蓝色协同 · 虚线超宽
-            </>
-          )}
-        </div>
-      )}
-      {!legend && !terrainOnly && overlay === 'normal' && (
-        <div className="preview-gestures" aria-hidden="true">
-          <span>
-            {field?.proposal
-              ? '点击据点换目标 · 右键取消预案'
-              : field?.quickStage
-                ? 'Shift + 空地拖画 · 追加进攻'
-                : field
-                  ? '左拖框选 · 右拖平移 · 滚轮缩放'
-                  : '拖动平移 · 滚轮缩放'}
-          </span>
-          <span>{field?.box ? '拖动框选' : '拖动平移 · 双指缩放'}</span>
-        </div>
-      )}
-      <div className="preview-tools" role="group" aria-label="地图工具">
+      <div className="preview-tools map-control-rail" role="group" aria-label="地图工具" data-folded={folded}>
+        <button
+          type="button"
+          className="map-control-fold"
+          aria-label={foldLabel}
+          title={foldLabel}
+          aria-expanded={!folded}
+          onClick={() => {
+            setLegend(false)
+            setFolded(!folded)
+          }}
+        >
+          {folded ? <ChevronsRight size={17} /> : <ChevronsLeft size={17} />}
+        </button>
+        {legend && (
+          <div className="preview-legend" id={legendId} role="group" aria-label="地图图例" tabIndex={0}>
+            <span>
+              <i className="preview-key preview-key-objective" />
+              {map.victoryTarget ? '胜利点' : '据点'}
+            </span>
+            {battle && (
+              <>
+                <span>
+                  <i className={`preview-key preview-map-${side}`} />
+                  己方部队
+                </span>
+                <span>
+                  <i className={`preview-key preview-map-${side === 'blue' ? 'red' : 'blue'}`} />
+                  敌方部队
+                </span>
+              </>
+            )}
+            {visible && (
+              <>
+                <span>
+                  <i className="preview-key preview-key-fog" />
+                  视野外
+                </span>
+                <span>
+                  <i className="preview-key preview-key-contact" />
+                  最后目击
+                </span>
+              </>
+            )}
+            <span>
+              <i className="preview-key preview-key-viewport" />
+              视口范围
+            </span>
+            <small className="map-pointer-help">{gesture}</small>
+            <small className="map-touch-help">{field?.box ? '拖动框选' : '拖动平移 · 双指缩放'}</small>
+            {overlay === 'supply' && (
+              <small>青绿畅通 · 黄色不足 30 · 红色断供<br />选中部队显示按已知敌情估算的补给线</small>
+            )}
+            {overlay === 'frontage' && (
+              <small>一点窄桥 · 两点受限 · 平原三队<br />金色夹击 · 蓝色协同 · 虚线超宽</small>
+            )}
+          </div>
+        )}
         <button type="button" aria-label="放大地图" title="放大地图" onClick={() => command('in')}>
           <Plus size={16} />
         </button>
@@ -325,13 +339,20 @@ export function Board({
         >
           <Grid3X3 size={15} />
         </button>
+        {canReturn && (
+          <button type="button" className="map-control-return" aria-label="返回上个视角" aria-keyshortcuts="Backspace" title="返回上个视角 · Backspace"
+            onClick={() => camera.current?.returnToView()}>
+            <Undo2 size={16} />
+          </button>
+        )}
         <button type="button" aria-label="恢复全景" title="恢复全景" onClick={() => command('reset')}>
           <RotateCcw size={15} />
         </button>
         <button
           type="button"
+          className="map-control-legend"
           aria-label="图例"
-          title="图例"
+          title={'图例 · ' + gesture}
           aria-expanded={legend}
           aria-controls={legend ? legendId : undefined}
           onClick={() => setLegend(!legend)}
@@ -355,7 +376,7 @@ export function Board({
           <button
             type="button"
             aria-label="补给图层"
-            title="补给图层 · L"
+            title="补给图层 · L · 青绿畅通，黄色不足 30，红色断供"
             aria-pressed={overlay === 'supply'}
             onClick={() => options('supply')}
           >
@@ -366,7 +387,7 @@ export function Board({
           <button
             type="button"
             aria-label="交战图层"
-            title="交战图层 · J"
+            title="交战图层 · J · 金色夹击，蓝色协同，虚线超宽"
             aria-pressed={overlay === 'frontage'}
             onClick={() => options('frontage')}
           >
@@ -381,7 +402,7 @@ export function Board({
       </div>
       <div
         className={
-          'preview-map-dock' + (viewport && viewport.width * viewport.height >= 0.95 ? ' full-view' : '')
+          'preview-map-dock map-control-dock' + (viewport && viewport.width * viewport.height >= 0.95 ? ' full-view' : '')
         }
       >
         <MiniMap map={map} side={side} viewport={viewport} onNavigate={navigate} />
