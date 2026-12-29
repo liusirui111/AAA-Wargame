@@ -27,6 +27,7 @@ import { barrageRisk } from './map/barrageRisk'
 import { playCue } from './sound'
 import { marchEstimate, marchLanding } from './march'
 import { inspectPassage } from './passThrough'
+import { recentMarchStop } from './map/marchHistory'
 
 type Mode = 'move' | 'withdraw' | 'barrage'
 const actionByKind = { infantry: 'dig', cavalry: 'scout', artillery: 'barrage' } as const
@@ -474,6 +475,8 @@ export function CommandStrip({
       </section>
     )
   const active = !u.autoAim && u.stance === actionByKind[u.kind]
+  const unitStatus = status(u, s.minute, speed)
+  const stop = unitStatus === '待命' && !mode ? recentMarchStop(s, u.id) : undefined
   const Special = u.kind === 'infantry' ? Shield : u.kind === 'cavalry' ? Binoculars : Crosshair
   const cooldown = u.autoAim ? '' : waitFor(u, s.minute)
   const remaining = (u.until ?? 0) - s.minute
@@ -560,7 +563,7 @@ export function CommandStrip({
         <div className="readout-name">
           <h3>{u.name}</h3>
           <span>
-            {kinds[u.kind]} · {status(u, s.minute, speed)}
+            {kinds[u.kind]} · {unitStatus}
           </span>
           <SupplyStatus key={u.id} state={s} focus={focus} unit={u} troops={troops} select={v => {
             o.choose(v)
@@ -683,6 +686,12 @@ export function CommandStrip({
             </button>
           ) : null}
         </div>
+        {stop && (
+          <small className="march-history">
+            <time>停军历史 · {day(stop.minute, s.theater).slice(5)} {clock(stop.minute)}</time>
+            {stop.text}
+          </small>
+        )}
       </div>
     </section>
   )

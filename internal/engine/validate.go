@@ -233,6 +233,10 @@ func ValidateState(s *State) error {
 		// 旧战报和未分类消息不补分类。战斗与征兵明细不能作为公共消息载入。
 		switch e.Category {
 		case "", eventObjective:
+		case eventMarchStop:
+			if e.UnitID == "" {
+				return errors.New("Missing march stop unit")
+			}
 		case eventCombat, eventRecruit:
 			if e.Audience == "" {
 				return errors.New("Invalid event audience")
@@ -241,8 +245,8 @@ func ValidateState(s *State) error {
 			return errors.New("Invalid event category")
 		}
 		if e.UnitID != "" {
-			if side := reportedSides[e.UnitID]; (side != "" && side != e.Audience) || !s.validCombatUnit(e) {
-				return errors.New("Invalid combat unit")
+			if side := reportedSides[e.UnitID]; (side != "" && side != e.Audience) || !s.validEventUnit(e) {
+				return errors.New("Invalid event unit")
 			}
 			reportedSides[e.UnitID] = e.Audience
 		}
@@ -277,7 +281,7 @@ func ValidateState(s *State) error {
 	for _, side := range reportedSides {
 		lost[side]++
 		if lost[side] > s.Casualties.forSide(side).Units {
-			return errors.New("Excess historical combat units")
+			return errors.New("Excess historical event units")
 		}
 	}
 	for side, log := range s.Intel {
@@ -295,8 +299,19 @@ func ValidateState(s *State) error {
 }
 
 // 战报引用的是交火当时的部队。不能用当前所在格判断归属，双方同时阵亡后仍要能读档。
-func (s *State) validCombatUnit(e Event) bool {
-	if e.Category != eventCombat || e.At == nil || (e.Audience != "blue" && e.Audience != "red") || !unitID.MatchString(e.UnitID) {
+// 停军与战斗共用归属校验，停军不提供开火格和伤害计算。
+func (s *State) validEventUnit(e Event) bool {
+	if e.At == nil {
+		return false
+	}
+	if e.Category == eventMarchStop {
+		if e.From != nil || e.Calc != "" || !s.passable(*e.At) {
+			return false
+		}
+	} else if e.Category != eventCombat {
+		return false
+	}
+	if (e.Audience != "blue" && e.Audience != "red") || !unitID.MatchString(e.UnitID) {
 		return false
 	}
 	for i := range s.Units {

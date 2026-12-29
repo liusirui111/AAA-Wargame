@@ -151,7 +151,12 @@ func (s *State) ViewFor(side string) *State {
 			continue
 		}
 		// 终局仍只保留本方实算的编号。公共事件和无实算的旧事件不关联部队。
-		if e.UnitID != "" && (e.Calc == "" || !s.validCombatUnit(e)) {
+		// 停军也是本方私有事件，必须能确认归属，不能通过补写实算来显示编号。
+		if e.Category == eventMarchStop {
+			if !s.validEventUnit(e) {
+				continue
+			}
+		} else if e.UnitID != "" && (e.Calc == "" || !s.validEventUnit(e)) {
 			e.UnitID = ""
 		}
 		e.Audience = ""

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 )
 
@@ -78,11 +79,11 @@ func (s *State) haltMarch(u *Unit) {
 func (s *State) stopMarch(u *Unit, reason string) {
 	queued := len(u.Waypoints)
 	u.setPath(nil)
+	at, text := u.At, u.Name+reason
 	if queued > 0 {
-		s.reportAt(u.Side, u.At, "%s%s已取消后续%d站。", u.Name, reason, queued)
-		return
+		text += fmt.Sprintf("已取消后续%d站。", queued)
 	}
-	s.reportAt(u.Side, u.At, "%s%s", u.Name, reason)
+	s.addEvent(Event{Minute: s.Minute, Audience: u.Side, Category: eventMarchStop, UnitID: u.ID, At: &at, Text: text})
 }
 
 func (s *State) waitForRelief(front *Unit) bool {

@@ -52,6 +52,7 @@ type Scenario struct {
 
 const (
 	eventCombat    = "combat"
+	eventMarchStop = "march-stop"
 	eventRecruit   = "recruit"
 	eventObjective = "objective"
 )
@@ -65,6 +66,7 @@ type Event struct {
 	Text     string `json:"text"`
 	Calc     string `json:"calc,omitempty"`
 	// 开火取己方射手，受击取己方受击部队。历史战报不按名称或现有位置补编号。
+	// 停军记录关联执行行军的己方部队，位置取停军当时所在格。
 	UnitID string `json:"unitId,omitempty"`
 }
 type Contact struct {

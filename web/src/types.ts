@@ -170,7 +170,7 @@ export interface State extends Scenario {
     from?: number
     unitId?: string
     calc?: string
-    category?: 'combat' | 'recruit' | 'objective'
+    category?: 'combat' | 'recruit' | 'objective' | 'march-stop'
   }[] | null
 }
 export interface MapProps {
