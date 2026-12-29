@@ -118,7 +118,10 @@ export default function EditorDialog({ dialog, scenario, close, save, leave }: P
               <input name="target" type="number" min={1} step={1} required
                 defaultValue={scenario.victoryTarget || Math.floor(overview.total / 2) + 1} />
             </label>
-            <p>开局 {factions.blue} {overview.scores.blue} 分 · {factions.red} {overview.scores.red} 分</p>
+            <p>
+              {factions.blue}开局 {overview.scores.blue} 分 · 中枢 {overview.headquarters.blue} 座<br />
+              {factions.red}开局 {overview.scores.red} 分 · 中枢 {overview.headquarters.red} 座
+            </p>
             <p>{overview.total ? `总分 ${overview.total}，目标须为 ${Math.floor(overview.total / 2) + 1} 至 ${overview.total} 分。`
               : '添加据点后可计算总分。'} 导出或使用前，双方开局分数须低于目标。</p>
           </> : scenario.victoryTarget ? <p>保存后会清除胜利点目标、据点分值和战略中枢。可以用撤销恢复。</p> : null}

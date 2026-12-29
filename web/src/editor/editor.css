@@ -76,6 +76,7 @@
 
 .editor-board {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) 40px;
   min-height: 0;
   min-width: 0;
@@ -271,6 +272,9 @@
 .editor-dialog footer button { padding: 0 16px; font-size: 14px; }
 .editor-dialog footer button[type="submit"]:enabled:hover { background: #355743; color: white; }
 
+@media (max-height: 540px) {
+  .editor-dialog form:has(input[name="target"]) { padding-block: 9px; }
+}
 @media (max-height: 730px) {
   .editor { grid-template-rows: 55px minmax(0, 1fr); }
   .editor-map-info { min-height: 45px; }
