@@ -866,3 +866,15 @@ body:has(.formation-dock) .toast {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+@media (max-width: 720px) and (max-height: 830px) and (orientation: portrait) {
+  /* 列表与筛选栏共用侧栏滚动区，不从地图借高度。 */
+  .battle .dispatch:has(.unit-filters) { overflow-y: auto; }
+  .battle .dispatch:has(.unit-filters) > .scroll-area { flex: none; overflow: visible; }
+}
+
+@media (max-width: 890px) and (max-height: 520px) and (orientation: landscape) {
+  /* 矮横屏将收起按钮和军名的预留空间一起移到左侧，避开右侧的清除计划。 */
+  .formation-dock[data-compact=false] .formation-toggle { left: 8px; right: auto }
+  .formation-dock[data-compact=false]:has(.formation-toggle) .formation-head { padding: 0 0 0 54px }
+}

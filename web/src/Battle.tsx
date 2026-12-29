@@ -220,6 +220,9 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   }
   const sectorOf = (at: number) => 1 + sectorFor(state, at)
   const army = units.filter((u) => u.side === side)
+  // 按全体己方部队判断重名，筛选、移动和改隶都不改变显示的部队编号。
+  const nameCounts = new Map<string, number>()
+  for (const u of army) nameCounts.set(u.name, (nameCounts.get(u.name) ?? 0) + 1)
   const [reinforcements, setReinforcements] = useState<Arrivals | null>(null)
   useEffect(() => {
     setReinforcements(null)
@@ -966,6 +969,11 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                   {f.owner(u.id) && <ArmyBadge army={f.owner(u.id)!} />}
                   <div>
                     <strong>{u.name}</strong>
+                    {nameCounts.get(u.name)! > 1 && (
+                      <small style={{ overflowWrap: 'anywhere', whiteSpace: 'normal' }}>
+                        #{u.id} · 现驻 <span style={{ whiteSpace: 'nowrap' }}>{coords(u.at, state.width)}</span>
+                      </small>
+                    )}
                     <small>
                       {condition === '低补给' && <span style={{ whiteSpace: 'nowrap' }}>补给 {u.supply} · </span>}
                       {kinds[u.kind]} · {status(u, minute, speed)}
