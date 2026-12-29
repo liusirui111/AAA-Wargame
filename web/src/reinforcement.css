@@ -113,3 +113,26 @@
 .reinforcement-feedback [data-rejected='true'] {
   color: #f4ab96;
 }
+
+.reinforcement-quote label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.reinforcement-quote input {
+  box-sizing: border-box;
+  width: 54px;
+  height: 28px;
+  padding: 2px 5px;
+  text-align: center;
+  color: var(--paper);
+  background: #0d1a15;
+  border: 1px solid #998659;
+  border-radius: 2px;
+}
+.reinforcement-quote input[aria-invalid=true] { border-color: #eb9372; }
+.reinforcement-quote > span {
+  flex: 1 1 155px;
+  line-height: 1.45;
+}
+.reinforcement-quote button:disabled { opacity: .55; }

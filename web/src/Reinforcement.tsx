@@ -1,33 +1,10 @@
+import { useState } from 'react'
+import { controlledTown, reinforcementQuote } from './map/reinforcementQuote'
 import { ChevronDown, Coins, ShieldPlus } from 'lucide-react'
 import { coords } from './common'
 import type { Receipt } from './session'
-import type { Cell, Side, State, Unit } from './types'
+import type { Side, State, Unit } from './types'
 import './reinforcement.css'
-
-function controlledTown(cell: Cell | undefined, side: Side) {
-  return cell?.terrain === 'town' && !!cell.objective && cell.owner === side
-}
-
-function unavailability(
-  state: State,
-  side: Side,
-  unit: Unit,
-  regroup: number,
-  funds: number | undefined,
-) {
-  if (state.winner) return '战役已经结束'
-  if (unit.hp <= 0) return '该部队已失去全部兵力'
-  if (unit.routed) return '溃退中，须到城完成重整'
-  if (regroup > 0) return '重整结束后可补员'
-  if (unit.fighting) return '交战中，须先脱离战斗'
-  if (unit.path?.length || unit.progress !== 0 || unit.stance === 'withdraw') return '请停止行军后再补员'
-  if (unit.stance === 'barrage') return '请等炮击结束后再补员'
-  if (!controlledTown(state.cells[unit.at], side)) return '须驻在己方控制的城镇据点'
-  if (unit.hp >= 100) return '兵力已满'
-  if (funds === undefined) return '尚未收到本方军费'
-  if (funds === 0) return '军费不足'
-  return ''
-}
 
 function retreatStatus(state: State, unit: Unit) {
   if (unit.routTo === undefined) return '溃退 · 等待撤往己方城市'
@@ -39,21 +16,28 @@ function retreatStatus(state: State, unit: Unit) {
     : '溃退 → ' + destination + ' · 等待通行'
 }
 
-export function Reinforcement({
-  state,
-  side,
-  unit,
-  receipt,
-  offline = false,
-  reinforce,
-}: {
+type ReinforcementProps = {
   state: State
   side: Side
   unit: Unit | null | undefined
   receipt: Receipt | null
   offline?: boolean
   reinforce: (unitId: string, amount: number) => void
-}) {
+}
+
+export function Reinforcement(props: ReinforcementProps) {
+  return <UnitReinforcement key={props.unit?.id} {...props} />
+}
+
+function UnitReinforcement({
+  state,
+  side,
+  unit,
+  receipt,
+  offline = false,
+  reinforce,
+}: ReinforcementProps) {
+  const [input, setInput] = useState<string | null>(null)
   if (!unit || unit.side !== side) return null
 
   const organization = 100 - (unit.disruption ?? 0)
@@ -62,9 +46,7 @@ export function Reinforcement({
   const regroup = (unit.regroupUntil ?? 0) - state.minute
   const funds = state.funds?.[side]
   const income = state.cells.filter((cell) => controlledTown(cell, side)).length * 5
-  const missing = Math.max(0, 100 - unit.hp)
-  const amount = Math.min(missing, funds ?? 0)
-  const blocked = unavailability(state, side, unit, regroup, funds)
+  const { amount, maximum, missing, blocked, error } = reinforcementQuote(state, side, unit, input)
   const order = receipt?.order
   const matchingOrder = order?.type === 'tactic' && order.action === 'reinforce' && order.unitId === unit.id
     ? order
@@ -106,15 +88,23 @@ export function Reinforcement({
           <span><Coins size={13} aria-hidden="true" /> 军费 <b>{funds ?? '—'}</b></span>
           <span title="按当前占领的城镇据点估算">每战场小时 +{income}</span>
         </div>
-        {amount > 0 && !blocked && (
+        {funds !== undefined && !blocked && (
           <div className="reinforcement-quote">
-            <span>兵力 {unit.hp} → {unit.hp + amount} · 费用 {amount}</span>
+            <label>数量
+              <input aria-label="补员数量" inputMode="numeric" autoComplete="off"
+                value={input ?? ''} placeholder={String(maximum)} aria-invalid={!!error}
+                onKeyDown={e => e.stopPropagation()}
+                onChange={e => setInput(e.target.value)} />
+            </label>
+            {input !== null && <button type="button" onClick={() => setInput(null)}>重置</button>}
+            <span role="status">{error || ('兵力 ' + unit.hp + ' → ' + (unit.hp + amount) +
+              ' · 费用 ' + amount + ' · 共享军费余 ' + (funds - amount))}</span>
             <button
               type="button"
-              disabled={pending || offline}
+              disabled={pending || offline || !!error}
               onClick={() => reinforce(unit.id, amount)}
             >
-              {amount === missing ? '补满 +' : '补员 +'}{amount}
+              {error ? '补员' : (amount === missing ? '补满 +' : '补员 +') + amount}
             </button>
           </div>
         )}

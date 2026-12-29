@@ -32,3 +32,15 @@ test('同值保持原序且不改动快照', () => {
   assert.equal(list('', '', '士气最低'), 'adcb')
   assert.equal(list('全部状态'), 'abcd')
 })
+
+test('可补员仅从战区内筛选指定兵种，不消费共享军费', () => {
+  const state = { minute: 1, cells: [{ terrain: 'town', owner: 'blue', objective: true }], funds: { blue: 2 } }
+  const pool = units.map(u => ({ ...u, side: 'blue', at: 0, progress: 0 }))
+  const available = (sector, kind) => unitList(sector, kind, '可补员', '', owner, state, 'blue').map(u => u.id)
+  assert.deepEqual(available(pool, ''), ['a', 'c'])
+  assert.deepEqual(available(pool, 'cavalry'), ['c'])
+  assert.deepEqual(available(pool.slice(0, 2), 'cavalry'), [])
+  assert.equal(state.funds.blue, 2)
+  state.funds.blue = 0
+  assert.deepEqual(available(pool, ''), [])
+})

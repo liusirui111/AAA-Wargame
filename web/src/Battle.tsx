@@ -248,7 +248,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
       f.selectArmy(f.armies.find((a) => a.id === 2) ?? f.armies[0], true)
   }
   const sectorUnits = army.filter((u) => !sector || sectorOf(u.at) === sector)
-  const visibleArmy = unitList(sectorUnits, kindFilter, condition, rank, f.owner)
+  const visibleArmy = unitList(sectorUnits, kindFilter, condition, rank, f.owner, state, side)
   const choose = (unit: Unit) => {
     f.selectSingle(unit)
     setTab('army')
