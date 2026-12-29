@@ -467,21 +467,42 @@ function ArmyOverview({ army, troops, state, f, gapAt, locateGap }: {
   )
 }
 
+function stageReason(f: Formation, state: State): [string, string] | undefined {
+  const p = f.active?.progress
+  if (!p || p.reason === 'paused') return
+  switch (p.reason) {
+    case 'ready': return ['待检查', '已站稳，距下次检查 ' + (5 - state.minute % 5) + ' 分钟']
+    case 'assembly': return ['待集结', '等待主力集结']
+    case 'anchor': return ['待站稳', '等待前锋站稳']
+    case 'objective': return ['待占领', '待占领']
+    case 'contact': return ['交战中', '仍在交战']
+  }
+  const line = f.group.filter(u => u.kind !== 'artillery')
+  if (!line.length) return f.group.length ? ['仅炮兵', '仅有炮兵，需编入步骑兵或手动切换'] : ['无部队', '本军暂无部队']
+  // 与引擎换线条件一致，交战和行军只影响到位数，不排除可用兵力。
+  const available = line.filter(u => !u.routed && u.stance !== 'withdraw' && (u.regroupUntil ?? 0) <= state.minute)
+  if (available.length && available.every(u => f.active?.manual?.includes(u.id))) {
+    return ['待归队', '可用步骑兵均已手动接管，点「全军归队」']
+  }
+  if (!available.length) {
+    const reasons = [
+      line.some(u => u.routed) && '溃退',
+      line.some(u => (u.regroupUntil ?? 0) > state.minute) && '重整',
+      line.some(u => u.stance === 'withdraw') && '撤离',
+    ].filter(Boolean)
+    return [reasons.length === 1 ? reasons[0] + '中' : '缺兵力', '步骑兵正在' + reasons.join('、') + '，暂不能自动换线']
+  }
+  return ['缺步骑', '没有可用步骑兵，可手动切换']
+}
+
 function StageStatus({ f, state, note }: { f: Formation; state: State; note: string }) {
   const p = f.active?.progress
-  if (!p || p.reason === 'paused') return <span>{note}</span>
-  const reason = {
-    ready: '已站稳，' + (5 - (state.minute % 5)) + ' 分钟后换线',
-    unavailable: '没有可用步骑兵，可手动切换',
-    assembly: '等待主力集结',
-    anchor: '等待前锋站稳',
-    objective: '待占领',
-    contact: '仍在交战',
-  }[p.reason]
+  const reason = stageReason(f, state)?.[1]
+  if (!p || !reason) return <span>{note}</span>
   const at = p.at
   const detail = note + '。每 5 分钟检查一次。守住沿线据点、脱离交战，前锋站稳且过半可用步骑兵到位后换线。'
   return (
-    <span className="stage-status" title={detail}>
+    <span className="stage-status" title={reason + '。' + detail}>
       {p.reason !== 'unavailable' && (
         <>
           到位 {p.ready} 支，需 {p.need} 支 ·{' '}
@@ -496,6 +517,7 @@ function StageStatus({ f, state, note }: { f: Formation; state: State; note: str
     </span>
   )
 }
+
 
 export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenChange }: {
   f: Formation
@@ -520,6 +542,7 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
   const order = drawingName(f)
   const plan = !!a && a.mode !== 'idle'
   const manual = a?.manual?.length ?? 0
+  const brief = !detailsOpen && !planning && !f.drawing && !f.busy ? stageReason(f, state) : undefined
   const different = troops.filter((u) => !!f.owner(u.id)).length
   const note = planning
     ? '点地图旗标换目标，确认后下达军令。右键或 Esc 撤销预案。'
@@ -541,7 +564,12 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
   return (
     <section className="formation-dock" data-compact={!!a && !detailsOpen} style={a ? accent(a.id) : {}}>
       {a && <button className="formation-toggle" aria-expanded={detailsOpen}
-        onClick={() => onDetailsOpenChange(!detailsOpen)}>{detailsOpen ? '收起' : '详情'}</button>}
+        aria-label={detailsOpen ? '收起' : '详情'} aria-description={brief?.[1]}
+        title={brief && brief[1] + ' · 点击展开详情'}
+        onClick={() => onDetailsOpenChange(!detailsOpen)}>
+        {brief && <small>{brief[0]}</small>}
+        {detailsOpen ? '收起' : '详情'}
+      </button>}
       <div className="formation-summary">
         <div className="formation-head">
           {a ? <ArmyBadge army={a} /> : <Users size={20} />}

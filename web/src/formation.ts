@@ -3,6 +3,7 @@ import type { Army, ArmyOrder, FieldOrders, LineMode, Room, Side, Unit } from '.
 import type { Command, Receipt } from './session'
 import { sectorFor, sectorsFor } from './victory'
 import type { useOrders } from './Orders'
+import { stageOrder } from './map/stageOrder'
 import { playCue } from './sound'
 
 export function armyName(id: number) {
@@ -152,6 +153,11 @@ export function useFormation(
   function issue(action: ArmyOrder['action'], params: Partial<ArmyOrder> = {}) {
     if (!active) return
     if (action !== 'appoint') cancelInput()
+    if (action === 'next-stage' || action === 'undo-stage') {
+      const cmd = stageOrder(active, action)
+      if (cmd) order(cmd)
+      return
+    }
     order({ type: 'army', action, armyId: active.id, ...params })
   }
   function form() {

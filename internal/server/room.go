@@ -243,6 +243,11 @@ func (r *room) command(c *client, req command) (bool, string) {
 func (r *room) issue(side string, req command) string {
 	var err error
 	if req.Type == "army" {
+		if req.ExpectedPlan != nil {
+			if msg := r.checkExpectedPlan(side, req); msg != "" {
+				return msg
+			}
+		}
 		if req.ExpectedArmyIDs != nil {
 			if msg := r.checkSectorSelection(side, req); msg != "" {
 				return msg

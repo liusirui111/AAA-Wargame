@@ -833,3 +833,18 @@ body:has(.formation-dock) .toast {
   .formation-bar:has(.return-member) .formation-slots { order: 2; flex: 1 1 130px; }
   .formation-bar:has(.return-member) .fire-switch { order: 3; }
 }
+
+.formation-toggle:has(small) {
+  width: 42px;
+  line-height: 14px;
+  padding: 2px 0;
+}
+.formation-toggle small {
+  display: block;
+  font-size: 11px;
+  color: #fff1cf;
+}
+.formation-dock[data-compact=false] .stage-status {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

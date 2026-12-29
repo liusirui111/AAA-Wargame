@@ -84,6 +84,7 @@ export interface Army {
   manual?: string[]
 }
 export type ArmyOrder = {
+  expectedPlan?: ArmyStage & { queue: ArmyStage[] }
   type: 'army'
   armyId: number
   action:
