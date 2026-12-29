@@ -1,0 +1,27 @@
+import type { Command } from '../session'
+import type { Side, State } from '../types'
+
+export type Batch = NonNullable<State['musters']>[number]
+export type RallyDraft = { batch: Batch; clear: boolean; point: number | null }
+
+// 只检查本方批次和公开地形。敌情、占位和实际路线留到部署时由服务端处理。
+export function currentBatch(state: State, side: Side, batch: Batch) {
+  const cell = state.cells[batch.at]
+  return !state.winner && batch.side === side && batch.until > 0 &&
+    cell?.terrain === 'town' && cell.objective && cell.owner === side &&
+    state.musters?.some(m => m.side === side && m.at === batch.at && m.until === batch.until &&
+      m.rallyAt === batch.rallyAt)
+}
+
+export function rallyOrder(state: State, side: Side, draft: RallyDraft): Command | null {
+  const { batch, clear, point } = draft
+  if (!currentBatch(state, side, batch)) return null
+  const target = batch.at
+  const trainingUntil = batch.until
+  if (clear) return batch.rallyAt === undefined ? null :
+    { type: 'tactic', unitId: 'town', action: 'clear-rally', target, trainingUntil }
+  if (point === null || !Number.isInteger(point) || point === batch.rallyAt) return null
+  const cell = state.cells[point]
+  if (!cell || cell.sea || cell.terrain === 'river') return null
+  return { type: 'tactic', unitId: 'town', action: 'set-rally', target, trainingUntil, rallyAt: point }
+}

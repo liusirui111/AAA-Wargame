@@ -48,6 +48,8 @@ const messages: Record<string, string> = {
   'recruitment limit reached': '最多同时在两座城镇征兵',
   'unit limit reached': '己方部队数量已达上限',
   'not your town': '只能在己方控制的城镇据点征兵',
+  'training changed': '训练批次已变更，请重新选择当前批次',
+  'invalid rally point': '集结点不可通行，请选择陆地或桥梁',
   'unit in combat': '交战中的部队无法调换将领',
   'invalid general': '请选择现有将领',
   'invalid request': '请求格式有误',
@@ -144,6 +146,8 @@ export type Command =
   | { type: 'speed'; speed: number }
   | { type: 'order'; unitId: string; target: number }
   | { type: 'tactic'; unitId: string; action: Tactic; target: number }
+  | { type: 'tactic'; unitId: 'town'; action: 'set-rally'; target: number; trainingUntil: number; rallyAt: number }
+  | { type: 'tactic'; unitId: 'town'; action: 'clear-rally'; target: number; trainingUntil: number }
 export type Receipt = {
   order: Exclude<Command, { type: 'speed' }>
   status: 'awaiting' | 'accepted' | 'rejected'

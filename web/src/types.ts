@@ -141,7 +141,7 @@ export interface State extends Scenario {
   surrendered?: Side
   battles?: BattleInfo[]
   armies?: Army[]
-  musters?: { side: Side; at: number; until: number; readyAt: number; kind?: Kind }[]
+  musters?: { side: Side; at: number; until: number; readyAt: number; kind?: Kind; rallyAt?: number }[]
   visible?: boolean[]
   contacts?: { at: number; kind: Kind; minute: number }[]
   holdSide: Side | ''

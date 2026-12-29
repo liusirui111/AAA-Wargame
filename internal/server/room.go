@@ -214,7 +214,7 @@ func (r *room) command(c *client, req command) (bool, string) {
 		r.dirty = true
 		// 旧版命令需要双端同步。可追踪的命令只同步给同阵营，避免对手从收包时间推断调动。
 		// 军令即使未带编号，也不能通知敌方有编组或计划变化。
-		if req.Type == "army" || req.RequestID != 0 {
+		if req.Type == "army" || req.isRally() || req.RequestID != 0 {
 			r.sendViews(p.Side)
 			if req.RequestID != 0 {
 				c.respond(req.RequestID, "")
@@ -258,6 +258,11 @@ func (r *room) issue(side string, req command) string {
 		}
 		if req.Type == "order" {
 			err = r.state.Order(side, req.UnitID, *req.Target)
+		} else if req.isRally() {
+			if req.UnitID != "town" || req.TrainingUntil == nil || *req.TrainingUntil <= 0 || (req.Action == "set-rally") != (req.RallyAt != nil) {
+				return "invalid request"
+			}
+			err = r.state.SetRally(side, *req.Target, *req.TrainingUntil, req.RallyAt)
 		} else {
 			err = r.state.Tactic(side, req.UnitID, req.Action, *req.Target)
 		}

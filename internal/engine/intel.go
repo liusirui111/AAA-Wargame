@@ -195,6 +195,13 @@ func (s *State) ViewFor(side string) *State {
 	}
 	for _, m := range s.Musters {
 		if m.Side == side || s.Winner != "" {
+			// 终局公开征兵记录时，集结命令仍只发给本方。
+			if m.Side != side {
+				m.RallyAt = nil
+			} else if m.RallyAt != nil {
+				at := *m.RallyAt
+				m.RallyAt = &at
+			}
 			view.Musters = append(view.Musters, m)
 		}
 	}

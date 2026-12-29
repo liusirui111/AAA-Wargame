@@ -35,34 +35,42 @@ type command struct {
 	ArmyID               int       `json:"armyId"`
 	UnitIDs              []string  `json:"unitIds"`
 	General              *int      `json:"general"`
+	TrainingUntil        *int      `json:"trainingUntil"`
+	RallyAt              *int      `json:"rallyAt"`
 	BaseLine             []*int    `json:"baseLine"`
 	Line                 []*int    `json:"line"`
 	Settlement           json.RawMessage
 }
 
+func (req command) isRally() bool {
+	return req.Action == "set-rally" || req.Action == "clear-rally"
+}
+
 // 通用解码会忽略未知字段，且不能区分某些零值和缺省参数。微调只接受这六个字段各一次。
 func validFrontFields(data []byte) bool {
+	return validCommandFields(data, "type", "action", "armyId", "baseLine", "line", "requestId")
+}
+
+func validCommandFields(data []byte, fields ...string) bool {
 	d := json.NewDecoder(bytes.NewReader(data))
 	if token, err := d.Token(); err != nil || token != json.Delim('{') {
 		return false
 	}
-	seen := make(map[string]bool, 6)
+	allowed := make(map[string]bool, len(fields))
+	for _, field := range fields {
+		allowed[field] = true
+	}
 	for d.More() {
 		key, err := d.Token()
 		if err != nil {
 			return false
 		}
 		name := key.(string)
-		switch name {
-		case "type", "action", "armyId", "baseLine", "line", "requestId":
-		default:
-			return false
-		}
 		var value json.RawMessage
-		if seen[name] || d.Decode(&value) != nil {
+		if !allowed[name] || d.Decode(&value) != nil {
 			return false
 		}
-		seen[name] = true
+		delete(allowed, name)
 	}
 	return true
 }
@@ -310,6 +318,16 @@ func (s *Server) readLoop(c *client) {
 		if req.Action == "edit-front" || req.BaseLine != nil {
 			if req.Type != "army" || req.Action != "edit-front" || !validFrontFields(data) {
 				c.respond(req.receiptID(), "Invalid army order")
+				continue
+			}
+		}
+		if req.isRally() || req.TrainingUntil != nil || req.RallyAt != nil {
+			fields := []string{"type", "action", "unitId", "target", "trainingUntil", "requestId"}
+			if req.Action == "set-rally" {
+				fields = append(fields, "rallyAt")
+			}
+			if !req.isRally() || req.Type != "tactic" || !validCommandFields(data, fields...) {
+				c.respond(req.receiptID(), "invalid request")
 				continue
 			}
 		}

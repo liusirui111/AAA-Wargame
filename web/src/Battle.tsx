@@ -1,6 +1,7 @@
 import { LayoutMenu, useBattleLayout } from './BattleLayout'
 import { gameUrl, WindowControl } from './Desktop'
 import { TownList, TownRecruitment } from './Staff'
+import { RallyBar, useRally } from './Rally'
 import { SpeedInput } from './SpeedInput'
 import { useFormation } from './formation'
 import { conditions, independentIdle, rankings, unitList } from './map/unitList'
@@ -178,7 +179,9 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     f.selectSingle(unit)
     closeUp(unit.at)
   }
-  const strategyBlocked = !!(hq.draft || f.drawing)
+  const rally = useRally(state, side, receipt, !!(hq.draft || f.drawing || f.box), send, notify)
+  const picking = !!rally.draft && !winner
+  const strategyBlocked = !!(hq.draft || f.drawing || picking)
   const recruit = (at: number, kind: Kind = 'infantry') =>
     send({ type: 'tactic', unitId: 'town', action: kind === 'infantry' ? 'recruit' : `recruit-${kind}`, target: at })
   const townOwner = town === null ? undefined : cells[town].owner
@@ -294,6 +297,10 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     setTab('combat')
   }
   const onCell = (at: number, right: boolean, append = false, concentrate = false) => {
+    if (picking) {
+      rally.pick(at, right)
+      return
+    }
     setTown(null)
     if (hq.handleCell(at, right)) return
     if (right && concentrate && !winner && !f.drawing && !f.box) {
@@ -341,6 +348,13 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
         return
       // 总图打开后由图内的按键监听关闭，战场只负责进入总图。
       if (modal || document.querySelector('dialog[open]')) return
+      if (picking) {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          rally.cancel()
+        }
+        return
+      }
       if (e.key === 'Escape') setTown(null)
       if (weighted && !e.ctrlKey && e.key.toLowerCase() === 'm') {
         if (!showResult && !strategyBlocked) {
@@ -513,7 +527,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
         <VoteBanner ballot={ballot} pending={voting} open={() => setModal('surrender')}
           withdraw={() => submitVote('withdraw')} />
       )}
-      <div className={'war-table' + (expanded ? ' wide-map' : '')}>
+      <div className={'war-table' + (expanded ? ' wide-map' : '') + (picking ? ' rally-picking' : '')}>
         <div className="command-field">
           <div
             className={
@@ -524,12 +538,12 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               map={state}
               landRules={f.landRules}
               side={side}
-              selectedId={selected}
+              selectedId={picking ? null : selected}
               onCell={onCell}
               center={center}
-              aimMode={orders.mode}
-              plannedAt={orders.target}
-              field={winner ? undefined : { ...f.field, proposal: hq.draft }}
+              aimMode={picking ? 'move' : orders.mode}
+              plannedAt={picking ? null : orders.target}
+              field={winner || picking ? undefined : { ...f.field, proposal: hq.draft }}
             />
             {!clean && expanded && weighted && (
               <div className="wide-victory">
@@ -607,6 +621,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               </div>
             )}
           </div>
+          {picking && <RallyBar rally={rally} />}
           {!winner && (clean || (!dockVisible && (sel || f.engaged)) || (danger > 0 && expanded)) && (
             <button className="field-summary" onClick={() => {
               if (clean) layout.setClean(false)
@@ -622,7 +637,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
             </button>
           )}
           {!winner && town !== null && townOwner === side && (
-            <TownRecruitment state={state} side={side} at={town} recruit={recruit} receipt={receipt}
+            <TownRecruitment state={state} side={side} at={town} recruit={recruit} receipt={receipt} rally={rally}
               close={() => setTown(null)} />
           )}
           {!winner && panels.armies && <FormationBar f={f} sector={sector} />}
@@ -849,6 +864,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               <TownList
                 state={state}
                 side={side}
+                rally={rally}
                 focus={focus}
                 recruit={recruit}
                 receipt={receipt}

@@ -179,6 +179,7 @@ func (s *State) resolveMusters() {
 		s.Musters = nil
 		return
 	}
+	var rallies []musterRally
 	kept := s.Musters[:0]
 	for _, m := range s.Musters {
 		if !s.ownsMusterTown(m.Side, m.At) {
@@ -197,6 +198,10 @@ func (s *State) resolveMusters() {
 					At: at, HP: 70, Morale: 75, Supply: 80, AutoBarrage: spec.kind == "artillery",
 				})
 				s.reportCategoryAt(m.Side, at, eventRecruit, "%s完成训练，已部署。", name)
+				if m.RallyAt != nil {
+					rallies = append(rallies, musterRally{unit: len(s.Units) - 1, at: *m.RallyAt})
+					m.RallyAt = nil
+				}
 				m.Until = 0
 			} else if m.Until == s.Minute {
 				s.reportCategoryAt(m.Side, m.At, eventRecruit, "%s已完成训练，等待部署。", spec.name)
@@ -207,6 +212,9 @@ func (s *State) resolveMusters() {
 		}
 	}
 	s.Musters = kept
+	if len(rallies) != 0 {
+		s.dispatchRallies(rallies)
+	}
 }
 
 // 堵塞可能持续到冷却结束之后，此时仍须保留原完训时间和训练名额。
@@ -215,6 +223,9 @@ func (s *State) validMusters() bool {
 	training := make(map[string]int)
 	for _, m := range s.Musters {
 		if !s.ownsMusterTown(m.Side, m.At) || seen[m.At] || m.ReadyAt < musterCooldown {
+			return false
+		}
+		if m.RallyAt != nil && (m.Until == 0 || !s.passable(*m.RallyAt)) {
 			return false
 		}
 		spec, ok := trainingFor(m.Kind)

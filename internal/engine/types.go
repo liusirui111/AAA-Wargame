@@ -77,6 +77,7 @@ type Muster struct {
 	Until   int    `json:"until"`
 	ReadyAt int    `json:"readyAt"`
 	Kind    string `json:"kind,omitempty"`
+	RallyAt *int   `json:"rallyAt,omitempty"`
 }
 
 type ArmyStage struct {

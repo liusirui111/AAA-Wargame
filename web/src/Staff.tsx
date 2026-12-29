@@ -7,6 +7,7 @@ import { armyName } from './formation'
 import { cityName, factionFor, opposing, pointsFor } from './victory'
 import { objectiveDefense } from './map/objectiveDefense'
 import { trainingQueue } from './map/trainingQueue'
+import { RallyActions, type RallyControl } from './Rally'
 import './staff.css'
 
 const specialties = [
@@ -244,7 +245,7 @@ function musterStatus(state: State, side: Side) {
     const remaining = training ? Math.max(0, record.until - state.minute) : 0
     const cooling = record ? Math.max(0, record.readyAt - state.minute) : 0
     const canRecruit = ownTown && !training && !cooling && !recruitBlocked
-    return { training, remaining, cooling, canRecruit, recruitBlocked,
+    return { training, remaining, cooling, canRecruit, recruitBlocked, record,
       level: townLevel(state.cells[at]), kind: record?.kind ?? 'infantry' }
   }
   return { queue, trainingCount, unitCount, status }
@@ -252,11 +253,12 @@ function musterStatus(state: State, side: Side) {
 
 type RecruitmentProps = {
   at: number
+  rally: RallyControl
   recruit: (at: number, kind?: Kind) => void
   receipt?: Receipt | null
 }
 
-function MusterAction({ at, name, info, recruit, receipt }: RecruitmentProps & {
+function MusterAction({ at, name, info, recruit, receipt, rally }: RecruitmentProps & {
   name: string
   info: ReturnType<ReturnType<typeof musterStatus>['status']>
 }) {
@@ -284,6 +286,7 @@ function MusterAction({ at, name, info, recruit, receipt }: RecruitmentProps & {
               max={current.minutes}
               value={Math.max(0, current.minutes - remaining)}
             />
+            {info.record && <RallyActions batch={info.record} rally={rally} />}
           </div>
         ) : (
           <div className="staff-branches">
@@ -335,11 +338,13 @@ export function TownList({
   side,
   focus,
   recruit,
+  rally,
   receipt,
 }: {
   state: State
   side: Side
   focus: (at: number) => void
+  rally: RallyControl
   recruit: (at: number, kind?: Kind) => void
   receipt?: Receipt | null
 }) {
@@ -451,7 +456,7 @@ export function TownList({
                   )}
                 </button>
                 {ownTown && (
-                  <MusterAction at={at} name={name} info={status(at, ownTown)} recruit={recruit} receipt={receipt} />
+                  <MusterAction at={at} name={name} info={status(at, ownTown)} recruit={recruit} receipt={receipt} rally={rally} />
                 )}
               </li>
             )
