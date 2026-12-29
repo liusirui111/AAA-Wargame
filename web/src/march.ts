@@ -14,20 +14,43 @@ export function marchMinutes(kind: Kind, destination: Cell, origin?: Cell) {
   return times.open
 }
 
-export function marchEstimate(cells: Cell[], unit: Unit) {
+// 只沿已下发的路线查看连续友军格，目视敌军和路线末尾都不能当成空地。
+export function marchLanding(unit: Unit, units: Unit[]) {
+  const path = unit.path
+  if (!path?.length) return
+  let count = 0
+  for (const at of path) {
+    const occupant = units.find(other => other.at === at)
+    if (occupant?.side === unit.side) {
+      count++
+      continue
+    }
+    if (!count) return
+    if (occupant) break
+    return { count, at }
+  }
+  return { count }
+}
+
+export function marchEstimate(cells: Cell[], unit: Unit, via = 0) {
   const origin = cells[unit.at]
   const next = unit.path?.[0]
   if (next === undefined) {
     return { terrain: origin.terrain, duration: marchMinutes(unit.kind, origin), road: false, remaining: 0, total: 0 }
   }
-  const destination = cells[next]
-  const duration = marchMinutes(unit.kind, destination, origin)
+  const path = unit.path!
+  const stop = Math.min(via, path.length - 1)
+  const destination = cells[path[stop]]
+  let duration = marchMinutes(unit.kind, cells[next], origin)
+  for (let i = 1; i <= stop; i++) {
+    duration += marchMinutes(unit.kind, cells[path[i]], cells[path[i - 1]])
+  }
   // 与引擎一致，先还原本段已走的整数分钟，再累加后续各段。
   const remaining = duration - Math.round(unit.progress * duration)
   let total = remaining
-  const path = unit.path!
-  for (let i = 1; i < path.length; i++) {
+  for (let i = stop + 1; i < path.length; i++) {
     total += marchMinutes(unit.kind, cells[path[i]], cells[path[i - 1]])
   }
-  return { terrain: destination.terrain, duration, road: !!(origin.road && destination.road), remaining, total }
+  const road = !!origin.road && path.slice(0, stop + 1).every(at => cells[at].road)
+  return { terrain: destination.terrain, duration, road, remaining, total }
 }

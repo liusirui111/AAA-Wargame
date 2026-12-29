@@ -8,7 +8,6 @@ type deployment struct {
 	army    *Army
 	line    []int
 	known   []int
-	transit []int
 	taken   []bool
 	targets map[string]int
 }
@@ -126,11 +125,14 @@ func (d *deployment) spread(troops []*Unit) {
 		gaps[slot] = 0
 		index, cost := -1, 0
 		for i, u := range troops {
+			// 旧目标已由同军其他部队占据时，优先让现有守军接管该段，避免重复分配。
+			if u.At == at {
+				index = i
+				break
+			}
 			v := d.distance(u.At, at)
-			if old[at] == u && (u.At == at || len(u.Path) > 0 && u.Path[len(u.Path)-1] == at) {
+			if old[at] == u && len(u.Path) > 0 && u.Path[len(u.Path)-1] == at {
 				v -= 512
-			} else if u.At == at {
-				v -= 256
 			}
 			if index < 0 || v < cost {
 				index, cost = i, v
@@ -156,7 +158,7 @@ func (d *deployment) enemy(at int) bool {
 
 // 同目标沿用路线和跨格进度。移动只能解除普通驻防姿态，不能通过单兵接口触发手动接管。
 func (d *deployment) send(u *Unit, at int) bool {
-	if d.taken[at] {
+	if d.taken[at] || at != u.At && d.known[at] != 0 && !d.enemy(at) {
 		return false
 	}
 	if u.At == at {
@@ -166,41 +168,26 @@ func (d *deployment) send(u *Unit, at int) bool {
 			d.reportAt(u.Side, u.At, "%s开始构筑工事。", u.Name)
 		}
 	} else if n := len(u.Path); n == 0 || u.Path[n-1] != at {
-		if j := d.known[at]; j != 0 && d.Units[j-1].Side == u.Side {
-			return false
-		}
-		path := d.route(u, at, d.known)
+		// 旧版预排规则如下。
 		// 密集编队的后排可能被前排完全包围。只为预排路线放行同军可调动成员，
 		// 真正出发时仍由逐分钟移动规则检查占位，绝不穿过驻军或叠格。
-		if len(path) == 0 {
-			if d.transit == nil {
-				d.transit = slices.Clone(d.known)
-				for i, n := range d.transit {
-					if n != 0 && !d.taken[i] && d.Units[n-1].Side == d.army.Side {
-						d.transit[i] = 0
-					}
-				}
-			}
-			path = d.route(u, at, d.transit)
-		}
+		// 现与单兵共享寻路。保留友军占位，等时优先空路，借道时沿途各段仍按实际耗时累计。
+		path := d.route(u, at, d.known)
 		if len(path) == 0 {
 			return false
 		}
 		u.endStance()
-		u.setPath(path)
-	} else if d.Minute%15 == 0 && n > 2*d.distance(u.At, at)+4 {
-		// 前队过桥时引擎可能改走很远的另一处渡口。近桥腾空后再评估明显绕远的路线，
-		// 只有节省至少三分之一剩余时间才转向，避免在两个相近方案间反复换路。
-		if path := d.route(u, at, d.known); len(path) > 0 {
-			old := d.marchTime(u, u.Path) - int(u.Progress*float64(d.travel(u.Kind, u.At, u.Path[0])))
-			if d.marchTime(u, path)*3 <= old*2 {
-				u.setPath(path)
-			}
-		}
+		d.redirect(u, path)
 	}
 	d.taken[at] = true
 	d.targets[u.ID] = at
 	return true
+}
+
+// 行军进度对应下一处能落脚的空格，连穿数格时不能只扣掉第一格的已走时间。
+func (d *deployment) remainingMarch(u *Unit) int {
+	leg := d.marchLeg(u, d.known)
+	return d.marchTime(u, u.Path) - leg.paid(u.Progress)
 }
 
 func (s *State) marchTime(u *Unit, path []int) int {
@@ -217,93 +204,36 @@ func (a *Army) marchingMember(u *Unit) bool {
 		u.Stance == "" && len(u.Path) > 0 && slices.Contains(a.Members, u.ID) && !slices.Contains(a.Manual, u.ID)
 }
 
+// 旧版纵队等待规则如下。
 // 沿前队的下一格追到队首。遇到互相等候、驻军、接敌或超过一小时的队列就放弃排队。
-func (s *State) columnDelay(a *Army, follower *Unit, at int, known []int) (int, bool) {
-	delay := 0
-	var visited uint64
-	for n := known[at]; n != 0; n = known[at] {
-		leader := &s.Units[n-1]
-		bit := uint64(1) << (n - 1)
-		// 有退路的己方溃兵会继续让行，计入等待时间，但不能向其下达军令。
-		retreating := leader.Side == a.Side && leader.Routed && len(leader.Path) > 0
-		if visited&bit != 0 || leader == follower || leader.RegroupUntil > s.Minute || !retreating && !a.marchingMember(leader) {
-			return 0, false
-		}
-		visited |= bit
-		next := leader.Path[0]
-		duration := s.travel(leader.Kind, at, next)
-		delay += duration - int(leader.Progress*float64(duration)+0.5) + 1
-		if delay > 60 {
-			return 0, false
-		}
-		at = next
-	}
-	return delay, true
-}
-
+// 有退路的己方溃兵会继续让行，计入等待时间，但不能向其下达军令。
+// 多支前队可以同时腾空各自位置，只计最长的等待时间。
 // 留出至少十分钟、且不少于绕行耗时五分之一的收益，才值得等待。
-func (s *State) preferColumn(u *Unit, direct, detour []int, delay int) bool {
-	if len(detour) == 0 {
-		return true
-	}
-	around := s.marchTime(u, detour)
-	return s.marchTime(u, direct)+delay+max(10, around/5) <= around
-}
-
+// 现由行军执行器处理落脚格冲突。借道与前队行军可同时进行，不能额外累加前队耗时。
 func (d *deployment) shortenColumns() {
-	var moving []*Unit
-	var retreating []int
-	for i := range d.Units {
-		u := &d.Units[i]
-		if u.Routed && u.Side == d.army.Side && len(u.Path) > 0 {
-			retreating = append(retreating, u.At)
-		}
-		if u.RegroupUntil <= d.Minute && d.army.marchingMember(u) {
-			moving = append(moving, u)
-		}
-	}
-	if len(moving)+len(retreating) < 2 {
+	if d.Minute%15 != 0 {
 		return
 	}
-	var open []int
-	for _, u := range moving {
+	for i := range d.Units {
+		u := &d.Units[i]
+		if u.RegroupUntil > d.Minute || !d.army.marchingMember(u) {
+			continue
+		}
 		end := u.Path[len(u.Path)-1]
-		if len(u.Path) <= d.distance(u.At, end)+1 {
+		// 前队过桥时引擎可能改走很远的另一处渡口。近桥腾空后再评估明显绕远的路线，
+		// 只有节省至少三分之一剩余时间才转向，避免在两个相近方案间反复换路。
+		old, ok := d.army.Targets[u.ID]
+		if !ok || old != end || len(u.Path) <= 2*d.distance(u.At, end)+4 {
 			continue
 		}
-		if old, ok := d.army.Targets[u.ID]; ok && old == end {
-			if d.Minute == 0 || d.Minute%15 != 0 && len(retreating) == 0 || len(u.Path) <= 2*d.distance(u.At, end)+4 {
-				continue
-			}
-		}
-		if open == nil {
-			open = slices.Clone(d.known)
-			for _, v := range moving {
-				open[v.At] = 0
-			}
-			for _, at := range retreating {
-				open[at] = 0
-			}
-		}
-		path := d.route(u, end, open)
-		if len(path) == 0 {
+		path := d.route(u, end, d.known)
+		if len(path) == 0 || slices.Equal(path, u.Path) {
 			continue
 		}
-		// 多支前队可以同时腾空各自位置，只计最长的等待时间。
-		delay := 0
-		for _, at := range path {
-			if d.known[at] == open[at] {
-				continue
-			}
-			wait, ok := d.columnDelay(d.army, u, at, d.known)
-			if !ok {
-				delay = -1
-				break
-			}
-			delay = max(delay, wait)
-		}
-		if delay > 0 && d.preferColumn(u, path, u.Path, delay) {
-			u.setPath(path)
+		candidate := *u
+		d.redirect(&candidate, path)
+		if d.remainingMarch(&candidate)*3 <= d.remainingMarch(u)*2 {
+			u.Path, u.Progress = candidate.Path, candidate.Progress
 		}
 	}
 }
@@ -350,6 +280,10 @@ func (d *deployment) support(guns []*Unit) {
 		}
 	}
 	for _, u := range guns {
+		// 已在指定防线上驻守的火炮不主动后移，避免友军让出通路反而打断原地火力任务。
+		if d.army.Mode == "defend" && dist[u.At] == 0 && d.send(u, u.At) {
+			continue
+		}
 		if at, ok := d.army.Targets[u.ID]; ok && d.passable(at) && dist[at] >= 2 && !d.enemy(at) &&
 			(len(contact) == 0 || d.nearestLine(at, contact) <= 3) && d.send(u, at) {
 			continue
@@ -401,7 +335,7 @@ func (d *deployment) position(u *Unit, queue, dist []int, depth int, contact []i
 		})
 		if len(path) > 0 {
 			u.endStance()
-			u.setPath(path)
+			d.redirect(u, path)
 			dst := path[len(path)-1]
 			d.targets[u.ID] = dst
 			d.taken[dst] = true

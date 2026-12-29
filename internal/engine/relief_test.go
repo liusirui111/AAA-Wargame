@@ -41,13 +41,19 @@ func TestReliefApproach(t *testing.T) {
 		t.Fatal("Hidden contact affected the relief route")
 	}
 	// 前队先占据点再撤出，不能清空后队命令。出发格在让路的这一分钟仍被占用。
-	progress := u.Progress
+	if u.Progress != 16.0/48 {
+		t.Fatalf("Lost progress when cavalry reached the bridge: %+v", u)
+	}
 	issue(t, s, 2, 25)
 	advance(t, s, 14)
-	if s.Units[2].At != 25 || u.At != 9 || u.Progress != progress || !slices.Equal(u.Path, []int{17, 25}) {
+	if s.Units[2].At != 25 || u.At != 9 || u.Progress != 1 || !slices.Equal(u.Path, []int{17, 25}) {
 		t.Fatal("Rear unit entered the vacated cell early or lost its order")
 	}
-	advance(t, s, 14)
+	advance(t, s, 1)
+	if u.At != 17 || u.Progress != 0 {
+		t.Fatal("Rear unit failed to enter the cleared bridge")
+	}
+	advance(t, s, 13)
 	if u.At != 17 || !slices.Equal(u.Path, []int{25}) || !slices.Equal(u.Waypoints, []int{24}) {
 		t.Fatal("Relief force did not wait for the recovering garrison")
 	}
@@ -73,8 +79,17 @@ func TestReliefShortDetourAndRelease(t *testing.T) {
 	}
 	s = reliefCrossing(t, false, 47)
 	// 孤立状态每轮恢复两点，守军在第一百分钟恢复完毕。
-	advance(t, s, 86)
-	if u := s.Units[0]; s.Units[2].Disruption != 0 || !slices.Contains(u.Path, 23) || u.Progress <= 0 || !slices.Equal(u.Waypoints, []int{24}) {
+	// 现在守军不必撤离，后队应在第四十八分钟借道抵达，随后继续执行追加命令。
+	advance(t, s, 31)
+	if u := s.Units[0]; u.At != 9 || u.Progress != 47.0/48 || !slices.Equal(u.Waypoints, []int{24}) {
+		t.Fatalf("Column crossed the occupied bridge early: %+v", u)
+	}
+	advance(t, s, 1)
+	if u := s.Units[0]; u.At != 25 || s.Units[2].At != 17 || !slices.Equal(u.Path, []int{24}) {
+		t.Fatalf("Column missed its scheduled crossing: %+v", u)
+	}
+	advance(t, s, 54)
+	if u := s.Units[0]; s.Units[2].Disruption != 0 || u.At != 24 || u.Progress != 0 || len(u.Path)+len(u.Waypoints) != 0 {
 		t.Fatalf("Column waited indefinitely behind an idle guard: %+v", u)
 	}
 	s = reliefCrossing(t, false, 47)

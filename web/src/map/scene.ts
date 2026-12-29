@@ -22,6 +22,7 @@ import { aim, pending, pulse, ranges, type Effect } from './tactics'
 import { drawArmyInk, miniatureBadge } from './armyInk'
 import { MiniatureSet } from './miniatures'
 import { drawStops, operationalInk, priorityMark } from './operations'
+import { drawPassages, friendlyPassages, marchPosition } from './passage'
 import { recentShots, drawVolley, type Shot } from './volleys'
 import { boxedUnits, drawLineHint, drawSelectionBox, type SelectionBox } from './fieldInput'
 
@@ -34,13 +35,6 @@ type Marker = {
   anonymous: boolean
   dugIn: boolean
   figure: boolean
-}
-
-function unitPosition(unit: Unit, cols: number) {
-  const p = center(unit.at, cols)
-  if (!unit.path?.length) return p
-  const next = center(unit.path[0], cols)
-  return mix(p, next, unit.progress)
 }
 
 function mix(a: Point, b: Point, t: number) {
@@ -308,6 +302,7 @@ export class MapScene {
     const now = performance.now()
     if (reset || !state) this.effects = []
     const active = new Set(units.map((unit) => unit.id))
+    const friendly = new Set(units.filter((unit) => unit.side === this.props.side).map((unit) => unit.at))
     for (const [id, marker] of this.markers) {
       if (active.has(id)) continue
       marker.sprite.destroy(true)
@@ -316,7 +311,7 @@ export class MapScene {
     for (const unit of units) {
       const anonymous = !!state && unit.side !== this.props.side
       const dugIn = unit.stance === 'dig' && (unit.until ?? 0) <= (state?.minute ?? 0)
-      const to = anonymous ? center(unit.at, width) : unitPosition(unit, width)
+      const to = anonymous ? center(unit.at, width) : marchPosition(unit, width, friendly)
       const m = this.markers.get(unit.id)
       if (!m) {
         const sprite = Sprite.from(counter(unit, anonymous, dugIn), true)
@@ -483,6 +478,7 @@ export class MapScene {
       ),
     )
     const positions = new Map<string, Point>()
+    const routes: Unit[] = []
     for (const m of this.markers.values()) {
       const t = clamp((now - m.since) / transition, 0, 1)
       if (t < 1 && m.from !== m.to) this.invalidate()
@@ -499,6 +495,7 @@ export class MapScene {
         m.unit.path?.length
       ) {
         route(c, cam, pos, m.unit, m === selected)
+        routes.push(m.unit)
       }
       if (state && !state.winner && m.unit.side === side && (selected === m || m.unit.stance === 'barrage')) {
         pending(c, cam, m.unit, state, units)
@@ -557,6 +554,14 @@ export class MapScene {
             h: size * (figures ? 0.85 : 0.63),
           }))
         : undefined
+    if (
+      avoid && state && routes.length && cam.spacing >= 30 &&
+      !orders?.drawing && !orders?.proposal && !this.selection && !aimMode &&
+      (!this.props.overlay || this.props.overlay === 'normal')
+    ) {
+      const marks = friendlyPassages(routes, units, side, selectedId)
+      drawPassages(c, cam, marks, avoid, figures)
+    }
     // 先放据点名，次要地名需要给当前能看见的部队和旗标留白。
     if (weighted) {
       const blocked: LabelBox[] = avoid ?? pieces.map(({ sprite }) => ({

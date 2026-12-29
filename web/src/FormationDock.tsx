@@ -234,28 +234,57 @@ function UnitRoster({ f, army, close }: { f: Formation; army: Army; close: () =>
   )
 }
 
-function resultLine(a: Army, units: Unit[]) {
-  if (a.mode === 'idle') return '画一条防线或进攻线，部队将自动分配阵位。'
+function resultLine(a: Army) {
+  if (a.mode === 'idle') return '点选进攻或固守，再点地图目标。也可拖画防线或进攻线。'
   if (a.paused) return '计划已暂停 · 保留图线，恢复后重新分配阵位'
-  const managed = units.filter((u) => !a.manual?.includes(u.id))
-  const deploying = managed.filter((u) => u.stance !== 'barrage' && !u.regroupUntil)
-  const regrouping = managed.filter((u) => u.regroupUntil).length
-  const aiming = managed.length - deploying.length - regrouping
-  const ready = deploying.filter((u) => !u.fighting && !u.path?.length && a.targets?.[u.id] === u.at).length
-  const fighting = deploying.filter((u) => u.fighting).length
-  const moving = deploying.filter((u) => !u.fighting && u.path?.length).length
-  const held = deploying.length - ready - moving - fighting
-  return [
-    ready + ' 已到位',
-    moving + ' 行军',
-    fighting + ' 交战',
-    regrouping ? regrouping + ' 重整' : '',
-    aiming ? aiming + ' 校射' : '',
-    held ? held + ' 待部署' : '',
-    a.manual?.length ? a.manual.length + ' 手动' : '',
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const assigned = Object.keys(a.targets ?? {}).length
+  return (a.mode === 'attack' ? '进攻' : '固守') + ' · 已分配阵位 ' + assigned + ' 支' +
+    (a.queue?.length ? ' · 后续 ' + a.queue.length + ' 阶段' : '')
+}
+
+function ArmyOverview({ army, troops, minute, focus }: {
+  army: Army
+  troops: Unit[]
+  minute: number
+  focus: Formation['focus']
+}) {
+  const [last, setLast] = useState<Record<string, string>>({})
+  const groups: Record<string, Unit[]> = {
+    溃退: [], 交战: [], 重整: [], 行军: [], 到位: [], 待命: [], 校射: [], 侦察: [], 构筑: [], 固守: [],
+  }
+  // 每支部队只计一次，优先标出需要干预的状态。手动接管的部队仍计入全军。
+  for (const u of troops) {
+    let status = '待命'
+    if (u.routed) status = '溃退'
+    else if (u.fighting) status = '交战'
+    else if (u.path?.length) status = '行军'
+    else if ((u.regroupUntil ?? 0) > minute) status = '重整'
+    else if (u.stance === 'barrage' || u.autoAim) status = '校射'
+    else if (u.stance === 'scout') status = '侦察'
+    else if (u.stance === 'dig') status = minute < (u.until ?? 0) ? '构筑' : '固守'
+    else if (army.targets?.[u.id] === u.at && !army.manual?.includes(u.id)) status = '到位'
+    groups[status].push(u)
+  }
+  return (
+    <div className="army-overview" role="group" aria-label="全军态势">
+      {Object.entries(groups).map(([label, members]) => {
+        if (!members.length) return null
+        const index = members.findIndex((u) => u.id === last[label])
+        const next = members[(index + 1) % members.length]
+        return (
+          <button key={label} type="button" data-status={label}
+            title={'定位' + next.name + ' · 再点切换下一支'}
+            aria-label={'定位' + label + '部队，共 ' + members.length + ' 支'}
+            onClick={() => {
+              focus(next.at)
+              setLast({ ...last, [label]: next.id })
+            }}>
+            {label} <b>{members.length}</b> ↗
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
 function StageStatus({ f, state, note }: { f: Formation; state: State; note: string }) {
@@ -309,7 +338,7 @@ export function FormationDock({ f, state, planning }: { f: Formation; state: Sta
       : f.busy
         ? '正在同步军令…'
         : a
-          ? resultLine(a, troops)
+          ? resultLine(a)
           : !f.available
             ? '集团军已满，点集团军编号旁的「+」编入现有集团军。'
             : different
@@ -406,6 +435,9 @@ export function FormationDock({ f, state, planning }: { f: Formation; state: Sta
           )}
         </div>
         {!planning && !f.drawing && <OperationsBar f={f} state={state} />}
+        {a && !planning && !f.drawing && (
+          <ArmyOverview key={a.id} army={a} troops={troops} minute={state.minute} focus={f.focus} />
+        )}
         <div role="status" className="plan-note">
           {planning || f.drawing || f.busy ? (
             <span>{note}</span>

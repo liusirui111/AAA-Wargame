@@ -126,6 +126,9 @@ func (m *Scenario) occupancy() []int {
 }
 
 func (m *Scenario) route(u *Unit, target int, occupied []int) []int {
+	if n := occupied[target]; n != 0 && target != u.At && m.Units[n-1].Side == u.Side {
+		return nil
+	}
 	return m.routeTo(u, occupied, func(i int) bool { return i == target })
 }
 
@@ -151,10 +154,18 @@ func (m *Scenario) routeTo(u *Unit, occupied []int, goal func(int) bool) []int {
 			continue
 		}
 		m.neighbors(v.at, func(i int) {
-			if !m.passable(i) || occupied[i] != 0 && !goal(i) {
+			if i == u.At || !m.passable(i) {
 				return
 			}
-			d := v.cost + m.travel(u.Kind, v.at, i)
+			// 同耗时优先空路。无环路径最多经过六十三支友军，借道次数不会盖过一分钟的差距。
+			d := v.cost + 64*m.travel(u.Kind, v.at, i)
+			if n := occupied[i]; n != 0 {
+				if m.Units[n-1].Side == u.Side {
+					d++
+				} else if !goal(i) {
+					return
+				}
+			}
 			if cost[i] == 0 || d < cost[i] {
 				cost[i], prev[i] = d, v.at
 				q.push(waypoint{i, d})
@@ -210,7 +221,8 @@ func (s *State) Order(side, unitID string, target int) error {
 		u.endStance()
 		u.setPath(nil)
 	}
-	u.setPath(path)
+	u.Waypoints = nil
+	s.redirect(u, path)
 	s.takeManualControl(u)
 	s.refreshObservation()
 	return nil

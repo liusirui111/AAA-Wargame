@@ -3,7 +3,6 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"math/rand/v2"
 	"slices"
 )
@@ -141,7 +140,7 @@ func (s *State) Step(aiSide string) {
 		targets = s.contacts()
 	}
 	s.Minute++
-	arrivals := s.move(targets)
+	arrivals, clocks := s.move(targets)
 	impact := s.advanceStances()
 	beforeCombat := len(s.Units)
 	if s.Minute%5 == 0 || impact {
@@ -170,6 +169,7 @@ func (s *State) Step(aiSide string) {
 	// 同一分钟的增援和阵亡可能抵消人数变化，需要分别比较。
 	if len(arrivals) > 0 || afterCombat != beforeCombat || len(s.Units) != afterCombat {
 		s.supplyLines()
+		s.reconcileMarch(clocks)
 	}
 	s.updateControl()
 	s.Winner = s.outcome()
@@ -194,7 +194,7 @@ func (s *State) Step(aiSide string) {
 
 // 出发格到本分钟结束仍视为占用。旧规则为同分钟抵达同一空格时，按剧本顺序先到先占。
 // 逐分钟打乱出发格顺序。雾中敌军的增减不影响其他单位的抢格次序，读档仍可复现。
-func (s *State) move(targets []int) map[int]bool {
+func (s *State) move(targets []int) (map[int]bool, []marchClock) {
 	order := make([]int, 0, len(s.Units))
 	for i, u := range s.Units {
 		if len(u.Path) > 0 && targets[i] < 0 {
@@ -202,7 +202,7 @@ func (s *State) move(targets []int) map[int]bool {
 		}
 	}
 	if len(order) == 0 {
-		return nil
+		return nil, nil
 	}
 	if len(order) > 1 {
 		rank := rand.New(rand.NewPCG(uint64(s.Minute), uint64(len(s.Cells)))).Perm(len(s.Cells))
@@ -212,77 +212,74 @@ func (s *State) move(targets []int) map[int]bool {
 	}
 	occupied := s.occupancy()
 	arrivals := make(map[int]bool)
+	claimed := make(map[int]int)
+	clocks := make([]marchClock, 0, len(order))
 	for _, i := range order {
 		u := &s.Units[i]
-		if occupied[u.Path[0]] != 0 {
+		retreat := u.Routed || u.Stance == "withdraw"
+		if retreat && (occupied[u.Path[0]] != 0 || claimed[u.Path[0]] != 0) {
+			u.setPath(nil)
 			if u.Routed {
-				u.setPath(nil)
 				u.RoutTo = nil
-				continue
-			}
-			if u.Stance == "withdraw" {
-				u.setPath(nil)
+			} else {
 				u.endStance()
 				s.reportAt(u.Side, u.At, "%s撤退受阻，留在原地。", u.Name)
-				continue
 			}
-			end := u.Path[len(u.Path)-1]
-			front := &s.Units[occupied[u.Path[0]]-1]
-			known := s.KnownOccupancy(u.Side)
-			relief := s.Cells[end].Objective && front.Side == u.Side
-			if relief {
-				// 出发格本分钟仍占用。前队刚让路时不能因为它先到据点就撤销后队命令。
-				if front.At != u.Path[0] {
-					continue
-				}
-				// 同向队列只等更靠前的成员，防止互相等待。阵前只接替交战、溃退或恢复中的部队。
-				n := len(front.Path)
-				ahead := n > 0 && n < len(u.Path) && front.Path[n-1] == end
-				leaving := n > 0 && known[front.Path[0]] == 0
-				recovering := front.Disruption > 0 && front.Stance == "" && (n == 0 || leaving)
-				changing := front.Fighting || front.Routed || recovering || front.Stance == "withdraw"
-				relief = ahead || s.distance(front.At, end) <= 1 && (changing || leaving && front.At != end)
-				if front.At == end && relief {
-					continue
-				}
-			}
-			if n := occupied[end]; n != 0 && s.Units[n-1].Side == u.Side && !relief {
-				u.setPath(nil)
-			} else {
-				detour := s.route(u, end, known)
-				// 以纵队原有的一小时等待上限比较绕行代价，近旁有便道就走便道。
-				if relief && s.preferColumn(u, u.Path, detour, 60) {
-					continue
-				}
-				if a := s.unitArmy(u); a != nil && a.marchingMember(u) {
-					// 仅保留短时等待的路线。本分钟仍不进入友军占据或刚刚离开的格子。
-					if wait, ok := s.columnDelay(a, u, u.Path[0], known); ok && s.preferColumn(u, u.Path, detour, wait) {
-						continue
-					}
-				}
-				u.follow(detour)
-			}
-			if len(u.Path) == 0 {
-				u.Waypoints = nil
-				s.reportAt(u.Side, u.At, "%s前路受阻，停止行军。", u.Name)
-				continue
-			}
-			if occupied[u.Path[0]] != 0 {
-				continue
-			}
-		}
-		next := u.Path[0]
-		duration := s.travel(u.Kind, u.At, next)
-		elapsed := int(math.Round(u.Progress*float64(duration))) + 1
-		if elapsed < duration {
-			u.Progress = float64(elapsed) / float64(duration)
 			continue
 		}
-		u.At = next
-		occupied[next] = i + 1
-		u.follow(u.Path[1:])
-		u.Supply = max(0, u.Supply-1)
-		arrivals[i] = true
+		// 出发格本分钟仍占用。前队刚让路时不能因为它先到据点就撤销后队命令。
+		leg := s.marchLeg(u, occupied)
+		// 等待接替的队伍也可能有已走时间，前面的友军离开时同样要换算。
+		if !retreat {
+			clocks = append(clocks, marchClock{u.ID, leg})
+		}
+		next := leg.path[len(leg.path)-1]
+		if n := occupied[next]; n != 0 {
+			front := &s.Units[n-1]
+			if next == u.Path[len(u.Path)-1] {
+				// 同向队列只等更靠前的成员，防止互相等待。阵前只接替交战、溃退或恢复中的部队。
+				if front.Side == u.Side && front.At == next && !s.waitForRelief(front) {
+					s.haltMarch(u)
+				}
+				continue
+			}
+			// 借道只能到第一处空格。出口出现敌军时，按当前目视重新寻路。
+			known := s.KnownOccupancy(u.Side)
+			if known[next] == 0 {
+				continue
+			}
+			path := s.route(u, u.Path[len(u.Path)-1], known)
+			if len(path) == 0 {
+				s.haltMarch(u)
+				continue
+			}
+			// 本轮有人已抵达新格，改道仍用本分钟开始时的占位换算旧进度。
+			u.follow(path)
+			s.rebaseMarch(u, leg, occupied)
+			leg = s.marchLeg(u, occupied)
+			clocks[len(clocks)-1].leg = leg
+			next = leg.path[len(leg.path)-1]
+			if occupied[next] != 0 {
+				continue
+			}
+		}
+		elapsed := leg.paid(u.Progress) + 1
+		if n := claimed[next]; n != 0 {
+			// 仅保留短时等待的路线。本分钟仍不进入友军占据或刚刚离开的格子。
+			if len(leg.path) == len(u.Path) && s.Units[n-1].Side == u.Side && !s.waitForRelief(&s.Units[n-1]) {
+				s.haltMarch(u)
+				continue
+			}
+			elapsed = min(elapsed, leg.minutes)
+		} else if elapsed >= leg.minutes {
+			u.At = next
+			claimed[next] = i + 1
+			u.follow(u.Path[len(leg.path):])
+			u.Supply = max(0, u.Supply-len(leg.path))
+			arrivals[i] = true
+			continue
+		}
+		u.Progress = float64(elapsed) / float64(leg.minutes)
 	}
 	// 所有单位走完本分钟后再看下一段，避免用尚未更新的友军占位选路。
 	for i := range s.Units {
@@ -291,7 +288,7 @@ func (s *State) move(targets []int) map[int]bool {
 			s.nextWaypoint(u)
 		}
 	}
-	return arrivals
+	return arrivals, clocks
 }
 
 func (s *State) capture() {

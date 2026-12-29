@@ -284,6 +284,37 @@
   min-width: 0;
   flex: 1;
 }
+.army-overview {
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  margin-top: 4px;
+  gap: 5px;
+}
+.army-overview button {
+  flex: none;
+  white-space: nowrap;
+  padding: 3px 6px;
+  border-radius: 2px;
+  background: #ffffff0a;
+  color: #c3d5cb;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.army-overview button[data-status='溃退'],
+.army-overview button[data-status='交战'] {
+  color: #ffbd9f;
+  background: #963c263d;
+}
+.army-overview button:hover,
+.army-overview button:focus-visible {
+  background: #544932;
+  color: var(--gold-hi);
+}
+.army-overview + .plan-note {
+  margin-top: 2px;
+}
 .formation-keys {
   gap: 8px;
 }

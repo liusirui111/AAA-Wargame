@@ -19,7 +19,7 @@ import type { Room, Side, State, Unit, Kind } from './types'
 import type { Command, Receipt, Tactic } from './session'
 import { clock, coords, grounds, kinds } from './common'
 import { playCue } from './sound'
-import { marchEstimate } from './march'
+import { marchEstimate, marchLanding } from './march'
 
 type Mode = 'move' | 'withdraw' | 'barrage'
 const actionByKind = { infantry: 'dig', cavalry: 'scout', artillery: 'barrage' } as const
@@ -114,10 +114,15 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
       playCue('select')
     }
   }
+  const friendlyEnd = '友军格只可借道，请选后方空格作为终点'
   function command(action: Tactic | 'move', at = -1) {
     if (!sel || !own || s.winner || routed()) return
     if ((sel.regroupUntil ?? 0) > s.minute && action !== 'withdraw' && action !== 'appoint') {
       notify('部队正在重整，可按 R 撤往相邻格')
+      return
+    }
+    if ((action === 'move' || action === 'waypoint') && s.units.some(u => u.side === side && u.at === at && u.id !== sel.id)) {
+      notify(friendlyEnd)
       return
     }
     if (action === 'move') send({ type: 'order', unitId: sel.id, target: at })
@@ -192,7 +197,7 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
       else if (occupied?.side === side) invalid = '该格有友军'
     } else if (s.cells[target].terrain === 'river') invalid = '河面无法通行，请改走桥梁'
     else if (mode === 'withdraw' && (range !== 1 || occupied)) invalid = '请选择相邻的空格撤离'
-    else if (occupied?.side === side) invalid = '该格有友军'
+    else if (occupied?.side === side) invalid = occupied.id === sel?.id ? '请选择其他格作为终点' : friendlyEnd
     else if (mode === 'move' && sel?.fighting) invalid = '交战中，请使用撤离指令'
   }
   function confirm() {
@@ -336,7 +341,8 @@ export function CommandStrip({
   const remaining = (u.until ?? 0) - s.minute
   const r = receipt && 'unitId' in receipt.order && receipt.order.unitId === u.id ? receipt : null
   const end = u.path?.at(-1)
-  const march = marchEstimate(s.cells, u)
+  const landing = marchLanding(u, s.units)
+  const march = marchEstimate(s.cells, u, landing?.count)
   const land = (room.rules ?? 0) >= 5
   const readout = s.battles?.find((b) => b.unitId === u.id)
   const reorg = (u.regroupUntil ?? 0) > s.minute
@@ -349,7 +355,7 @@ export function CommandStrip({
           ? u.autoAim
             ? '手动改瞄将重新校射 8 分钟，不重复消耗补给。注意避开友军。'
             : explain.artillery
-          : '点选目标格预览，右键直接行军'
+          : '可穿过友军，不能停在友军格 · 右键直接行军'
       : o.invalid ||
         place(s, target) + ' · ' + o.range + ' 格' + (s.visible?.[target] === false ? ' · 视野外' : '')
     : r?.status === 'rejected' || r?.status === 'awaiting'
@@ -380,9 +386,7 @@ export function CommandStrip({
                   ? (speed ? '行军中' : '已接令 · 待推进') +
                     ' → ' +
                     place(s, end) +
-                    ' · 预计 ' +
-                    clock(s.minute + march.total) +
-                    ' 抵达' +
+                    (landing && landing.at === undefined ? ' · 暂无落脚空格' : ' · 预计 ' + clock(s.minute + march.total) + ' 抵达') +
                     (tail ? ' · 后续 ' + tail + ' 站' : land ? ' · Shift + 右键续行' : '')
                   : u.cutOff
                     ? '补给中断，向己方据点靠拢'
@@ -408,11 +412,17 @@ export function CommandStrip({
             <X size={16} />
           </button>
         </div>
-        <small className="march-estimate">
+        {landing ? (
+          <small className="march-estimate">
+            借道友军 {landing.count} 格 · {landing.at === undefined
+              ? '前方无空格，等待通路'
+              : '预计 ' + clock(s.minute + march.remaining) + ' 落脚 ' + place(s, landing.at) + '（余 ' + march.remaining + ' 分）'}
+          </small>
+        ) : <small className="march-estimate">
           {kinds[u.kind]} · {end === undefined ? '本格' : '下一格'}{grounds[march.terrain]}
           {march.road ? '沿路' : ''} · {end === undefined ? '基础 ' : ''}{march.duration} 分钟
           {end !== undefined && '，余 ' + march.remaining + ' 分'}
-        </small>
+        </small>}
         <div className={'vitals' + (land ? ' land-vitals' : '')}>
           {[
             ['兵力', u.hp],

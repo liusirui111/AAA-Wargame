@@ -61,10 +61,15 @@ func TestDeploymentBridgeQueue(t *testing.T) {
 		t.Fatalf("Expected short route through moving column: %v", s.Units[1].Path)
 	}
 	advance(t, s, 24)
-	if s.Units[0].At != 24 || s.Units[1].At != 8 || s.Units[1].Progress != 0 {
+	if s.Units[0].At != 24 || s.Units[1].At != 8 || s.Units[1].Progress != 1 {
 		t.Fatal("Rear unit entered a bridge before it was clear")
 	}
-	advance(t, s, 24)
+	// 过桥耗时已经付清，前队离开的下一分钟才能占用桥格。
+	advance(t, s, 1)
+	if s.Units[1].At != 16 || s.Units[1].Progress != 0 {
+		t.Fatal("Rear unit lost its paid march when the bridge cleared")
+	}
+	advance(t, s, 23)
 	if s.Units[0].At != 32 || s.Units[1].At != 16 {
 		t.Fatal("Column failed to advance in order")
 	}
@@ -91,6 +96,9 @@ func TestDeploymentRejectsBlockedQueues(t *testing.T) {
 				s.Units[0].setPath([]int{8, 0})
 			case "nearby crossing":
 				s.Cells[17].Terrain = "bridge"
+				// 由部署器在等时的空桥和借道路线之间选择，不能预先指定走哪座桥。
+				s.Units[1].setPath(nil)
+				s.deployArmy(a)
 			}
 			s.Step("")
 			if reason == "cycle" {
@@ -100,8 +108,18 @@ func TestDeploymentRejectsBlockedQueues(t *testing.T) {
 				return
 			}
 			route := s.Units[1].Path
-			if len(route) == 0 || route[0] == 16 || s.Units[1].Progress == 0 {
-				t.Fatalf("Expected a detour instead of waiting, got %v", route)
+			if reason == "manual" || reason == "stationary" {
+				if !slices.Equal(route, []int{16, 24, 33}) || s.Units[1].At != 8 || s.Units[1].Progress != 1.0/48 {
+					t.Fatalf("Expected transit through the friendly bridge, got %+v", s.Units[1])
+				}
+				return
+			}
+			want := 23
+			if reason == "nearby crossing" {
+				want = 17
+			}
+			if !slices.Contains(route, want) || slices.Contains(route, 16) || s.Units[1].Progress == 0 {
+				t.Fatalf("Expected a detour over bridge %d, got %v", want, route)
 			}
 		})
 	}
@@ -288,8 +306,9 @@ func TestDeploymentPreservesOverrides(t *testing.T) {
 }
 
 func TestDeploymentReopensShortCrossing(t *testing.T) {
-	s, a := deploymentField(8, 16)
-	a.Members = a.Members[:1]
+	s, a := deploymentField(0)
+	// 相隔两格能观察桥上敌军，尚未进入步兵交火距离。
+	s.Units[1].At = 16
 	a.Mode = "attack"
 	a.Offensive = []int{24}
 	for at := 17; at < 23; at++ {
@@ -297,14 +316,19 @@ func TestDeploymentReopensShortCrossing(t *testing.T) {
 	}
 	s.Cells[16].Terrain = "bridge"
 	s.Cells[23].Terrain = "bridge"
+	s.refreshObservation()
+	if !s.Vision("blue")[16] || s.Units[0].Fighting {
+		t.Fatal("Expected a visible enemy outside contact range")
+	}
 	s.deployArmy(a)
-	if !slices.Contains(s.Units[0].Path, 23) {
+	if !slices.Contains(s.Units[0].Path, 23) || slices.Contains(s.Units[0].Path, 16) {
 		t.Fatal("Occupied crossing did not cause a detour")
 	}
-	s.Units[1].At = 3
+	s.Units[1].At = 47
 	s.Minute = 15
+	s.refreshObservation()
 	s.deployArmy(a)
-	if !slices.Equal(s.Units[0].Path, []int{16, 24}) {
+	if !slices.Equal(s.Units[0].Path, []int{8, 16, 24}) {
 		t.Fatalf("Failed to resume advance over the nearer bridge: %v", s.Units[0].Path)
 	}
 }
