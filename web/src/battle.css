@@ -822,3 +822,18 @@
     display: none;
   }
 }
+
+.battle .rules-clock {
+  display:grid; grid-template-columns:auto auto; gap:0 5px; align-items:center;
+  padding:0; background:none; border:0; white-space:nowrap;
+}
+.rules-clock small { grid-column:1/-1 }
+.rules-clock span { color:#e4cb94; font:12px sans-serif; border-bottom:1px dotted currentColor }
+.rules-clock:enabled:hover span { color:#fff1bc }
+.match-rules strong { color:#edd19a; font-size:14px }
+.match-rules p { line-height:1.65; font-size:13px }
+@media(max-width:450px) {
+  .battle .rules-clock { grid-template-columns:auto; gap:0 }
+  .rules-clock span { justify-self:center; font-size:11px }
+  .panel-modal .modal-body.match-rules { padding:12px }
+}

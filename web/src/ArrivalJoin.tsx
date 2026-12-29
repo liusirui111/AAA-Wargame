@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Modal, coords, kinds } from './common'
+import { defenseEstimate } from './map/defenseEstimate'
 import { armyName } from './formation'
 import type { Command, Receipt } from './session'
 import type { Army, Side, State, Unit } from './types'
@@ -24,6 +25,7 @@ function protectClick(x: number, y: number) {
 }
 
 function preventRepeat(event: React.KeyboardEvent) {
+  if (event.code === 'Space') event.stopPropagation()
   if (event.key === 'Enter' && event.repeat) event.preventDefault()
 }
 
@@ -34,6 +36,21 @@ function mission(a: Army, state: State) {
   const target = at == null ? '' : ' · ' + (state.cells[at].name || coords(at, state.width))
   return (a.paused ? '已暂停 · ' : '') + (a.mode === 'attack' ? '进攻' : '固守') + target +
     (line && line.length > 1 ? ' 等 ' + line.length + ' 格' : '')
+}
+
+function RosterStrength({ army, state }: { army: Army; state: State }) {
+  const members = new Set(army.members)
+  const counts = { infantry: 0, cavalry: 0, artillery: 0 }
+  for (const u of state.units) {
+    if (u.side === army.side && members.has(u.id)) counts[u.kind]++
+  }
+  // 入编不接管其他成员。仅估算现行固守线，不把进攻线或后续阶段当作防线。
+  const estimate = army.mode === 'defend' && army.front?.length
+    ? defenseEstimate(state, army, army.front, true) : null
+  return <small className="arrival-strength">
+    <span>步兵 {counts.infantry} · 骑兵 {counts.cavalry} · 炮兵 {counts.artillery}</span>
+    {estimate && <span data-gap={estimate.gap > 0}>可填线 {estimate.ready} 支 · 理论缺口 {estimate.gap} 格</span>}
+  </small>
 }
 
 interface Props {
@@ -126,10 +143,13 @@ function JoinPicker({ arrival, state, armies, blocked, send }: Pick<Props, 'arri
                 onClick={() => setChoice(rosterKey(a))}>
                 <b>{armyName(a.id)} · {a.members.length} 支</b>
                 <span>{mission(a, state)}</span>
+                <RosterStrength army={a} state={state} />
               </button>)}
             </div>
             {scrollable && <span className="arrival-scroll-hint">↕ 可滚动</span>}
           </div>
+          {armies.some(a => a.mode === 'defend') &&
+            <small className="arrival-gap-note">按入编前可用步骑估算固守缺口，炮兵和手操部队不计入。</small>}
           <footer>
             <button onClick={close}>取消</button>
             <button className="primary" disabled={!target || blocked}

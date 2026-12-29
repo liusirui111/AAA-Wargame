@@ -390,7 +390,7 @@ function Forces({ state, first, side }: { state: Snapshot; first: Snapshot; side
       <p className="replay-hold">
         {rules.timeLimit > 0
           ? <>{timeLeft > 0 ? `距时限 ${timeLeft} / ${rules.timeLimit} 战场分钟` : `已到 ${rules.timeLimit} 战场分钟时限`}
-            {' · '}到时按控制分结算，高分获胜，同分平局</>
+            {' · '}到时若仍未分胜负，按控制分结算，高分获胜，同分平局</>
           : '整局不限时'}
       </p>
       {rules.holdMinutes > 0 ? (
@@ -533,6 +533,9 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
   const [category, setCategory] = useState<ReportCategory>('all')
   const reports = useMemo(() => recentReports(frames, index, category), [frames, index, category])
   const changes = useMemo(() => leadChanges(frames), [frames])
+  const lastChange = changes.at(-1)
+  // 反超前可能连续平分，播放起点取紧邻的留存帧，原领先方的最后一帧仍用于比分对照。
+  const lastReplay = lastChange && { start: lastChange.index - 1, minute: lastChange.minute }
   const prior = changes.filter(c => c.index < index).at(-1)
   const next = changes.find(c => c.index > index)
   const current = changes.find(c => c.index === index)
@@ -672,10 +675,17 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
             <strong>比分反超 · {changes.length}</strong>
             <button type="button" disabled={!prior} onClick={() => prior && seek(prior.index)}>上次反超</button>
             <button type="button" disabled={!next} onClick={() => next && seek(next.index)}>下次反超</button>
+            {lastReplay && (
+              <button type="button" onClick={() => seek(lastReplay.start)}>
+                末次反超 <time>{day(lastReplay.minute, state.theater)} {clock(lastReplay.minute)}</time> · 定位前一帧
+              </button>
+            )}
             {current && <div aria-live="polite">
               <b>{names[current.side]}反超</b> · {names.blue} / {names.red}
               <p>第 {current.before.minute} 分 {current.before.blue}∶{current.before.red} → 第 {current.minute} 分 {current.blue}∶{current.red}</p>
-              <button type="button" onClick={() => seek(current.before.index)}>回看反超前比分</button>
+              {current.before.index !== lastReplay?.start && (
+                <button type="button" onClick={() => seek(current.before.index)}>回看反超前比分</button>
+              )}
             </div>}
             <small>按留存帧观察控制分，无法确定实际反超时刻。</small>
           </section>

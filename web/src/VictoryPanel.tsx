@@ -49,7 +49,7 @@ export function VictoryScore({ state, board, side }: ScoreProps) {
         {!state.winner && (state.victoryTarget
           ? <span title="在「离开战场」中确认投降。联机须有对手且本方全员同意。">全歼 · 主动投降</span>
           : <span>全歼取胜</span>)}
-        {!!timeLimit && <span>到时高分胜 · 同分平局</span>}
+        {!!timeLimit && <span>到时仍未决胜才比分 · 同分平局</span>}
       </div>
       {bases.blue.length > 0 && (
         <div className="vp-row vp-bases">

@@ -57,3 +57,11 @@
   color: #e5c78d;
   pointer-events: none;
 }
+
+.arrival-picker .arrival-strength {
+  display:flex; flex:1 0 100%; flex-wrap:wrap; justify-content:space-between; gap:2px 10px;
+  font-variant-numeric:tabular-nums;
+}
+.arrival-picker .arrival-strength span { color:#c5d3ca; font-size:12px; line-height:1.5; }
+.arrival-picker .arrival-strength [data-gap=true] { color:#f3ca83; }
+.arrival-picker .arrival-gap-note { display:block; margin:0 0 8px; color:#c5d3ca; font-size:12px; line-height:1.45; }

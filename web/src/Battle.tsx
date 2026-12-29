@@ -164,7 +164,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   const waiting = (reinforcements?.pending ?? []).filter(id => army.some(u => u.id === id))
   const arrival = army.find(u => u.id === waiting[0])
   const large = state.width >= 40
-  const [modal, setModal] = useState<'room' | 'exit' | 'surrender' | 'strategy' | 'layout' | null>(null)
+  const [modal, setModal] = useState<'room' | 'exit' | 'surrender' | 'strategy' | 'layout' | 'rules' | null>(null)
   const [review, setReview] = useState(false)
   const sel = orders.sel
   const selected = sel?.id ?? null
@@ -496,10 +496,14 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
           </small>
         </div>
         <div className="time-panel">
-          <div className="clock">
+          <button type="button" className="clock rules-clock" disabled={!!winner}
+            aria-label="本局胜利规则" aria-haspopup="dialog" title="查看本局胜利规则与剩余时间"
+            onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation() }}
+            onClick={() => setModal('rules')}>
             <small>{day(minute, state.theater)}</small>
             <b>{clock(minute)}</b>
-          </div>
+            {!winner && <span>规则</span>}
+          </button>
           <div className="speed" title={isHost ? '空格键暂停或继续' : '仅房主可控制时间'}>
             {[0, 1, 2, 4, 8].map((v) => (
               <button
@@ -1030,6 +1034,17 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
       )}
       {modal === 'strategy' && !showResult && (
         <StrategyMap state={state} side={side} focus={focus} close={close} formation={f} />
+      )}
+      {modal === 'rules' && !winner && (
+        <Modal title="本局胜利规则" close={close}>
+          <div className="modal-body match-rules">
+            <strong>{day(minute, state.theater)} {clock(minute)} · {speed
+              ? speed + ' 倍速推进中' : '已暂停，战场计时停止'}</strong>
+            <p>{goalSummary(state)}</p>
+            <VictoryScore state={state} board={board} side={side} />
+            {weighted && <p>{solo ? '可在离开战场时主动投降。' : '主动投降需有对手且本方全体保留席位同意。'}</p>}
+          </div>
+        </Modal>
       )}
       {modal === 'room' && !showResult && (
         <Modal title="联机指挥部" close={close}>

@@ -111,7 +111,7 @@ export function goalSummary(map: Pick<Scenario, 'cells'> & SettlementContext) {
   if (holdMinutes) goals.push('连续控制过半据点 ' + holdMinutes + ' 分钟')
   if (map.cells.some(c => c.hq)) goals.push('占领敌方全部战略中枢')
   const victory = goals.length ? goals.join('、') + '，或全歼敌军。' : '全歼敌军可获胜。'
-  return victory + (timeLimit ? '限时 ' + timeLimit + ' 个战场分钟，到时按控制分结算，同分平局。' : '')
+  return victory + (timeLimit ? '限时 ' + timeLimit + ' 个战场分钟，到时若仍未分胜负，按控制分结算，同分平局。' : '')
 }
 
 export function cityName(c: Cell, at: number) {
