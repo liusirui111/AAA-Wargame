@@ -90,16 +90,27 @@ export function useFormation(
     [side, room.code, batch, active?.id, active?.fireAt, focusIdentity, focusRevision, busy, stroke, box])
   const staleFocus = () => notify('集火指令已变化，请重新选择目标')
   // 选中一支、临时选区、整军和未选中时的全军共用一个开关。
-  const guns = own.filter((u) => u.kind === 'artillery' && (!ids.length || ids.includes(u.id)))
+  const scopedGuns = own.filter((u) => u.kind === 'artillery' && (active ? active.members.includes(u.id) : !ids.length || ids.includes(u.id)))
+  // 溃退炮兵不能接令，重整炮兵可预设开关，结束重整后再自动选敌。
+  const guns = scopedGuns.filter((u) => !u.routed)
+  const skipped = scopedGuns.length - guns.length
+  const regrouping = guns.filter((u) => (u.regroupUntil ?? 0) > s.minute).length
+  const fireHint = [skipped ? '跳过溃退炮兵 ' + skipped + ' 支' : '',
+    regrouping ? '重整炮兵 ' + regrouping + ' 支仅预设开关，重整结束后生效' : ''].filter(Boolean).join('，')
   const autoCount = guns.filter((u) => u.autoBarrage).length
+  const expectedGuns = guns.map(u => ({ id: u.id, autoBarrage: !!u.autoBarrage }))
+  const gunKey = JSON.stringify(expectedGuns.slice().sort((a, b) => a.id.localeCompare(b.id)))
   const fireScope = active ? '本军' : ids.length === 1 ? '本部' : ids.length ? '所选' : '全军'
   const fireBusy =
     busy ||
     (receipt?.status === 'awaiting' &&
       receipt.order.type === 'tactic' &&
       receipt.order.action === 'auto-barrage')
+  // 换军再切回也使旧手势失效，普通行军更新保留手势。
+  const fireToken = useMemo(() => ({}), [room.code, side, active?.id, focusIdentity, fireScope, gunKey, fireBusy, drawing])
   function toggleFire() {
     if (!guns.length || fireBusy || drawing || s.winner) return
+    if (fireHint) notify(fireHint)
     const enable = autoCount !== guns.length
     if (!active && ids.length === 1) {
       send({ type: 'tactic', unitId: guns[0].id, action: 'auto-barrage', target: enable ? 1 : 0 })
@@ -109,7 +120,7 @@ export function useFormation(
       type: 'army',
       armyId: active?.id ?? 0,
       action: enable ? 'fire-on' : 'fire-off',
-      ...(!active ? { unitIds: guns.map((u) => u.id) } : {}),
+      ...(active ? { expectedGuns } : { unitIds: guns.map((u) => u.id) }),
     })
   }
   const isBatch = group.length > 0
@@ -127,7 +138,7 @@ export function useFormation(
   const roster = room.rosterRevisions
   // 清除会撤销集火和后续阶段。按住期间即使计划改回原样，也不能沿用旧手势。
   const clearKey = useMemo(() => ({ lineToken, focusToken }), [lineToken, focusToken])
-  const press = useRef<{ button: HTMLButtonElement; key: string | typeof clearKey } | null>(null)
+  const press = useRef<{ button: HTMLButtonElement; key: string | object } | null>(null)
   function rosterKey(army: Army) {
     return JSON.stringify([side, army.id, roster?.armies[army.id], [...army.members].sort()])
   }
@@ -140,6 +151,9 @@ export function useFormation(
       : action === 'disband' ? disbandKey(army)
       : action === 'clear' ? clearKey
       : JSON.stringify([side, army.id, action, army.paused, manualMember?.id, room.manualRevisions?.[army.id]])
+    return guardedButton(key, action === 'clear', run)
+  }
+  function guardedButton(key: string | object, requirePress: boolean, run: () => void): ButtonHTMLAttributes<HTMLButtonElement> {
     return {
       onPointerDown: e => { if (e.button === 0) press.current = { button: e.currentTarget, key } },
       onPointerCancel: e => { if (press.current?.button === e.currentTarget) press.current = null },
@@ -158,7 +172,7 @@ export function useFormation(
       onClick: e => {
         const start = press.current
         press.current = null
-        if (action === 'clear' && e.detail > 0 && start?.button !== e.currentTarget) return
+        if (requirePress && e.detail > 0 && start?.button !== e.currentTarget) return
         if (start?.button === e.currentTarget && start.key !== key)
           return notify('集团军指令已变更，请核对后重试')
         run()
@@ -595,9 +609,12 @@ export function useFormation(
       ? { sector: receipt.order.armyId, message: receipt.message } : null,
     guns,
     autoCount,
+    fireHint,
+    skipped,
     fireScope,
     fireBusy,
     toggleFire,
+    fireButton: guardedButton(fireToken, true, toggleFire),
   }
 }
 export type Formation = ReturnType<typeof useFormation>

@@ -110,11 +110,17 @@ function placeSighting(node: HTMLDivElement | null) {
 }
 
 
-export default function Battle({ room, id, send, exit, notify, manual, receipt, signal }: Props) {
+export default function Battle(props: Props) {
+  const { id, room: { code, players, state } } = props
+  const side = players.find(player => player.id === id)!.side
+  // 正常换图会卸载战场。同席重连保留镜头，换房、换席或换阵营时连同旧定位一起重置。
+  const scope = JSON.stringify([code, id, side, state.name, state.theater, state.width, state.height])
+  return <BattleSession key={scope} {...props} side={side} />
+}
+
+function BattleSession({ room, id, side, send, exit, notify, manual, receipt, signal }: Props & { side: Side }) {
   const { state, speed, players, hostId, solo, code } = room
   const { cells, units, minute, holdSide, holdMinutes, winner } = state
-  const me = players.find((p) => p.id === id)!
-  const side = me.side
   const isHost = hostId === id
   const weighted = (state.victoryTarget ?? 0) > 0
   const { scoreTarget, timeLimit, holdMinutes: requiredHold } = resolveSettlement(state)
@@ -597,6 +603,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt, 
               <button
                 key={v}
                 aria-label={v === 0 ? '暂停' : v === 1 ? '开始推进' : v + '倍速'}
+                title={isHost && !winner && v === 1 ? '以 1 倍速推进' : undefined}
                 disabled={!isHost || !!winner}
                 aria-pressed={speed === v}
                 onClick={() => changeSpeed(v)}
@@ -726,7 +733,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt, 
                   '战役结束'
                 ) : isHost ? (
                   <>
-                    <Play size={12} fill="currentColor" /> 已暂停 · 开始推进
+                    已暂停 · 恢复{lastSpeed.current}×
                   </>
                 ) : (
                   '已暂停 · 等待房主推进'

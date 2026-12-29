@@ -45,6 +45,7 @@ const messages: Record<string, string> = {
   'no queued stage': '当前没有后续阶段',
   'stage queue full': '最多能安排四个阶段，请先撤回末段',
   'focus changed': '集火指令已变化，请重新选择目标',
+  'guns changed': '可切换炮兵或自动炮击设置已变化，请重新确认',
   'focus target unavailable': '集火需要本军射程内的目视敌军',
   'plan is paused': '先恢复计划才能进入下一阶段',
   'unit regrouping': '部队正在重整，目前只能撤往相邻空格',

@@ -29,6 +29,10 @@ func largeArmyCommand(data []byte) bool {
 	if json.Unmarshal(data, &req) != nil {
 		return false
 	}
+	// 最长编号的整军炮兵名单加开关可能超过四千字节，只放行带名单的炮击开关。
+	if req.ExpectedGuns != nil {
+		return req.gunFields(data)
+	}
 	if req.ExpectedArmy != nil {
 		return req.armyFields(data)
 	}

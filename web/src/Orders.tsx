@@ -581,6 +581,11 @@ export function CommandStrip({
   // 与防线缺口提示一样，只看友军和目视敌军。借道只看连续友军之后的第一格，远端另算。
   const known = s.units.filter(v => v.side === side || s.visible?.[v.at] === true)
   const reorg = (u.regroupUntil ?? 0) > s.minute
+  const recoveryFire = mode || u.kind !== 'artillery' ? ''
+    : u.routed ? '自动炮击已关闭，抵城重整时可手动开启'
+    : !reorg ? ''
+    : u.autoBarrage ? '自动炮击已开启，重整期间不射击'
+    : '自动炮击已关闭，可手动开启'
   const canBorrow = !u.routed && u.stance !== 'withdraw' && !reorg
   const landing = canBorrow ? marchLanding(u, known) : undefined
   const march = marchEstimate(s.cells, u, landing?.count)
@@ -588,8 +593,12 @@ export function CommandStrip({
   const enemyAhead = exit !== undefined && known.some(v => v.at === exit && v.side !== side)
   const occupied = end !== undefined && known.some(v => v.id !== u.id && v.at === end)
   const readout = s.battles?.find((b) => b.unitId === u.id)
-  const planPaused = s.armies?.some(a => a.side === side && a.mode !== 'idle' && a.paused &&
+  const armyPlan = s.armies?.find(a => a.side === side && a.mode !== 'idle' &&
     a.members.includes(u.id) && !a.manual?.includes(u.id))
+  const planPaused = armyPlan?.paused
+  // 自动调度的炮兵接敌时可改为校射。独立或手操路线只暂缓自动炮击，仍可直射。
+  const fireHold = u.kind === 'artillery' && u.autoBarrage && end !== undefined &&
+    !armyPlan && !u.routed && !reorg && !u.stance ? ' · 保留路线，自动炮击暂缓，仍可直射' : ''
   // 遭受炮击也可能标为交战。只有本部主动开火才能据此判断停步。
   let obstacle = ''
   if (enemyAhead) obstacle = landing ? '借道出口有目视敌军' : '下一格有目视敌军'
@@ -651,14 +660,14 @@ export function CommandStrip({
                   '战术与组织效率 ' + readout.power + '%（未计兵力）',
                 ]
                   .filter(Boolean)
-                  .join(' · ')
+                  .join(' · ') + fireHold
               : u.fighting && end === undefined
                 ? '正在交战，若要移动请先选择撤离'
                 : end !== undefined
                   ? marchLabel +
                     ' → ' +
                     place(s, end) +
-                    ' · ' + arrival +
+                    ' · ' + arrival + fireHold +
                     (tail ? ' · 后续 ' + tail + ' 站' : land && !pausedMarch ? ' · Shift + 右键续行' : '')
                   : planPaused ? '集团军计划已暂停'
                   : u.cutOff
@@ -770,6 +779,12 @@ export function CommandStrip({
             {u.routed
               ? u.routTo === undefined ? '溃退中 · 等待可用的己方城镇' : '溃退至 ' + place(s, u.routTo) + ' 后重整'
               : msg}
+            {recoveryFire && (
+              <>
+                {u.routed && (r?.status === 'rejected' || r?.status === 'awaiting') && ' · ' + r.message}
+                <span style={{ display: 'inline-block' }}> · {recoveryFire}</span>
+              </>
+            )}
             {o.risk && (
               <>
                 {o.risk.count > 0 && <strong style={{ display: 'inline-block' }}> · 可能误伤 {o.risk.count} 支友军</strong>}

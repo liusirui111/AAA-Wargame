@@ -7,8 +7,12 @@ import { PAPER } from './landscape'
 import { MapScene } from './scene'
 import type { CombatPin } from './combatSites'
 
+export type CameraControls = Pick<MapScene, 'returnToView' | 'jumpToView'> & {
+  viewpoint: () => ReturnType<MapScene['viewpoint']> | undefined
+}
+
 export default function MapView({ ref, onHistory, onCombatPins, ...props }: MapProps & {
-  ref?: Ref<{ returnToView: () => void }>
+  ref?: Ref<CameraControls>
   onHistory?: (available: boolean) => void
   onCombatPins?: (pins: CombatPin[]) => void
 }) {
@@ -16,7 +20,11 @@ export default function MapView({ ref, onHistory, onCombatPins, ...props }: MapP
   const current = useRef(props)
   const scene = useRef<MapScene | null>(null)
 
-  useImperativeHandle(ref, () => ({ returnToView: () => scene.current?.returnToView() }), [])
+  useImperativeHandle(ref, () => ({
+    returnToView: () => scene.current?.returnToView(),
+    viewpoint: () => scene.current?.viewpoint(),
+    jumpToView: view => scene.current?.jumpToView(view),
+  }), [])
 
   useLayoutEffect(() => {
     current.current = props

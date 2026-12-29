@@ -83,6 +83,18 @@ export class MapScene {
   private queued = 0
   private previousView?: ReturnType<Camera['viewpoint']>
 
+  viewpoint() {
+    return this.camera.viewpoint()
+  }
+
+  jumpToView(view: ReturnType<Camera['viewpoint']>) {
+    this.interrupt()
+    const before = this.camera.viewpoint()
+    this.camera.restore(view)
+    this.rememberView(before)
+    this.invalidate()
+  }
+
   returnToView() {
     if (!this.previousView) return
     this.camera.restore(this.previousView)
@@ -208,6 +220,14 @@ export class MapScene {
     if (old !== Texture.EMPTY) old.destroy(true)
   }
 
+  private rememberView(before: ReturnType<Camera['viewpoint']>) {
+    const after = this.camera.viewpoint()
+    if (Math.hypot(before.x - after.x, before.y - after.y, before.zoom - after.zoom) > 1e-7) {
+      this.previousView = before
+      this.onHistory?.(true)
+    }
+  }
+
   private focus() {
     const { focus, scenario } = this.props
     if (!focus || focus.seq === this.focusSeq) return
@@ -241,13 +261,7 @@ export class MapScene {
       } else this.camera.centerOn(destination)
       this.effects.push({ at: focus.at, type: 'focus', start: performance.now() })
     }
-    if (before) {
-      const after = this.camera.viewpoint()
-      if (Math.hypot(before.x - after.x, before.y - after.y, before.zoom - after.zoom) > 1e-7) {
-        this.previousView = before
-        this.onHistory?.(true)
-      }
-    }
+    if (before) this.rememberView(before)
     if (focus.action === 'in') this.camera.zoom(1.25)
     if (focus.action === 'out') this.camera.zoom(0.8)
     this.invalidate()

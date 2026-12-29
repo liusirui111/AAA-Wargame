@@ -95,7 +95,7 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
   const unit = f.ids.length === 1 ? f.owner(f.ids[0]) : null
   const returnHint = '停止本部手动行军，恢复集团军自动指挥。' + (unit?.paused ? '本军仍暂停，恢复计划后执行。' : '其他部队不变。')
   const guns = f.guns.length
-  const all = f.autoCount === guns
+  const all = guns > 0 && f.autoCount === guns
   const scope = f.fireScope + '自动炮击'
   return (
     <nav className="formation-bar" aria-label="集团军快捷栏" onClickCapture={e => {
@@ -220,22 +220,22 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
           创建集团军 <kbd>G</kbd>
         </button>
       )}
-      {guns > 0 && !f.drawing && (
+      {guns + f.skipped > 0 && !f.drawing && (
         <button
           className="fire-switch"
-          disabled={f.fireBusy}
+          disabled={f.fireBusy || !guns}
           aria-pressed={all ? true : f.autoCount ? 'mixed' : false}
-          aria-label={scope}
+          aria-label={f.fireHint ? scope + ' · ' + f.fireHint : scope}
           title={
-            (all ? '关闭' : '开启') +
-            scope +
+            (!guns ? '暂无可操作炮兵 · ' : all ? '关闭' : '开启') +
+            scope + (f.fireHint ? ' · ' + f.fireHint : '') +
             ' · T｜只炮击 2 至 4 格内的目视敌军，避开友军。每次消耗 25 补给。点击只影响当前炮兵。'
           }
-          onClick={f.toggleFire}
+          {...f.fireButton}
         >
           <Crosshair size={15} />
           <span>{f.fireScope}</span>自动炮击
-          <b>{guns === 1 ? (all ? '开' : '关') : f.autoCount + ' / ' + guns}</b>
+          <b>{!guns ? '跳过' + f.skipped : guns === 1 ? (all ? '开' : '关') : f.autoCount + ' / ' + guns}</b>
           <kbd>T</kbd>
         </button>
       )}

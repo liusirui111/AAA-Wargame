@@ -256,6 +256,11 @@ func (r *room) command(c *client, req command) (bool, string) {
 
 // 阵营始终取自当前席位。编组及图线交给引擎一次性裁决，避免逐支下令留下半份计划。
 func (r *room) issue(side string, req command) string {
+	if req.ExpectedGuns != nil {
+		if msg := r.checkGuns(side, req); msg != "" {
+			return msg
+		}
+	}
 	var err error
 	if req.Type == "army" {
 		// 同一把房间锁内核对同方手操修订号，再交给原军令处理归队、恢复或暂停。

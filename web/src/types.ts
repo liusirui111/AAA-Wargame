@@ -84,6 +84,7 @@ export interface Army {
   manual?: string[]
 }
 export type ArmyOrder = {
+  expectedGuns?: { id: string; autoBarrage: boolean }[]
   expectedRoster?: { army: number; units?: number[] } | { units: number[]; army?: never }
   expectedManualRevision?: number
   expectedFocusRevision?: number

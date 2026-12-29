@@ -16,7 +16,8 @@ import {
   Target,
   Truck,
 } from 'lucide-react'
-import MapView from './map/MapView'
+import MapView, { type CameraControls } from './map/MapView'
+import Viewpoints from './Viewpoints'
 import { avoidPins, MarchHint } from './MarchHint'
 import { CombatBubbleLayer } from './Engagements'
 import type { CombatPin } from './map/combatSites'
@@ -88,7 +89,7 @@ export function Board({
 }: BoardProps) {
   const [grid, setGrid] = useState(true)
   const [peek, setPeek] = useState(false)
-  const camera = useRef<{ returnToView: () => void }>(null)
+  const camera = useRef<CameraControls>(null)
   function returnView() {
     release(center?.seq)
     camera.current?.returnToView()
@@ -370,6 +371,10 @@ export function Board({
             onClick={returnView}>
             <Undo2 size={16} />
           </button>
+        )}
+        {battle && !battle.winner && (
+          <Viewpoints camera={camera} cols={map.width} rows={map.height}
+            enabled={!!field && !field.drawing && !field.proposal && !field.box && !peek && !folded && !legend && spacing > 0} />
         )}
         <button type="button" aria-label="恢复全景" title="恢复全景" onClick={() => command('reset')}>
           <RotateCcw size={15} />

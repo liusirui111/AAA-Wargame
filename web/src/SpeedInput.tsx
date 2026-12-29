@@ -8,6 +8,9 @@ export function SpeedInput({ speed, disabled, onChange }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const hint = '请输入 1 至 32 的整数倍率，暂停请用暂停键'
 
+  const resume = !disabled && speed === 0
+  const advance = '确认或按回车即按输入倍率推进'
+
   function apply() {
     const field = input.current!
     if (disabled) return
@@ -22,7 +25,7 @@ export function SpeedInput({ speed, disabled, onChange }: Props) {
   }
 
   return (
-    <span className="speed-input" title={disabled ? '当前不可调整倍速' : hint}
+    <span className="speed-input" title={disabled ? '当前不可调整倍速' : resume ? advance : hint}
       onKeyDown={(event) => {
         event.stopPropagation()
         if (event.nativeEvent.isComposing) return
@@ -39,18 +42,18 @@ export function SpeedInput({ speed, disabled, onChange }: Props) {
         }
       }}>
       <input key={String(disabled) + speed} ref={input} disabled={disabled}
-        aria-label="自定义倍速，1 至 32 的整数" inputMode="numeric" enterKeyHint="done"
+        aria-label="自定义倍速，1 至 32 的整数" aria-description={resume ? advance : undefined} inputMode="numeric" enterKeyHint="done"
         defaultValue={speed > 0 ? speed : ''} placeholder="倍率"
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => event.currentTarget.setCustomValidity('')} />
       <span aria-hidden="true">×</span>
-      <button type="button" disabled={disabled} aria-label="确认倍速"
+      <button type="button" disabled={disabled} aria-label="确认倍速" aria-description={resume ? advance : undefined}
         onMouseDown={(event) => event.preventDefault()}
         onClick={(event) => {
           if (event.currentTarget === document.activeElement) input.current?.focus()
           apply()
         }}>
-        <Check size={15} />
+        {resume ? <span style={{ fontSize: 11, whiteSpace: 'nowrap' }}>推进</span> : <Check size={15} />}
       </button>
     </span>
   )
