@@ -21,7 +21,7 @@ import { clock, coords, grounds, kinds, Modal } from './common'
 import './supply-status.css'
 import { playCue } from './sound'
 import { marchEstimate, marchLanding } from './march'
-import { passageExit } from './passThrough'
+import { inspectPassage } from './passThrough'
 
 type Mode = 'move' | 'withdraw' | 'barrage'
 const actionByKind = { infantry: 'dig', cavalry: 'scout', artillery: 'barrage' } as const
@@ -118,7 +118,6 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
     }
   }
   const friendlyEnd = '友军格不能停驻，请点相邻友军跨越或选后方空格'
-  const noExit = '前方无落脚空格，不能跨越河面、敌军或地图边界'
   function command(action: Tactic | 'move', at = -1) {
     if (!sel || !own || s.winner || routed()) return
     if ((sel.regroupUntil ?? 0) > s.minute && action !== 'withdraw' && action !== 'appoint') {
@@ -130,8 +129,13 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
         notify(action === 'waypoint' ? '追加途经点请选友军后方空格' : friendlyEnd)
         return
       }
-      if (sel.fighting || !passageExit(s, sel, at)) {
-        notify(sel.fighting ? '交战中，请使用撤离指令' : noExit)
+      const passage = inspectPassage(s, sel, at)
+      if (sel.fighting) {
+        notify('交战中，请使用撤离指令')
+        return
+      }
+      if (typeof passage === 'string') {
+        notify(passage)
         return
       }
       action = 'pass-through'
@@ -202,7 +206,8 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
   const range = target !== null && sel ? distance(sel.at, target, s.width) : 0
   const occupied = target !== null ? s.units.find((u) => u.at === target) : null
   const crossing = !!aimed?.crossing
-  const exit = crossing && sel && target !== null ? passageExit(s, sel, target) : null
+  const passage = crossing && sel && target !== null ? inspectPassage(s, sel, target) : null
+  const exit = typeof passage === 'string' ? null : passage
   let invalid = ''
   if (target !== null && mode) {
     if (mode === 'barrage') {
@@ -212,8 +217,8 @@ export function useOrders(room: Room, side: Side, send: (cmd: Command) => void, 
     else if (mode === 'withdraw' && (range !== 1 || occupied)) invalid = '请选择相邻的空格撤离'
     else if (mode === 'move' && sel?.fighting) invalid = '交战中，请使用撤离指令'
     else if (crossing) {
-      if (occupied?.side !== side || range !== 1) invalid = friendlyEnd
-      else if (!exit) invalid = noExit
+      if (range !== 1) invalid = friendlyEnd
+      else if (typeof passage === 'string') invalid = passage
     } else if (occupied?.side === side) invalid = occupied.id === sel?.id ? '请选择其他格作为终点' : friendlyEnd
   }
   function confirm() {

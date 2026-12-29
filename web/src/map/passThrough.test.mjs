@@ -1,7 +1,25 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { neighbors } from './geometry.ts'
-import { passageExit } from '../passThrough.ts'
+import { inspectPassage, passageExit } from '../passThrough.ts'
+
+test('借道受阻按已知原因提示，迷雾中不披露敌军位置', () => {
+  const s = fixture(9, 10)
+  const inspect = () => inspectPassage(s, s.units[0], 10)
+  s.cells[11].terrain = 'river'
+  assert.match(inspect(), /河面阻断/)
+  s.cells[11].sea = true
+  assert.match(inspect(), /海面/)
+  s.cells[11] = { terrain: 'plain' }
+  s.units.push({ at: 11, side: 'red' })
+  assert.match(inspect(), /敌军/)
+  s.visible = Array(81).fill(false)
+  assert.deepEqual(inspect(), { at: 11, count: 1 })
+  s.units.splice(1, 1)
+  assert.match(inspect(), /友军已离开/)
+  const edge = fixture(7, 8)
+  assert.match(inspectPassage(edge, edge.units[0], 8), /地图边界/)
+})
 
 function fixture(...positions) {
   const cells = Array.from({ length: 81 }, () => ({ terrain: 'plain' }))
