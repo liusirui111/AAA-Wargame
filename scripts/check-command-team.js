@@ -24,6 +24,7 @@ async (page) => {
     const host = await open('西翼参谋')
     const ally = await open('中央参谋', await host.locator('.join-code span').innerText())
     await click(host, '一键分区建军')
+    await click(host, '确认编组')
     for (const p of clients) {
       await click(p, '指挥第二集团军')
       await mode(p, '待命')

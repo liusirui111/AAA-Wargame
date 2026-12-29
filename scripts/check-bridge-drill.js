@@ -56,6 +56,7 @@ async (page) => {
     await map.waitFor({ timeout: 20000 })
     if (await btn('关闭敌情通知').count()) await click('关闭敌情通知')
     await click('按战区编组')
+    await click('确认编组')
     await btn('选择第一集团军').waitFor()
     await p.keyboard.press('1')
     await p.locator('.formation-head').filter({ hasText: '第一集团军' }).waitFor()

@@ -77,7 +77,8 @@ func (s *State) appointArmy(a *Army, general int) error {
 }
 
 // 各项加成按百分比相乘，延迟到最后一次取整，保留新兵的原有伤害。
-func adjustedDamage(raw int, attacker, defender *Unit) int {
+// 同步返回本次实际使用的防御系数，受击明细不再读取将领任职状态。
+func adjustedDamage(raw int, attacker, defender *Unit) (int, int64) {
 	attack, defense := int64(100), int64(100)
 	if attacker.General == 1 {
 		attack = 115
@@ -87,7 +88,7 @@ func adjustedDamage(raw int, attacker, defender *Unit) int {
 	}
 	veteran := int64(100 + attacker.XP/25*5)
 	scaled := int64(raw) * veteran * attack * defense
-	return max(1, int(scaled/(2_000_000*100*100*100)))
+	return max(1, int(scaled/(2_000_000*100*100*100))), defense
 }
 
 // 只按本轮是否直接开火和是否受损累计，区域炮击不因命中目标获得经验。

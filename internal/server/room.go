@@ -278,6 +278,11 @@ func (r *room) issue(side string, req command) string {
 				return msg
 			}
 		}
+		if req.ExpectedSectors != nil {
+			if msg := r.checkOrganizeSectors(side, req); msg != "" {
+				return msg
+			}
+		}
 		if req.ExpectedArmyIDs != nil {
 			if msg := r.checkSectorSelection(side, req); msg != "" {
 				return msg

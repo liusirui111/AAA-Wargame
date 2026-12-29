@@ -21,6 +21,7 @@ import {
 import { Modal, coords, kinds } from './common'
 import type { Army, State, Unit } from './types'
 import { ArmyOfficer, officersFor } from './Staff'
+import { OrganizeButton } from './OrganizeButton'
 import { OperationsBar } from './OperationsBar'
 import { FrontEditor } from './FrontEditor'
 import BatchStops from './BatchStops'
@@ -139,18 +140,10 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
         全选
       </button>
       {f.canOrganize && (
-        <button
-          className="field-select organize"
-          onClick={f.organize}
-          disabled={f.busy}
-          aria-label="按战区编组"
-          title={
-            '按当前位置编组 · ' + f.labels.map((name, i) => name + ' ' + f.sectors[i] + ' 支').join(' · ')
-          }
-        >
+        <OrganizeButton f={f} className="field-select organize" label="按战区编组">
           <ListChecks size={15} />
           一键按战区编组
-        </button>
+        </OrganizeButton>
       )}
       {unit && f.manualMember && (
         <button type="button" className="return-member" aria-label="本部归队"
@@ -261,6 +254,7 @@ function SectorOverview({ f, close }: { f: Formation; close: () => void }) {
           const armies = f.armies.filter(a => (a.sector ?? 0) === id)
           if (!id && !armies.length) return null
           const plans = armies.filter(a => a.mode !== 'idle')
+          const resume = plans.filter(a => a.paused)
           const count = armies.reduce((n, a) => n + a.members.length, 0)
           return (
             <section key={id} aria-label={names[id]}>
@@ -270,7 +264,7 @@ function SectorOverview({ f, close }: { f: Formation; close: () => void }) {
                   {id > 0 && plans.length > 0 && <><br />保留手动接管 {plans.reduce((n, a) => n + (a.manual?.length ?? 0), 0)} 支</>}
                 </span>
                 {id > 0 && [true, false].map(paused => {
-                  const affected = plans.filter(a => a.paused !== paused)
+                  const affected = paused ? plans.filter(a => !a.paused) : resume
                   const expectedArmyIds = affected.map(a => a.id)
                   const action = paused ? '暂停' : '恢复'
                   const manual = affected.reduce((n, a) => n + (a.manual?.length ?? 0), 0)
@@ -288,6 +282,11 @@ function SectorOverview({ f, close }: { f: Formation; close: () => void }) {
                   )
                 })}
               </header>
+              {id > 0 && resume.length > 0 && (
+                <p>恢复名单 · {resume.map((a, i) => (
+                  <span key={a.id} style={{ display: 'inline-block' }}>{armyName(a.id)}{i + 1 < resume.length && '、'}</span>
+                ))}</p>
+              )}
               {f.sectorFailure?.sector === id && <p role="alert">{f.sectorFailure.message}</p>}
               {armies.map(a => (
                 <div key={a.id} className="sector-army">
@@ -597,6 +596,11 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
   const order = drawingName(f)
   const plan = !!a && a.mode !== 'idle'
   const manual = a?.manual?.length ?? 0
+  const pauseHint = plan && !a?.paused
+    ? '暂停本军会清空自动和手操行军路线、续站及本段进度。撤离继续，图线和后续阶段保留。战区暂停会保留手操行军。'
+    : undefined
+  const manualMarch = a?.manual?.some(id => troops.some(u => u.id === id && u.path?.length &&
+    !u.routed && u.stance !== 'withdraw' && (u.regroupUntil ?? 0) <= state.minute))
   const brief = !detailsOpen && !planning && !f.drawing && !f.busy ? stageReason(f, state) : undefined
   const different = troops.filter((u) => !!f.owner(u.id)).length
   const note = planning
@@ -708,9 +712,15 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
             {a ? '点选进攻' : '进攻线'}<kbd>A</kbd>
           </button>
           {a && (
-            <button disabled={!plan || f.busy} title="S" {...f.controlButton(a, a.paused ? 'resume' : 'pause', () => f.issue(a.paused ? 'resume' : 'pause'))}>
+            <button disabled={!plan || f.busy} title={pauseHint ? 'S · ' + pauseHint : 'S'}
+              aria-label={pauseHint ? '暂停计划' : undefined} aria-description={pauseHint}
+              {...f.controlButton(a, a.paused ? 'resume' : 'pause', () => f.issue(a.paused ? 'resume' : 'pause'))}>
               {a.paused ? <Play /> : <CirclePause />}
-              {a.paused ? (manual ? '恢复并全军归队' : '恢复计划') : '暂停计划'}
+              {a.paused ? (manual ? '恢复并全军归队' : '恢复计划') : pauseHint ? (
+                <span style={{ display: 'grid', lineHeight: 1.15 }}>暂停计划
+                  <small style={{ color: '#ffdb98', fontSize: 11 }}>{manualMarch ? '清手操路线及续站' : '清路线及进度'}</small>
+                </span>
+              ) : '暂停计划'}
             </button>
           )}
           {a && (

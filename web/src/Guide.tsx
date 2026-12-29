@@ -68,7 +68,7 @@ function EasternFront() {
           <p>各有 50 分和 3 座战略中枢。默认分数线为 70 分。占齐敌方中枢或全歼敌军也可结束战局。俄军夺下 2 分的贡宾嫩，比分从 50∶50 变为 52∶48。德奥联军夺回后回到 50∶50。</p>
         </div>
       </div>
-      <p className="field-guide-note">保持暂停，先按 <kbd>M</kbd> 打开战略总图，查看城市分值和中枢位置。回到战场按战区编组，先稳住两线，再择一路推进。</p>
+      <p className="field-guide-note">保持暂停，先按 <kbd>M</kbd> 打开战略总图，查看城市分值和中枢位置。回到战场预览并确认战区编组，先稳住两线，再择一路推进。</p>
       <table className="field-guide-keys">
         <caption>第一局 · 北中南三路</caption>
         <tbody>
@@ -90,7 +90,7 @@ function LandBattle() {
         <div>
           <strong>试着用两路步骑和一门炮夺下榆石桥</strong>
           <p>
-            选择「桥头反击战」协约国，按 <kbd>Z</kbd> 看桥头。点「按战区编组」，按 <kbd>2</kbd>
+            选择「桥头反击战」协约国，按 <kbd>Z</kbd> 看桥头。点「一键按战区编组」，核对预览后点「确认编组」，按 <kbd>2</kbd>
             ，切换稳进和强攻，对照右侧的火力变化。
           </p>
         </div>
@@ -348,7 +348,7 @@ function ArmyCommands() {
           </tr>
           <tr>
             <th scope="row">按战区编组</th>
-            <td>开局一键按驻地划分西翼、中央和东翼。按 1、2、3 选军。已有编制或将领时不再显示。</td>
+            <td>按驻地预览全部己方部队，核对后点「确认编组」。名单变动时先点「重新核对」。原行军路线、进度和续站保留。按 1、2、3 选军。已有编制或将领时不再显示。</td>
           </tr>
           <tr>
             <th scope="row">

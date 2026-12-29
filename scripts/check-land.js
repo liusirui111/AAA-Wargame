@@ -60,6 +60,7 @@ async (page) => {
     await press('v')
     await press('j')
     await click('按战区编组')
+    await click('确认编组')
     await click('选择第二集团军')
     await click('强攻战法')
     await p.locator('.battle-posture [aria-pressed=true]').filter({ hasText: '强攻' }).waitFor()

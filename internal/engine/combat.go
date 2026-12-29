@@ -34,6 +34,7 @@ type shotResult struct {
 	base, power, terrain, hit int
 	// 保留地形与敌方私有防护生效前的分子，展示时不从实际伤害反推敌情。
 	strength int64
+	defense  int64
 }
 
 func (s *State) directShot(u, v *Unit, efficiency int) shotResult {
@@ -110,7 +111,7 @@ func (s *State) scaledStrike(power int, u, v *Unit, efficiency int) shotResult {
 		power = power * u.HP / 25
 	}
 	shot.strength = int64(power*(100+u.Supply)) * int64(efficiency)
-	shot.hit = adjustedDamage(int(shot.strength*int64(cover)/100), u, v)
+	shot.hit, shot.defense = adjustedDamage(int(shot.strength*int64(cover)/100), u, v)
 	return shot
 }
 
@@ -132,7 +133,7 @@ func veteranFactors(u *Unit) string {
 
 // 只披露射手自身和公开地形。用无私有防护的目标计算原始火力，避免泄露敌方将领和工事。
 func (shot shotResult) calculation(u *Unit, info BattleInfo, order fireOrder) string {
-	raw := adjustedDamage(int(shot.strength*int64(shot.terrain)/100), u, &Unit{})
+	raw, _ := adjustedDamage(int(shot.strength*int64(shot.terrain)/100), u, &Unit{})
 	tactics := ""
 	if info.Flank {
 		tactics += "，夹击 +20%"
@@ -153,10 +154,15 @@ type hitReport struct {
 	total, dispersed, suppressed int
 	firing, shock, bridge        int
 	collapse, friendlyBarrage    bool
+	defense                      int64
 }
 
 func (r hitReport) calculation(u *Unit, loss, fatigue int) string {
 	line := fmt.Sprintf("受击合计 %d，密集火力减伤 %d\n转为压制 %d，额外损失组织度 %d", r.total, r.dispersed, r.suppressed, 2*r.suppressed)
+	// 系数在逐次取整前作用，不能把它换算为最终少损失的兵力或拆出敌军火力。
+	if r.defense < 100 {
+		line += fmt.Sprintf("\n本部防御指挥官使所受火力 ×%d%%（已计入合计，逐次取整，每次最低 1 点）", r.defense)
+	}
 	if r.friendlyBarrage {
 		line += "\n受到己方炮击波及，实际损失按本轮合计结算"
 	}
@@ -175,6 +181,8 @@ func (r hitReport) calculation(u *Unit, loss, fatigue int) string {
 
 func (s *State) battle(targets []int, arrivals map[int]bool) {
 	losses := make([]int, len(s.Units))
+	// 同一受击方在本轮内使用同一防御系数。直射和区域炮击分别取自实际命中，混合时只报告一次。
+	defenses := make([]int64, len(s.Units))
 	friendlyBarrage := make([]bool, len(s.Units))
 	direct := make([]int, len(s.Units))
 	sources := make([]int, len(s.Units))
@@ -195,18 +203,20 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 			orders[i].fatigue = 4
 			for k := range s.Units {
 				v := &s.Units[k]
-				var hit int
+				var power int
 				switch s.distance(u.Aim, v.At) {
 				case 0:
-					hit = s.strike(barrageCenterPower, u, v)
+					power = barrageCenterPower
 				case 1:
-					hit = s.strike(barrageRingPower, u, v)
+					power = barrageRingPower
 				default:
 					continue
 				}
-				losses[k] += hit
+				shot := s.scaledStrike(power, u, v, organizationPower(u))
+				defenses[k] = shot.defense
+				losses[k] += shot.hit
 				// 只记录本轮己方炮击是否贡献了火力，不拆分合并结算后的伤亡。
-				if hit > 0 && u.Side == v.Side {
+				if shot.hit > 0 && u.Side == v.Side {
 					friendlyBarrage[k] = true
 				}
 			}
@@ -220,6 +230,7 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 		orders[i] = order
 		shot := s.directShot(u, v, info.Power)
 		// 后撤途中仍承受火力，区域炮击覆盖全格，与常规射击分别累计。
+		defenses[j] = shot.defense
 		direct[j] += shot.hit
 		sources[j]++
 		losses[j] += shot.hit
@@ -244,7 +255,7 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 			// 这里先计入散开隐蔽前的伤亡压力，随后单独折算实际兵员损失。
 			report := hitReport{
 				total: losses[i], firing: order.fatigue, shock: 2 + max(0, losses[i]-10),
-				friendlyBarrage: friendlyBarrage[i],
+				friendlyBarrage: friendlyBarrage[i], defense: defenses[i],
 			}
 			order.fatigue += report.shock
 			// 桥面狭窄，守军无处疏散，持续受火更容易失去组织。

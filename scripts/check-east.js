@@ -85,6 +85,7 @@ async (page) => {
     await button('放大地图').click()
     await shot('east-models-score')
     await button('按战区编组').click()
+    await button('确认编组').click()
     for (const name of ['选择第一集团军', '选择第二集团军', '选择第三集团军'])
       await button(name).waitFor()
 

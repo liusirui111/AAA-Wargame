@@ -66,10 +66,11 @@ export function useFormation(
   }
   const available = slots.find((id) => !armies.some((a) => a.id === id))
   const labels = sectorsFor(s)
-  const sectors = [0, 1, 2].map((n) => own.filter((u) => sectorFor(s, u.at) === n).length)
-  const canOrganize = !armies.length && !own.some((u) => u.general) && sectors.filter(Boolean).length > 1
-  function organize() {
-    if (canOrganize) order({ type: 'army', action: 'organize', armyId: 0 })
+  const sectorMembers = [0, 1, 2].map((n) => own.filter((u) => sectorFor(s, u.at) === n))
+  const sectors = sectorMembers.map(group => group.length)
+  const canOrganize = !s.winner && !armies.length && !own.some((u) => u.general) && sectors.filter(Boolean).length > 1
+  function organize(expectedSectors: NonNullable<ArmyOrder['expectedSectors']>) {
+    if (canOrganize) return order({ type: 'army', action: 'organize', armyId: 0, expectedSectors })
   }
   function transferSector(army: Army, sector: number) {
     if (sector !== 0 && sector !== 1 && sector !== 2 && sector !== 3) return
@@ -558,9 +559,11 @@ export function useFormation(
     hotkey,
     handleCell,
     canOrganize,
+    sectorMembers,
     sectors,
     labels,
     organize,
+    organizeReceipt: receipt?.order.type === 'army' && receipt.order.action === 'organize' ? receipt : null,
     transferSector,
     setSectorPaused,
     sectorFailure: receipt?.status === 'rejected' && receipt.order.type === 'army' &&

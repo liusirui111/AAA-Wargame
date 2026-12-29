@@ -23,6 +23,7 @@ async (page) => {
     await p.locator('.map-view canvas').waitFor()
     await click('将军模式')
     await click('一键分区建军')
+    await click('确认编组')
     await click('指挥第二集团军')
     await click('详情')
     await p.locator('.staff-army-appoint').click()

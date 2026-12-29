@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { coords } from './common'
 import { officersFor } from './Staff'
+import { OrganizeButton } from './OrganizeButton'
 import { ArmyBadge } from './FormationDock'
 import { armyName, formationStatus, type Formation } from './formation'
 import { missionGoals, missionLine } from './map/mission'
@@ -142,10 +143,10 @@ export function CommandDesk({
           <h4>先编组，再定主攻方向</h4>
           <p>选择集团军，点地图上的据点。参谋会拟定阵线，等你下令。</p>
           {f.canOrganize && (
-            <button className="desk-primary" disabled={f.busy} onClick={f.organize}>
+            <OrganizeButton f={f} className="desk-primary">
               <Users size={16} />
               一键分区建军
-            </button>
+            </OrganizeButton>
           )}
           <p>
             {f.canOrganize

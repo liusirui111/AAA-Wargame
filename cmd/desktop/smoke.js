@@ -171,6 +171,7 @@ window.addEventListener('load', async () => {
     sectors[2].click()
     await wait(() => sectors[2].ariaPressed === 'true', 'Middle sector selection failed')
     await click('按战区编组')
+    await click('确认编组')
     await wait(() => document.querySelectorAll('.formation-slot').length === 3, 'Eastern sector organization failed')
     await click('选择第二集团军')
     await click('将军模式')
@@ -274,6 +275,7 @@ window.addEventListener('load', async () => {
     await click('确认解散')
     await wait(() => !document.querySelector('.formation-slot'), 'Army disband failed')
     await click('按战区编组')
+    await click('确认编组')
     await wait(() => document.querySelectorAll('.formation-slot').length === 3, 'Sector organization failed')
     await wait(
       () => document.querySelector('.fire-switch[aria-pressed="true"]'),

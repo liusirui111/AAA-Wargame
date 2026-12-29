@@ -431,7 +431,7 @@ export function CommandStrip({
         : '战场侦察'
     const text =
       start && engagedGoal === open.at
-        ? '按 Z 拉近交战点，J 看夹击方向。按战区编组后选中集团军，Ctrl 加右键指定集火。'
+        ? '按 Z 拉近交战点，J 看夹击方向。预览并确认战区编组后选军，Ctrl 加右键指定集火。'
         : start
           ? (room.rules ?? 0) >= 5
             ? '框选部队，按 F 画防线或 A 画进攻线。按住 Shift 从空地拖画下一阶段。'

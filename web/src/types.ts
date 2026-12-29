@@ -124,6 +124,7 @@ export type ArmyOrder = {
   target?: number
   previewId?: number
   expectedArmyIds?: number[]
+  expectedSectors?: [string[], string[], string[]]
   unitIds?: string[]
   baseLine?: number[]
   line?: number[]

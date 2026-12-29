@@ -155,6 +155,7 @@ async (page) => {
     await click('解散集团军')
     await click('确认解散')
     await click('按战区编组')
+    await click('确认编组')
     await button('选择第三集团军').waitFor()
     const sectors = await p.locator('.formation-slot b').allTextContents()
     if (sectors.length !== 3 || sectors.reduce((sum, n) => sum + Number(n), 0) !== 26)

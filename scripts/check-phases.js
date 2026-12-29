@@ -62,6 +62,7 @@ async (page) => {
     await key('s')
     await key('Escape')
     await click('按战区编组')
+    await click('确认编组')
     await btn('选择第二集团军').waitFor()
     await key('2')
     await mode('待命')

@@ -182,6 +182,7 @@ async (page) => {
     const organize = button(p, '按战区编组')
     check(/北线.*中线.*南线/.test(await organize.getAttribute('title')), 'Wrong eastern organization labels')
     await organize.click()
+    await button(p, '确认编组').click()
     await receipt(host, 0, 'organize', 0, undefined)
     const s = view(host)
     const sectors = [[], [], []]
