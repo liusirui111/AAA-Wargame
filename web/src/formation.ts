@@ -116,8 +116,18 @@ export function useFormation(
     : ''
   // 按下与松开之间可能收到新手令。旧手势不能借用刷新后的版本号覆盖队友。
   const press = useRef<{ button: HTMLButtonElement; key: string } | null>(null)
-  function controlButton(army: Army, action: 'pause' | 'resume' | 'return-unit', run: () => void): ButtonHTMLAttributes<HTMLButtonElement> {
-    const key = JSON.stringify([side, army.id, action, army.paused, manualMember?.id, room.manualRevisions?.[army.id]])
+  const roster = room.rosterRevisions
+  function rosterKey(army: Army) {
+    return JSON.stringify([side, army.id, roster?.armies[army.id], [...army.members].sort()])
+  }
+  function disbandKey(army: Army) {
+    return JSON.stringify([rosterKey(army), room.manualRevisions?.[army.id]])
+  }
+  function controlButton(army: Army, action: 'pause' | 'resume' | 'return-unit' | 'assign' | 'disband', run: () => void): ButtonHTMLAttributes<HTMLButtonElement> {
+    const key = action === 'assign'
+      ? JSON.stringify([rosterKey(army), ids.map(id => [id, roster?.units[id]])])
+      : action === 'disband' ? disbandKey(army)
+      : JSON.stringify([side, army.id, action, army.paused, manualMember?.id, room.manualRevisions?.[army.id]])
     return {
       onPointerDown: e => { if (e.button === 0) press.current = { button: e.currentTarget, key } },
       onPointerCancel: e => { if (press.current?.button === e.currentTarget) press.current = null },
@@ -205,6 +215,14 @@ export function useFormation(
       if (!Number.isSafeInteger(expectedManualRevision) || expectedManualRevision < 1)
         return notify('集团军指令已变更，请重新选择')
       cmd = { ...cmd, expectedManualRevision }
+    }
+    // 编入按实际发送的部队顺序逐一核对，解散只绑定目标军。
+    if (roster !== undefined && (cmd.action === 'assign' || cmd.action === 'disband')) {
+      const army = roster.armies[cmd.armyId]
+      const units = cmd.action === 'assign' ? cmd.unitIds?.map(id => roster.units[id]) : undefined
+      if (![army, ...(units ?? [])].every(v => Number.isSafeInteger(v) && v > 0) ||
+          (cmd.action === 'assign' && !units?.length)) return notify('编制已变化，请重新选择')
+      cmd = { ...cmd, expectedRoster: units ? { army, units } : { army } }
     }
     if (writesLine(cmd.action) && active) {
       const later = cmd.action === 'queue-defend' || cmd.action === 'queue-attack'
@@ -485,6 +503,7 @@ export function useFormation(
     isBatch,
     manualMember,
     returnBlock,
+    disbandKey,
     controlButton,
     returnMember,
     canIssue,

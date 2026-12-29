@@ -17,6 +17,7 @@ import (
 )
 
 type room struct {
+	rosters              map[string]*rosterRevisions
 	manualRevisions      map[string]map[int]manualRevision
 	mu                   sync.Mutex
 	dir, code, hostID    string
@@ -245,6 +246,11 @@ func (r *room) issue(side string, req command) string {
 	var err error
 	if req.Type == "army" {
 		// 同一把房间锁内核对同方手操修订号，再交给原军令处理归队、恢复或暂停。
+		if req.ExpectedRoster != nil {
+			if msg := r.checkRoster(side, req); msg != "" {
+				return msg
+			}
+		}
 		if req.ExpectedManualRevision != nil {
 			var expected manualRevision
 			if req.ArmyID < 1 || req.ArmyID > 8 || json.Unmarshal(req.ExpectedManualRevision, &expected) != nil {
@@ -309,7 +315,7 @@ func (r *room) issue(side string, req command) string {
 		if req.Target == nil || req.UnitID == "" || req.Type == "tactic" && req.Action == "" {
 			return "invalid request"
 		}
-		manualArmyID := r.manualArmy(side, req)
+		manualArmyID, manualOrder := r.manualArmy(side, req)
 		if req.Type == "order" {
 			err = r.state.Order(side, req.UnitID, *req.Target)
 		} else if req.isRally() {
@@ -320,8 +326,11 @@ func (r *room) issue(side string, req command) string {
 		} else {
 			err = r.state.Tactic(side, req.UnitID, req.Action, *req.Target)
 		}
-		if err == nil && manualArmyID != 0 {
-			r.bumpManualRevision(side, manualArmyID)
+		if err == nil && manualOrder {
+			r.invalidateUnitOrder(side, req.UnitID)
+			if manualArmyID != 0 {
+				r.bumpManualRevision(side, manualArmyID)
+			}
 		}
 	}
 	if err != nil {
@@ -399,6 +408,7 @@ func (r *room) sendViews(side string) {
 			"type": "state", "code": r.code, "hostId": r.hostID, "solo": r.solo,
 			"speed": r.speed, "players": players, "state": r.state.ViewFor(team), "rules": 5,
 		}
+		view["rosterRevisions"] = r.rosterView(team)
 		if revisions := r.manualRevisionView(team); len(revisions) > 0 {
 			view["manualRevisions"] = revisions
 		}

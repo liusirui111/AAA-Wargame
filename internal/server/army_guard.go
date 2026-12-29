@@ -22,7 +22,8 @@ func (req command) armyFields(data []byte) bool {
 // 只有携带整军快照的四类画线报文可以超过普通命令上限。
 func largeArmyCommand(data []byte) bool {
 	var req command
-	return json.Unmarshal(data, &req) == nil && req.ExpectedArmy != nil && req.armyFields(data)
+	// 长编号的六十余支部队连同逐个版本也可能超过普通报文上限。
+	return json.Unmarshal(data, &req) == nil && (req.ExpectedArmy != nil && req.armyFields(data) || req.Action == "assign" && req.ExpectedRoster != nil && req.rosterFields(data))
 }
 
 var snapshotUnitID = regexp.MustCompile("^[A-Za-z0-9_-]{1,48}$")

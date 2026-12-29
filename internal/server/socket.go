@@ -29,6 +29,7 @@ type hello struct {
 }
 
 type command struct {
+	ExpectedRoster         json.RawMessage `json:"expectedRoster"`
 	ExpectedManualRevision json.RawMessage `json:"expectedManualRevision"`
 	ExpectedArmy           json.RawMessage `json:"expectedArmy"`
 	ExpectedPlan           json.RawMessage `json:"expectedPlan"`
@@ -338,6 +339,10 @@ func (s *Server) readLoop(c *client) {
 		var req command
 		if err := json.Unmarshal(data, &req); err != nil {
 			c.respond(req.receiptID(), "invalid request")
+			continue
+		}
+		if req.ExpectedRoster != nil && !req.rosterFields(data) {
+			c.respond(req.receiptID(), "Invalid army order")
 			continue
 		}
 		if req.ExpectedManualRevision != nil && !req.manualControlFields(data) {

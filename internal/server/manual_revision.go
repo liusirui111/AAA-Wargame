@@ -22,6 +22,12 @@ func (v *manualRevision) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+func newRosterRevision() manualRevision {
+	var seed [8]byte
+	rand.Read(seed[:])
+	return 1 + manualRevision(binary.LittleEndian.Uint64(seed[:])>>12)
+}
+
 // 房间锁内按本方当前军号生成视图。旧档加载或军号复用时重新起号，不保存已撤编军队的版本。
 func (r *room) manualRevisionView(side string) map[int]manualRevision {
 	if r.manualRevisions == nil {
@@ -34,9 +40,7 @@ func (r *room) manualRevisionView(side string) map[int]manualRevision {
 		}
 		v := r.manualRevisions[side][a.ID]
 		if v == 0 {
-			var seed [8]byte
-			rand.Read(seed[:])
-			v = 1 + manualRevision(binary.LittleEndian.Uint64(seed[:])>>12)
+			v = newRosterRevision()
 		}
 		current[a.ID] = v
 	}
@@ -45,10 +49,10 @@ func (r *room) manualRevisionView(side string) map[int]manualRevision {
 }
 
 // 按命令意图识别，不能通过比较路径识别同目标重发。取消自动瞄准只关闭开关。
-func (r *room) manualArmy(side string, req command) int {
+func (r *room) manualArmy(side string, req command) (int, bool) {
 	if req.Type != "order" {
 		if req.Type != "tactic" {
-			return 0
+			return 0, false
 		}
 		switch req.Action {
 		case "dig", "scout", "withdraw", "barrage", "pass-through", "waypoint", "undo-waypoint":
@@ -56,19 +60,19 @@ func (r *room) manualArmy(side string, req command) int {
 			for i := range r.state.Units {
 				u := &r.state.Units[i]
 				if u.Side == side && u.ID == req.UnitID && u.AutoAim {
-					return 0
+					return 0, false
 				}
 			}
 		default:
-			return 0
+			return 0, false
 		}
 	}
 	for _, a := range r.state.Armies {
 		if a.Side == side && slices.Contains(a.Members, req.UnitID) {
-			return a.ID
+			return a.ID, true
 		}
 	}
-	return 0
+	return 0, true
 }
 
 // 仅更新已经发放的修订号；达到安全上界时下次视图重新起号。

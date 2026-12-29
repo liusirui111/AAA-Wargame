@@ -167,7 +167,7 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
                 className="transfer"
                 title={'编入' + armyName(a.id)}
                 aria-label={'编入' + armyName(a.id)}
-                onClick={() => f.assign(a)}
+                {...f.controlButton(a, 'assign', () => f.assign(a))}
                 disabled={f.busy || !!f.drawing}
               >
                 <Plus />
@@ -278,7 +278,9 @@ function SectorOverview({ f, close }: { f: Formation; close: () => void }) {
 
 function UnitRoster({ f, army, close }: { f: Formation; army: Army; close: () => void }) {
   const [members, setMembers] = useState<string[]>([])
-  const [disband, ask] = useState(false)
+  const [disband, ask] = useState<string | null>(null)
+  const roster = f.disbandKey(army)
+  const changed = disband !== null && disband !== roster
   const units = f.group
   const checked = units.filter((u) => members.includes(u.id))
   return (
@@ -290,13 +292,16 @@ function UnitRoster({ f, army, close }: { f: Formation; army: Army; close: () =>
               解散{armyName(army.id)}后，所属 {units.length} 支部队独立行动，原计划和集团军将领将被解除。
             </p>
             <div>
-              <button onClick={() => ask(false)}>返回</button>
+              {changed && <span role="status">编制或命令已变化，请返回重新核对</span>}
+              <button onClick={() => ask(null)}>返回</button>
               <button
                 className="danger"
-                onClick={() => {
+                disabled={changed || f.busy}
+                {...f.controlButton(army, 'disband', () => {
+                  if (changed) return
                   f.issue('disband')
                   close()
-                }}
+                })}
               >
                 确认解散
               </button>
@@ -325,14 +330,14 @@ function UnitRoster({ f, army, close }: { f: Formation; army: Army; close: () =>
               ))}
             </section>
             <div>
-              <button className="danger" onClick={() => ask(true)}>
+              <button className="danger" {...f.controlButton(army, 'disband', () => ask(roster))}>
                 解散集团军
               </button>
               <button
                 disabled={!checked.length || f.busy}
                 onClick={() => {
                   if (checked.length === units.length) {
-                    ask(true)
+                    ask(roster)
                     return
                   }
                   f.issue('remove', { unitIds: checked.map((u) => u.id) })

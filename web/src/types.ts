@@ -84,6 +84,7 @@ export interface Army {
   manual?: string[]
 }
 export type ArmyOrder = {
+  expectedRoster?: { army: number; units?: number[] }
   expectedManualRevision?: number
   expectedArmy?: { manualRevision?: number; mode: ArmyMode; line: number[]; queue: ArmyStage[]; members: string[]; manual: string[]; paused: boolean }
   expectedPlan?: ArmyStage & { queue: ArmyStage[] }
@@ -203,6 +204,7 @@ export interface Player {
   online: boolean
 }
 export interface Room {
+  rosterRevisions?: { armies: Record<number, number>; units: Record<string, number> }
   manualRevisions?: Record<number, number>
   surrenderVotes?: string[]
   rules?: number

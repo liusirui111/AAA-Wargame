@@ -64,5 +64,8 @@ func (r *room) commitWaypoints(c *client, side string, id uint64) string {
 	if err := r.state.CommitWaypoints(side, pending.plan); err != nil {
 		return err.Error()
 	}
+	for _, stop := range pending.plan.Stops() {
+		r.invalidateUnitOrder(side, stop.UnitID)
+	}
 	return ""
 }
