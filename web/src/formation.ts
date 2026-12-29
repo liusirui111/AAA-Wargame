@@ -26,6 +26,7 @@ export function useFormation(
   receipt: Receipt | null,
   focus: (at: number, overview?: number[]) => void,
   notify: (msg: string) => void,
+  pointerFocused: (button: HTMLButtonElement) => boolean,
 ) {
   const s = room.state
   const own = s.units.filter((u) => u.side === side)
@@ -123,6 +124,11 @@ export function useFormation(
       onBlur: e => { if (press.current?.button === e.currentTarget) press.current = null },
       onKeyDown: e => {
         if (e.key !== ' ' && e.key !== 'Enter') return
+        // 快速回执可能让原按钮保留焦点。鼠标操作后的空格交给战场调速，不生成新的军令手势。
+        if (e.key === ' ' && pointerFocused(e.currentTarget)) {
+          e.preventDefault()
+          return
+        }
         e.stopPropagation()
         if (e.repeat) e.preventDefault()
         else press.current = { button: e.currentTarget, key }

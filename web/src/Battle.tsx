@@ -131,6 +131,25 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     change('sidebar', !hidden)
   }
   const [town, setTown] = useState<number | null>(null)
+  // 指针点过的按钮保留战场空格键。Tab 导航后交还给原生按钮。
+  const pointerButton = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    const pointer = (e: PointerEvent) => {
+      pointerButton.current = e.target instanceof Element ? e.target.closest('button') : null
+    }
+    const capture = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') pointerButton.current = null
+      if (e.repeat && e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.code === 'Space')) {
+        e.preventDefault()
+      }
+    }
+    window.addEventListener('pointerdown', pointer, true)
+    window.addEventListener('keydown', capture, true)
+    return () => {
+      window.removeEventListener('pointerdown', pointer, true)
+      window.removeEventListener('keydown', capture, true)
+    }
+  }, [])
   const lastSpeed = useRef(1)
   useEffect(() => {
     if (speed > 0) lastSpeed.current = speed
@@ -194,7 +213,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   }).reverse() : []
   const focus = (at: number, overview?: number[]) =>
     setCenter((c) => ({ at, overview, seq: (c?.seq ?? 0) + 1 }))
-  const f = useFormation(room, side, orders, send, receipt, focus, notify)
+  const f = useFormation(room, side, orders, send, receipt, focus, notify, button => pointerButton.current === button)
   const hq = useMission(state, f, tab === 'hq', focus, notify)
   const inAction = !!(orders.mode || f.drawing || f.box || hq.draft)
   const dockVisible = panels.orders || inAction
@@ -393,6 +412,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
         }
         return
       }
+      if (e.code === 'Space' && e.target instanceof HTMLButtonElement && e.target !== pointerButton.current) return
       if (e.key === 'Escape') setTown(null)
       if (weighted && !e.ctrlKey && e.key.toLowerCase() === 'm') {
         if (!showResult && !strategyBlocked) {

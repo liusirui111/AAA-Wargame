@@ -211,6 +211,8 @@ export default function MiniMap({ map, side, viewport, onNavigate }: MiniMapProp
         return
     }
     event.preventDefault()
+    event.stopPropagation()
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) return
     col = bounded(col, width)
     row = bounded(row, height)
     navigate(row * width + col)
