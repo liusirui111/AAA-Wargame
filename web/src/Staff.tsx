@@ -6,6 +6,7 @@ import type { Receipt } from './session'
 import { armyName } from './formation'
 import { cityName, factionFor, opposing, pointsFor } from './victory'
 import { objectiveDefense } from './map/objectiveDefense'
+import { trainingQueue } from './map/trainingQueue'
 import './staff.css'
 
 const specialties = [
@@ -226,7 +227,8 @@ type TownFilter = keyof typeof townFilters
 
 function musterStatus(state: State, side: Side) {
   const musters = (state.musters ?? []).filter((m) => m.side === side)
-  const trainingCount = musters.filter((m) => m.until > 0).length
+  const queue = trainingQueue(state, side)
+  const trainingCount = queue.length
   const unitCount = state.units.filter((unit) => unit.side === side).length
   const recruitBlocked =
     state.winner || unitCount === 0
@@ -245,7 +247,7 @@ function musterStatus(state: State, side: Side) {
     return { training, remaining, cooling, canRecruit, recruitBlocked,
       level: townLevel(state.cells[at]), kind: record?.kind ?? 'infantry' }
   }
-  return { trainingCount, unitCount, status }
+  return { queue, trainingCount, unitCount, status }
 }
 
 type RecruitmentProps = {
@@ -271,7 +273,7 @@ function MusterAction({ at, name, info, recruit, receipt }: RecruitmentProps & {
         <div className="staff-enlist-head">
           <b>{level} 级城镇</b>
           <span>{cooling ? '征兵冷却 · 余 ' + cooling + ' 分钟'
-            : recruitBlocked && !training ? recruitBlocked : '开训起冷却 ' + cooldownMinutes + ' 分钟'}</span>
+            : training ? '冷却结束 · 仍占名额' : recruitBlocked || '开训起冷却 ' + cooldownMinutes + ' 分钟'}</span>
         </div>
         {training ? (
           <div className="staff-training">
@@ -343,12 +345,13 @@ export function TownList({
 }) {
   const [query, setQuery] = useState('')
   const [chosen, setFilter] = useState<TownFilter>('all')
+  const [queueOpen, setQueueOpen] = useState(false)
   const filter = state.winner && chosen === 'adjacent' ? 'all' : chosen
   const defenseAt = objectiveDefense(state, side)
   const factions = factionFor(state)
   const weighted = (state.victoryTarget ?? 0) > 0
   const searchable = weighted || state.width >= 40 || state.height >= 30
-  const { trainingCount, unitCount, status } = musterStatus(state, side)
+  const { queue, trainingCount, unitCount, status } = musterStatus(state, side)
   const objectives = state.cells.flatMap((cell, at) => {
     if (!cell.objective) return []
     const ownTown = cell.terrain === 'town' && cell.owner === side
@@ -362,7 +365,7 @@ export function TownList({
     ? Number(!!b.cell.hq) - Number(!!a.cell.hq) || pointsFor(b.cell) - pointsFor(a.cell)
     : 0))
   const needle = query.trim().normalize('NFKC').toLowerCase()
-  const shown = objectives.filter((objective) => {
+  const shown = queueOpen ? queue.map(m => objectives.find(o => o.at === m.at)!) : objectives.filter((objective) => {
     if (!objective.name.normalize('NFKC').toLowerCase().includes(needle)) return false
     if (filter === 'headquarters') return !!objective.cell.hq
     if (filter === 'recruitable') return objective.canRecruit
@@ -375,28 +378,29 @@ export function TownList({
   return (
     <div className="staff-towns">
       <div className="staff-town-controls">
-          {searchable && <label className="staff-town-search">
+          {searchable && !queueOpen && <label className="staff-town-search">
             <Search size={14} aria-hidden="true" />
             <input type="search" aria-label="查找城市或据点" placeholder="查找城市或据点"
               value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>}
           <div className="staff-town-filters" role="group" aria-label="据点筛选">
             {(Object.keys(townFilters) as TownFilter[]).map((key) => state.winner && key === 'adjacent' ? null : (
-              <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
+              <button key={key} type="button" aria-pressed={!queueOpen && filter === key}
+                onClick={() => { setQueueOpen(false); setFilter(key) }}>
                 {townFilters[key]}
               </button>
             ))}
           </div>
-          <small className="staff-town-count" role="status">{shown.length} / {objectives.length} 个据点</small>
+          <small className="staff-town-count" role="status">{queueOpen
+            ? '待部署优先 · 再点训练队列返回'
+            : shown.length + ' / ' + objectives.length + ' 个据点'}</small>
       </div>
-      {objectives.some((objective) => objective.ownTown) && (
+      {(queueOpen || objectives.some(o => o.cell.terrain === 'town')) && (
         <div className="staff-muster-summary">
-          <span>
-            训练{' '}
-            <b>
-              {trainingCount}/{trainingLimit}
-            </b>
-          </span>
+          <button className="staff-queue-toggle" type="button" aria-pressed={queueOpen}
+            onClick={() => setQueueOpen(open => !open)}>
+            训练队列 <b>{trainingCount}/{trainingLimit}</b>
+          </button>
           <span>
             部队{' '}
             <b>
@@ -455,7 +459,7 @@ export function TownList({
         </ul>
       ) : (
         <p className="staff-empty">
-          {!objectives.length ? '本地图没有据点' : filter === 'recruitable' && !needle
+          {queueOpen ? '当前没有训练中或等待部署的部队' : !objectives.length ? '本地图没有据点' : filter === 'recruitable' && !needle
             ? '当前没有可立即征兵的城镇' : filter === 'adjacent' && !needle
               ? '己方据点邻格暂无目视敌军' : '没有符合条件的据点'}
         </p>

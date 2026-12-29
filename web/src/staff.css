@@ -286,10 +286,27 @@ button.staff-appoint:hover,
 .staff-muster-summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 18px;
-  padding: 9px 3px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 4px 2px 6px;
   color: var(--dim);
   font-size: 12px;
+}
+
+.staff-queue-toggle {
+  padding: 6px 8px;
+  min-height: 30px;
+  border: 1px solid #ad95665e;
+  color: var(--paper);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.staff-queue-toggle:hover,
+.staff-queue-toggle[aria-pressed='true'] {
+  background: #a37b3d33;
+  border-color: var(--gold);
+  color: var(--gold-hi);
 }
 
 .staff-muster-summary b {
