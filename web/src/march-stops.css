@@ -1,0 +1,52 @@
+.march-stops {
+  min-width: 0;
+  max-width: 100%;
+  grid-column: 1 / -1;
+}
+.march-stops summary,
+.march-stop-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  cursor: pointer;
+}
+.march-stops summary { min-height: 24px; list-style: none; }
+.march-stops summary::-webkit-details-marker { display: none; }
+.march-stops summary b { flex: none; color: var(--gold); font-weight: 500; }
+.march-stops summary b::after { content: ' ▾'; }
+.march-stops[open] summary b::after { content: ' ▴'; }
+.march-stops summary span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.march-stop-list {
+  max-height: min(96px, 15dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: #0c1d18;
+}
+.march-stop-list button {
+  width: 100%;
+  min-height: 30px;
+  flex-wrap: wrap;
+  padding: 4px 6px;
+  border-bottom: 1px solid #b4aa812e;
+  font-size: 12px;
+  color: var(--paper);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.march-stop-list small { color: #d4c7a8; font-size: 11px; }
+.march-stop-list button:hover { background: #344639; }
+@media (max-width: 720px), (max-height: 520px) {
+  .march-stop-list { max-height: 60px; }
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  /* 展开清单后给地图中心留出空间，避免定位目标被底部工具栏遮住。 */
+  .battle[data-clean=false] .war-table:has(.march-stops[open]) { overflow-y: auto; }
+  .battle[data-clean=false] .command-field:has(.march-stops[open]) { flex: 1 0 auto; }
+  .battle[data-clean=false] .command-field:has(.march-stops[open]) .map-frame { min-height: 230px; }
+}

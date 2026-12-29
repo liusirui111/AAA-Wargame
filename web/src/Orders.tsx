@@ -17,8 +17,9 @@ import {
 } from 'lucide-react'
 import type { Room, Side, State, Unit, Kind } from './types'
 import type { Command, Receipt, Tactic } from './session'
-import { clock, coords, grounds, kinds, Modal } from './common'
+import { clock, day, coords, grounds, kinds, Modal } from './common'
 import './supply-status.css'
+import './march-stops.css'
 import { playCue } from './sound'
 import { marchEstimate, marchLanding } from './march'
 import { inspectPassage } from './passThrough'
@@ -289,6 +290,41 @@ function SupplyStatus({ unit, troops, select }: { unit: Unit; troops: Unit[]; se
   )
 }
 
+function marchTime(s: State, duration: number) {
+  const arrival = s.minute + duration
+  const date = day(arrival, s.theater)
+  return (date === day(s.minute, s.theater) ? '' : date + ' ') + clock(arrival)
+}
+
+function MarchStops({ s, stops, arrival, estimate, focus }: {
+  s: State
+  stops: number[]
+  arrival: string
+  estimate: string
+  focus: (at: number) => void
+}) {
+  return (
+    <details className="march-estimate march-stops">
+      <summary title={estimate}>
+        <span>{estimate}</span>
+        <b>路线清单 · {stops.length}</b>
+      </summary>
+      <div className="march-stop-list" role="group" aria-label="行军路线">
+        {stops.map((at, i) => {
+          const cell = s.cells[at]
+          const label = (cell.name || grounds[cell.terrain]) + ' ' + coords(at, s.width)
+          return (
+            <button type="button" key={i + '-' + at} title={'定位 ' + label} onClick={() => focus(at)}>
+              <span>{i ? '途经 ' + i : '目的地'} · {label}</span>
+              <small>{i ? '到站后计算' : arrival}</small>
+            </button>
+          )
+        })}
+      </div>
+    </details>
+  )
+}
+
 export function CommandStrip({
   orders: o,
   room,
@@ -411,6 +447,12 @@ export function CommandStrip({
   const end = u.path?.at(-1)
   const landing = marchLanding(u, s.units)
   const march = marchEstimate(s.cells, u, landing?.count)
+  const blocked = landing && landing.at === undefined
+  const occupied = end !== undefined && s.units.some(v => v.id !== u.id && (v.at === end || v.at === u.path?.[0] && v.side !== side))
+  const arrival = blocked ? '暂无落脚空格'
+    : occupied ? '前方受阻，等待通路'
+    : u.fighting ? '交战中，暂不估时'
+    : '预计 ' + marchTime(s, march.total) + ' 抵达'
   const land = (room.rules ?? 0) >= 5
   const readout = s.battles?.find((b) => b.unitId === u.id)
   const reorg = (u.regroupUntil ?? 0) > s.minute
@@ -458,7 +500,7 @@ export function CommandStrip({
                   ? (speed ? '行军中' : '已接令 · 待推进') +
                     ' → ' +
                     place(s, end) +
-                    (landing && landing.at === undefined ? ' · 暂无落脚空格' : ' · 预计 ' + clock(s.minute + march.total) + ' 抵达') +
+                    ' · ' + arrival +
                     (tail ? ' · 后续 ' + tail + ' 站' : land ? ' · Shift + 右键续行' : '')
                   : u.cutOff
                     ? '补给中断，向己方据点靠拢'
@@ -481,17 +523,20 @@ export function CommandStrip({
             <X size={16} />
           </button>
         </div>
-        {landing ? (
-          <small className="march-estimate">
-            借道友军 {landing.count} 格 · {landing.at === undefined
-              ? '前方无空格，等待通路'
-              : '预计 ' + clock(s.minute + march.remaining) + ' 落脚 ' + place(s, landing.at) + '（余 ' + march.remaining + ' 分）'}
+        {end === undefined ? (
+          <small className="march-estimate" data-idle>
+            {kinds[u.kind]} · 本格{grounds[march.terrain]} · 基础 {march.duration} 分钟
           </small>
-        ) : <small className="march-estimate" data-idle={end === undefined}>
-          {kinds[u.kind]} · {end === undefined ? '本格' : '下一格'}{grounds[march.terrain]}
-          {march.road ? '沿路' : ''} · {end === undefined ? '基础 ' : ''}{march.duration} 分钟
-          {end !== undefined && '，余 ' + march.remaining + ' 分'}
-        </small>}
+        ) : (
+          <MarchStops key={u.id} s={s} stops={[end, ...(u.waypoints ?? []).slice(0, 6)]}
+            focus={focus} arrival={arrival}
+            estimate={landing
+              ? '借道友军 ' + landing.count + ' 格 · ' + (landing.at === undefined
+                ? '前方无空格，等待通路'
+                : '预计 ' + marchTime(s, march.remaining) + ' 落脚 ' + place(s, landing.at) + '（余 ' + march.remaining + ' 分）')
+              : kinds[u.kind] + ' · 下一格' + grounds[march.terrain] + (march.road ? '沿路' : '') +
+                ' · ' + march.duration + ' 分钟，余 ' + march.remaining + ' 分'} />
+        )}
         <div className={'vitals' + (land ? ' land-vitals' : '')}>
           {[
             ['兵力', u.hp],
