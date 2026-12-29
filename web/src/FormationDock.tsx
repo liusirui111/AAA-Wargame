@@ -52,33 +52,44 @@ function ManualPatrol({ army, f }: { army: Army; f: Formation }) {
   const button = useRef<HTMLButtonElement>(null)
   // 选择单支后，归队、编入和炮击按钮会改变栏宽。只滚动军列表，不移动战场页面。
   useLayoutEffect(() => {
-    const slot = button.current?.parentElement
+    const control = button.current
+    const slot = control?.parentElement
     const list = slot?.parentElement
-    if (!selected || !slot || !list) return
+    if (!selected || !control || !slot || !list) return
     const bounds = list.getBoundingClientRect()
-    const item = slot.getBoundingClientRect()
+    // 窄屏放不下整军时优先保留轮巡入口，避免连续定位时来回横跳。
+    const item = (slot.offsetWidth > list.clientWidth ? control : slot).getBoundingClientRect()
     if (item.right > bounds.right) list.scrollLeft += item.right - bounds.right
     else if (item.left < bounds.left) list.scrollLeft += item.left - bounds.left
   }, [selected, current])
   if (!patrol) return null
   const { count, next } = patrol
-  const hint = '依次选中并定位手动部队 · 下一支 ' + next.name + (army.paused ? ' · 本军仍暂停' : '')
+  const action = count > 1 ? '轮巡' : '定位'
+  const hint = (count > 1 ? '每次按编制顺序定位一支，循环查看。下一支 ' : '选中并定位 ') +
+    next.name + '。只定位，不归队。' + (army.paused ? '本军仍暂停。' : '')
   return (
     <button type="button" ref={button} className="manual-patrol" data-current={selected}
-      aria-label={armyName(army.id) + '手动 ' + count + ' 支，轮巡定位'} title={hint}
+      aria-label={armyName(army.id) + '手动 ' + count + ' 支，' + action}
+      aria-description={hint} title={hint}
+      onKeyDown={e => {
+        // 交给按钮原生激活，避免鼠标点过之后按空格触发战场调速。
+        if (e.key === ' ' || e.key === 'Enter') e.stopPropagation()
+      }}
       disabled={!!f.drawing || f.box}
       onClick={() => {
         setLast(next.id)
         f.selectSingle(next)
         f.focus(next.at)
       }}>
-      手动 <b>{count}</b>
+      手动 <b>{count}</b> {action}
     </button>
   )
 }
 
 export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
   const [overview, showOverview] = useState(false)
+  const homeSlot = useRef<HTMLDivElement>(null)
+  const patrolTap = useRef<{ button: HTMLButtonElement; time: number; x: number; y: number } | null>(null)
   const pool = f.own
   const unit = f.ids.length === 1 ? f.owner(f.ids[0]) : null
   const returnHint = '停止本部手动行军，恢复集团军自动指挥。' + (unit?.paused ? '本军仍暂停，恢复计划后执行。' : '其他部队不变。')
@@ -86,7 +97,20 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
   const all = f.autoCount === guns
   const scope = f.fireScope + '自动炮击'
   return (
-    <nav className="formation-bar" aria-label="集团军快捷栏">
+    <nav className="formation-bar" aria-label="集团军快捷栏" onClickCapture={e => {
+      // 首次选兵会移动军栏。原地连点只允许继续轮巡，不能误按移到手指下的其他军令。
+      const button = (e.target as Element).closest('button')
+      const last = patrolTap.current
+      patrolTap.current = null
+      if (!button || !e.detail) return
+      if (button.classList.contains('manual-patrol')) {
+        patrolTap.current = { button, time: e.timeStamp, x: e.clientX, y: e.clientY }
+      } else if (last?.button.isConnected && e.timeStamp - last.time < 350 &&
+          Math.hypot(e.clientX - last.x, e.clientY - last.y) < 10) {
+        e.stopPropagation()
+        last.button.focus({ preventScroll: true })
+      }
+    }}>
       {f.armies.length > 0 && (
         <button className="field-select sector-open" aria-label="战区总览"
           disabled={!!f.drawing || f.box} onClick={() => showOverview(true)}>
@@ -128,15 +152,22 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
       )}
       {unit && f.manualMember && (
         <button type="button" className="return-member" aria-label="本部归队"
-          disabled={!!f.returnBlock} {...f.controlButton(unit, 'return-unit', f.returnMember)}
+          disabled={!!f.returnBlock} {...f.controlButton(unit, 'return-unit', () => {
+            // 发送后入口会禁用并随回执消失，焦点留在本军，末支归队时回到军号。
+            f.returnMember()
+            const target = (unit.manual?.length ?? 0) > 1 ? '.manual-patrol' : 'button:first-child'
+            homeSlot.current?.querySelector<HTMLButtonElement>(target)?.focus()
+          })}
           aria-description={f.returnBlock || returnHint} title={f.returnBlock || returnHint}>
           本部归队
           <small>{f.returnBlock || (unit.paused ? '停手动行军 · 全军仍暂停' : '停手动行军 · 恢复自动指挥')}</small>
         </button>
       )}
-      <div className="formation-slots">
+      {/* 极窄屏上自动炮击可能撑宽网格，限制横滚窗口，保证末军轮巡按钮能滚到屏内。 */}
+      <div className="formation-slots"
+        style={f.armies.some(a => a.manual?.length) ? { maxWidth: 'calc(100vw - 12px)' } : undefined}>
         {f.armies.map((a) => (
-          <div className="formation-slot" style={accent(a.id)} key={a.id}>
+          <div className="formation-slot" style={accent(a.id)} key={a.id} ref={unit === a ? homeSlot : undefined}>
             <button
               aria-label={'选择' + armyName(a.id)} disabled={!!f.drawing}
               aria-pressed={a === f.active}

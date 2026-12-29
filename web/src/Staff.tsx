@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { recruitEstimates } from './map/recruitEstimate'
 import { useEffect, useRef, useState } from 'react'
 import { Building2, ChevronRight, Flag, Medal, Package, Search, Shield, Swords, X } from 'lucide-react'
-import { coords, grounds, Modal } from './common'
+import { clock, coords, day, grounds, Modal } from './common'
 import type { Army, Cell, Kind, Side, State, Unit } from './types'
 import type { Receipt } from './session'
 import { armyName } from './formation'
@@ -249,6 +249,7 @@ function musterStatus(state: State, side: Side) {
     const cooling = record ? Math.max(0, record.readyAt - state.minute) : 0
     const canRecruit = ownTown && !training && !cooling && !recruitBlocked
     return { training, remaining, cooling, canRecruit, recruitBlocked, record,
+      theater: state.theater, ended: !!state.winner,
       level: townLevel(state.cells[at]), kind: record?.kind ?? 'infantry' }
   }
   return { queue, trainingCount, unitCount, status }
@@ -266,6 +267,7 @@ function MusterAction({ at, name, info, recruit, receipt, rally }: RecruitmentPr
   info: ReturnType<ReturnType<typeof musterStatus>['status']>
 }) {
   const { training, remaining, cooling, canRecruit, recruitBlocked, level, kind } = info
+  const batch = training && !info.ended ? info.record : undefined
   const current = branches.find(b => b.kind === kind)!
   const order = receipt?.order
   const sent = order?.type === 'tactic' && order.unitId === 'town' && order.target === at
@@ -289,6 +291,10 @@ function MusterAction({ at, name, info, recruit, receipt, rally }: RecruitmentPr
               max={current.minutes}
               value={Math.max(0, current.minutes - remaining)}
             />
+            {batch && remaining > 0 && <span>预计完训 {day(batch.until, info.theater)} {clock(batch.until)}</span>}
+            {batch && <span>{batch.rallyAt === undefined
+              ? '未设集结点，部署后原地待命。'
+              : '部署后尝试前往集结点。发现被占或无路时原地待命。'}</span>}
             {info.record && <RallyActions batch={info.record} rally={rally} />}
           </div>
         ) : (

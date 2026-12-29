@@ -269,7 +269,7 @@ func (s *State) CommandArmy(side string, cmd ArmyOrder) error {
 		}
 		return nil
 	case "next-stage":
-		s.startNextStage(a)
+		s.startNextStage(a, "手动切换")
 	case "doctrine-balanced":
 		a.Doctrine = ""
 		return nil

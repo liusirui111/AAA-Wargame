@@ -35,7 +35,7 @@ function Planner({ f, state, close }: Omit<Props, 'disabled'> & { close: () => v
   const [point, pick] = useState<number | null>()
   const target = point != null && land(state, point) ? point : null
   const hint = point === undefined || target !== null ? ''
-    : point === null ? '未点中地图格，请点六边格内'
+    : point === null || !state.cells[point] ? '未点中地图格，请点六边格内'
     : state.cells[point].sea ? '海面不能续站，请选陆地或桥梁'
     : '河面不能续站，请选陆地或桥梁'
   const [draft, setDraft] = useState<{ cmd: ArmyOrder; key: string } | null>(null)

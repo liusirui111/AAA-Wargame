@@ -655,13 +655,18 @@ export function CommandStrip({
         <div
           className={'action-readback ' + (o.invalid || (!mode && r?.status === 'rejected') ? 'rejected' : '')}
           role="status"
-          data-barrage-risk={!!o.risk?.count}
+          data-barrage-risk={!!o.risk}
         >
           <span>
             {u.routed
               ? u.routTo === undefined ? '溃退中 · 等待可用的己方城镇' : '溃退至 ' + place(s, u.routTo) + ' 后重整'
               : msg}
-            {!!o.risk?.count && <strong>可能误伤 {o.risk.count} 支友军{o.reviewed && ' · 再按回车或点「仍要炮击」'}</strong>}
+            {o.risk && (
+              <>
+                {o.risk.count > 0 && <strong style={{ display: 'inline-block' }}> · 可能误伤 {o.risk.count} 支友军</strong>}
+                <strong>校射期间进入目标格或邻格的友军也可能受伤。{o.reviewed && <span style={{ whiteSpace: 'nowrap' }}>回车确认</span>}</strong>
+              </>
+            )}
           </span>
           {mode ? (
             <div>

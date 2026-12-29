@@ -10,7 +10,7 @@ func (a *Army) currentLine() []int {
 }
 
 // 玩家主动切换和自动推进共用入口。只撤销旧分工，手操、脱离和重整由部署器保留。
-func (s *State) startNextStage(a *Army) {
+func (s *State) startNextStage(a *Army, reason string) {
 	next := a.Queue[0]
 	a.Queue = a.Queue[1:]
 	if len(a.Queue) == 0 {
@@ -24,7 +24,7 @@ func (s *State) startNextStage(a *Army) {
 		a.Front, a.Offensive = a.currentLine(), next.Line
 	}
 	a.Mode, a.Targets = next.Mode, nil
-	s.reportSide(a.Side, "第%d集团军进入下一阶段，执行%s计划。", a.ID, label)
+	s.reportSide(a.Side, "第%d集团军进入下一阶段，执行%s计划（%s）。", a.ID, label, reason)
 }
 
 // 每轮部署前最多推进一步。是否站稳只看己方实兵、公开据点和当前可见占位。
@@ -33,7 +33,7 @@ func (s *State) advanceStage(a *Army) {
 		return
 	}
 	if s.stageProgress(a, s.KnownOccupancy(a.Side)).Reason == "ready" {
-		s.startNextStage(a)
+		s.startNextStage(a, "达成条件，自动切换")
 	}
 }
 

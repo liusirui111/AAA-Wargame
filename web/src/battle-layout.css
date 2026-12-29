@@ -148,3 +148,69 @@
 @media (max-width: 319px) and (orientation: portrait) {
   .battle .map-frame .pause-tag + .sighting { max-width: calc(100% - 125px); }
 }
+
+@media (max-width: 319px) and (max-height: 510px) and (orientation: portrait),
+       (max-width: 340px) and (max-height: 500px) and (orientation: portrait) {
+  /* 让战区纵向滚动，展开军团或选兵时仍保留地图和两行操作区。 */
+  .battle .war-table:has(.command-dock,.formation-dock) { overflow-y: auto; }
+  .battle .command-field:has(.command-dock,.formation-dock) { flex: 1 0 auto; }
+  .battle .command-field:has(.command-dock,.formation-dock) .map-frame { min-height: 84px; }
+  /* 推进时通知独占顶行，工具仍在下沿横向滚动。 */
+  .battle .map-frame .sighting:not(.pause-tag + .sighting) { top: 3px; max-width: calc(100% - 8px); }
+  .battle .sighting button { padding: 4px; min-height: 24px; }
+  .battle .map-frame:has(> .sighting) .map-control-rail:not(:has(.preview-legend)) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+@media (max-width: 319px) and (max-height: 510px) and (orientation: portrait) {
+  /* 极窄时军团入口随快捷栏一起横滚，避免按钮被压成零宽。 */
+  .battle .formation-bar:has(.formation-slot) { overflow-x: auto; }
+  .battle .formation-bar .formation-slots:has(.formation-slot) { min-width: 96px; }
+  .battle .war-table:has(.formation-slot) { overflow-y: auto; overflow-x: hidden; }
+  .battle .command-field:has(.formation-slot) { flex: 1 0 auto; }
+  .battle .command-field:has(.formation-slot) .map-frame { min-height: 84px; }
+}
+@media (min-width: 320px) and (max-width: 340px) and (min-height: 501px) and (max-height: 620px) and (orientation: portrait) {
+  /* 展开集团军时允许战区纵向滚动，给敌情和地图工具各留一行。 */
+  .battle .war-table:has(.formation-dock[data-compact=false]) { overflow-y: auto; }
+  .battle .command-field:has(.formation-dock[data-compact=false]) { flex: 1 0 auto; }
+  .battle .command-field:has(.formation-dock[data-compact=false]) .map-frame { min-height: 96px; }
+}
+
+@media (max-width: 279px) and (orientation: portrait) {
+  /* 归队放在第二行左侧，轮巡保持在右侧，连续点选末军时不会误按归队。 */
+  .battle .formation-bar:has(.manual-patrol) {
+    --return-width: min(134px, 100% - 100px);
+    column-gap: 2px;
+  }
+  .battle .formation-bar:has(.manual-patrol) :is(.field-select, .fire-switch) {
+    padding-inline: 2px;
+    gap: 2px;
+  }
+  .battle .formation-bar:has(.manual-patrol) .return-member {
+    grid-column: 1 / -1;
+    justify-self: start;
+    width: var(--return-width);
+    padding-inline: 2px;
+    height: auto;
+    white-space: normal;
+  }
+  .battle .formation-bar:has(.manual-patrol):has(.return-member) .formation-slots {
+    grid-column: 1 / -1;
+    margin-inline-start: calc(var(--return-width) + 4px);
+  }
+}
+
+@media (max-width: 360px) and (max-height: 620px) and (orientation: portrait) {
+  /* 手动炮击和改瞄时留出地图中心，工具只占底部一行，避免确认提示挤掉落点。 */
+  .battle .war-table:has(.special[aria-pressed=true]:not([aria-label="解除姿态"])) { overflow-y: auto; }
+  .battle .command-field:has(.special[aria-pressed=true]:not([aria-label="解除姿态"])) { flex: 1 0 auto; }
+  .battle .command-field:has(.special[aria-pressed=true]:not([aria-label="解除姿态"])) .map-frame { min-height: 140px; }
+  .battle .command-field:has(.special[aria-pressed=true]:not([aria-label="解除姿态"])) .map-control-rail:not(:has(.preview-legend)) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
