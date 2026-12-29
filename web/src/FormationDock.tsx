@@ -127,7 +127,7 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
       )}
       {unit && f.manualMember && (
         <button type="button" className="return-member" aria-label="本部归队"
-          disabled={!!f.returnBlock} onClick={f.returnMember}
+          disabled={!!f.returnBlock} {...f.controlButton(unit, 'return-unit', f.returnMember)}
           aria-description={f.returnBlock || returnHint} title={f.returnBlock || returnHint}>
           本部归队
           <small>{f.returnBlock || (unit.paused ? '停手动行军 · 全军仍暂停' : '停手动行军 · 恢复自动指挥')}</small>
@@ -646,7 +646,7 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
             {a ? '点选进攻' : '进攻线'}<kbd>A</kbd>
           </button>
           {a && (
-            <button disabled={!plan || f.busy} title="S" onClick={() => f.issue(a.paused ? 'resume' : 'pause')}>
+            <button disabled={!plan || f.busy} title="S" {...f.controlButton(a, a.paused ? 'resume' : 'pause', () => f.issue(a.paused ? 'resume' : 'pause'))}>
               {a.paused ? <Play /> : <CirclePause />}
               {a.paused ? (manual ? '恢复并全军归队' : '恢复计划') : '暂停计划'}
             </button>
@@ -677,7 +677,7 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
           {f.drawing ? (
             <button onClick={f.cancel}>取消</button>
           ) : a && !a.paused && manual > 0 ? (
-            <button disabled={f.busy} onClick={() => f.issue('resume')}>全军归队 {manual}</button>
+            <button disabled={f.busy} {...f.controlButton(a, 'resume', () => f.issue('resume'))}>全军归队 {manual}</button>
           ) : null}
         </div>
       </div>

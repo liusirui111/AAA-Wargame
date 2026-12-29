@@ -244,6 +244,16 @@ func (r *room) command(c *client, req command) (bool, string) {
 func (r *room) issue(side string, req command) string {
 	var err error
 	if req.Type == "army" {
+		// 同一把房间锁内核对同方手操修订号，再交给原军令处理归队、恢复或暂停。
+		if req.ExpectedManualRevision != nil {
+			var expected manualRevision
+			if req.ArmyID < 1 || req.ArmyID > 8 || json.Unmarshal(req.ExpectedManualRevision, &expected) != nil {
+				return "Invalid army order"
+			}
+			if expected != r.manualRevisions[side][req.ArmyID] {
+				return "Plan changed"
+			}
+		}
 		if req.ExpectedArmy != nil {
 			if msg := r.checkExpectedArmy(side, req); msg != "" {
 				return msg

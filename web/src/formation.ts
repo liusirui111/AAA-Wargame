@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { ButtonHTMLAttributes } from 'react'
 import type { Army, ArmyOrder, FieldOrders, LineMode, Room, Side, Unit } from './types'
 import type { Command, Receipt } from './session'
 import { sectorFor, sectorsFor } from './victory'
@@ -112,6 +113,29 @@ export function useFormation(
     : manualMember?.stance === 'withdraw' ? '撤离中'
     : (manualMember?.regroupUntil ?? 0) > s.minute ? '重整中'
     : ''
+  // 按下与松开之间可能收到新手令。旧手势不能借用刷新后的版本号覆盖队友。
+  const press = useRef<{ button: HTMLButtonElement; key: string } | null>(null)
+  function controlButton(army: Army, action: 'pause' | 'resume' | 'return-unit', run: () => void): ButtonHTMLAttributes<HTMLButtonElement> {
+    const key = JSON.stringify([side, army.id, action, army.paused, manualMember?.id, room.manualRevisions?.[army.id]])
+    return {
+      onPointerDown: e => { if (e.button === 0) press.current = { button: e.currentTarget, key } },
+      onPointerCancel: e => { if (press.current?.button === e.currentTarget) press.current = null },
+      onBlur: e => { if (press.current?.button === e.currentTarget) press.current = null },
+      onKeyDown: e => {
+        if (e.key !== ' ' && e.key !== 'Enter') return
+        e.stopPropagation()
+        if (e.repeat) e.preventDefault()
+        else press.current = { button: e.currentTarget, key }
+      },
+      onClick: e => {
+        const start = press.current
+        press.current = null
+        if (start?.button === e.currentTarget && start.key !== key)
+          return notify('集团军指令已变更，请核对后重试')
+        run()
+      },
+    }
+  }
   function returnMember() {
     if (!manualMember || !home || returnBlock || s.winner) return
     single.reset()
@@ -168,6 +192,14 @@ export function useFormation(
   }
   function order(cmd: ArmyOrder) {
     if (s.winner || busy) return
+    // 本部归队时没有选中整军，须按命令指向的军号取当前视图的修订号。
+    if (room.manualRevisions !== undefined &&
+        (cmd.action === 'return-unit' || cmd.action === 'resume' || cmd.action === 'pause')) {
+      const expectedManualRevision = room.manualRevisions[cmd.armyId]
+      if (!Number.isSafeInteger(expectedManualRevision) || expectedManualRevision < 1)
+        return notify('集团军指令已变更，请重新选择')
+      cmd = { ...cmd, expectedManualRevision }
+    }
     if (writesLine(cmd.action) && active) {
       const later = cmd.action === 'queue-defend' || cmd.action === 'queue-attack'
       if (currentToken.current?.appendToken !== appendToken || cmd.armyId !== active.id || !group.length) return
@@ -447,6 +479,7 @@ export function useFormation(
     isBatch,
     manualMember,
     returnBlock,
+    controlButton,
     returnMember,
     canIssue,
     busy,

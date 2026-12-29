@@ -29,21 +29,40 @@ type hello struct {
 }
 
 type command struct {
-	ExpectedArmy         json.RawMessage `json:"expectedArmy"`
-	ExpectedPlan         json.RawMessage `json:"expectedPlan"`
-	ExpectedArmyIDs      json.RawMessage `json:"expectedArmyIds"`
-	Type, UnitID, Action string
-	Target, Speed        *int
-	RequestID            requestID `json:"requestId"`
-	PreviewID            uint64    `json:"previewId"`
-	ArmyID               int       `json:"armyId"`
-	UnitIDs              []string  `json:"unitIds"`
-	General              *int      `json:"general"`
-	TrainingUntil        *int      `json:"trainingUntil"`
-	RallyAt              *int      `json:"rallyAt"`
-	BaseLine             []*int    `json:"baseLine"`
-	Line                 []*int    `json:"line"`
-	Settlement           json.RawMessage
+	ExpectedManualRevision json.RawMessage `json:"expectedManualRevision"`
+	ExpectedArmy           json.RawMessage `json:"expectedArmy"`
+	ExpectedPlan           json.RawMessage `json:"expectedPlan"`
+	ExpectedArmyIDs        json.RawMessage `json:"expectedArmyIds"`
+	Type, UnitID, Action   string
+	Target, Speed          *int
+	RequestID              requestID `json:"requestId"`
+	PreviewID              uint64    `json:"previewId"`
+	ArmyID                 int       `json:"armyId"`
+	UnitIDs                []string  `json:"unitIds"`
+	General                *int      `json:"general"`
+	TrainingUntil          *int      `json:"trainingUntil"`
+	RallyAt                *int      `json:"rallyAt"`
+	BaseLine               []*int    `json:"baseLine"`
+	Line                   []*int    `json:"line"`
+	Settlement             json.RawMessage
+}
+
+func (req command) manualControlFields(data []byte) bool {
+	if req.Type != "army" {
+		return false
+	}
+	fields := []string{"type", "action", "armyId", "requestId", "expectedManualRevision"}
+	switch req.Action {
+	case "return-unit":
+		if len(req.UnitIDs) != 1 || req.UnitIDs[0] == "" {
+			return false
+		}
+		fields = append(fields, "unitIds")
+	case "pause", "resume":
+	default:
+		return false
+	}
+	return validCommandFields(data, fields...)
 }
 
 func (req command) isRally() bool {
@@ -319,6 +338,10 @@ func (s *Server) readLoop(c *client) {
 		var req command
 		if err := json.Unmarshal(data, &req); err != nil {
 			c.respond(req.receiptID(), "invalid request")
+			continue
+		}
+		if req.ExpectedManualRevision != nil && !req.manualControlFields(data) {
+			c.respond(req.receiptID(), "Invalid army order")
 			continue
 		}
 		if req.ExpectedArmy != nil && !req.armyFields(data) {
