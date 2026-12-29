@@ -19,6 +19,7 @@ test('Waiting batch accepts bridge zero without reading positions or remembered 
   }
   assert.deepEqual(rallyOrder(privateState, 'blue', draft), {
     type: 'tactic', unitId: 'town', action: 'set-rally', target: 1, trainingUntil: 45, rallyAt: 0,
+    expectedReadyAt: 180, expectedRallyAt: -1,
   })
 })
 
@@ -27,9 +28,13 @@ test('Clear omits rallyAt and changing an existing point does not mutate the bat
   const s = { ...state, musters: [assigned] }
   const change = { ...draft, batch: assigned }
   assert.equal(rallyOrder(s, 'blue', change), null)
-  assert.equal(rallyOrder(s, 'blue', { ...change, point: 1 }).rallyAt, 1)
+  assert.deepEqual(rallyOrder(s, 'blue', { ...change, point: 1 }), {
+    type: 'tactic', unitId: 'town', action: 'set-rally', target: 1, trainingUntil: 45, rallyAt: 1,
+    expectedReadyAt: 180, expectedRallyAt: 0,
+  })
   assert.deepEqual(rallyOrder(s, 'blue', { ...change, clear: true, point: null }), {
     type: 'tactic', unitId: 'town', action: 'clear-rally', target: 1, trainingUntil: 45,
+    expectedReadyAt: 180, expectedRallyAt: 0,
   })
 })
 
@@ -44,6 +49,21 @@ test('No command for invalid terrain, stale batch, changed assignment, lost town
   }
   assert.equal(rallyOrder({ ...state, winner: 'draw' }, 'blue', draft), null)
   assert.equal(currentBatch(state, 'red', batch), false)
+})
+
+test('Same training deadline cannot transfer old set or clear to a new batch or a changed rally', () => {
+  const old = Object.freeze({ ...batch, rallyAt: 0 })
+  for (const current of [{ ...old, readyAt: 181 }, { ...old, rallyAt: 1 }, batch]) {
+    const next = { ...state, musters: [current] }
+    for (const clear of [false, true]) {
+      assert.equal(rallyOrder(next, 'blue', {batch:old, clear, point:1}), null)
+    }
+  }
+  for (const patch of [{ readyAt: 0 }, { readyAt: null }, { readyAt: 1.5 }, { readyAt: undefined },
+    { rallyAt: null }, { rallyAt: -1 }, { rallyAt: 50 }]) {
+    const invalid = { ...batch, ...patch }
+    assert.equal(currentBatch({ ...state, musters: [invalid] }, 'blue', invalid), false)
+  }
 })
 
 test('Shared rally uses only other live friendly training records including blocked deployments', () => {

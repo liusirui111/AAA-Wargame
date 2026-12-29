@@ -60,6 +60,7 @@ const messages: Record<string, string> = {
   'recruitment limit reached': '最多同时在两座城镇征兵',
   'unit limit reached': '己方部队数量已达上限',
   'not your town': '只能在己方控制的城镇据点征兵',
+  'rally changed': '集结点已变更，请重新选择',
   'training changed': '训练批次已变更，请重新选择当前批次',
   'invalid rally point': '集结点不可通行，请选择陆地或桥梁',
   'unit in combat': '交战中的部队无法调换将领',
@@ -155,6 +156,15 @@ export type Tactic =
   | 'recruit-artillery'
   | 'auto-barrage'
 export type ExpectedBarrage = { autoAim: boolean; aim: number; until: number; unitRevision: number }
+type RallyCommand = {
+  type: 'tactic'
+  unitId: 'town'
+  target: number
+  trainingUntil: number
+  expectedReadyAt: number
+  expectedRallyAt: number
+} & ({ action: 'set-rally'; rallyAt: number } | { action: 'clear-rally'; rallyAt?: never })
+
 export type Command =
   | ArmyOrder
   | { type: 'surrender'; action: 'vote' | 'withdraw' }
@@ -163,8 +173,7 @@ export type Command =
   | { type: 'tactic'; unitId: string; action: Tactic; target: number }
   | { type: 'tactic'; unitId: string; action: 'retarget-barrage'; target: number; expectedAutoUntil: number }
   | { type: 'tactic'; unitId: string; action: 'cancel-barrage'; target: -1; expectedBarrage: ExpectedBarrage }
-  | { type: 'tactic'; unitId: 'town'; action: 'set-rally'; target: number; trainingUntil: number; rallyAt: number }
-  | { type: 'tactic'; unitId: 'town'; action: 'clear-rally'; target: number; trainingUntil: number }
+  | RallyCommand
 type AppliedUnits = Record<string, { before: number; after: number }>
 export type SendCommand = (command: Command, applied?: (units: AppliedUnits) => void) => void
 

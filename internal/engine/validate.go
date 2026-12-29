@@ -226,6 +226,9 @@ func ValidateState(s *State) error {
 	if !s.validLossInterval() {
 		return errors.New("Inconsistent loss interval")
 	}
+	if !s.validAttritionLosses() {
+		return errors.New("Invalid attrition losses")
+	}
 	if len(s.Events) > 4*eventLimit {
 		return errors.New("Too many events")
 	}

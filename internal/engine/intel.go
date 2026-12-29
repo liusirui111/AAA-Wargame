@@ -136,16 +136,20 @@ func (s *State) ViewFor(side string) *State {
 	if player || s.Winner != "" {
 		totals, since := s.casualtyTotals()
 		view.CasualtiesSince = since
+		attrition, attritionSince := s.attritionTotals()
+		view.AttritionLossesSince = attritionSince
 		sectors, sectorSince := s.sectorTotals()
 		view.SectorLossesSince = sectorSince
 		kinds, kindSince := s.kindTotals()
 		view.KindLossesSince = kindSince
 		if s.Winner != "" {
 			view.Casualties = totals
+			view.AttritionLosses = attrition
 			view.SectorLosses = sectors
 			view.KindLosses = kinds
 		} else {
 			*view.Casualties.forSide(side) = *totals.forSide(side)
+			*view.AttritionLosses.forSide(side) = *attrition.forSide(side)
 			*view.SectorLosses.forSide(side) = *sectors.forSide(side)
 			*view.KindLosses.forSide(side) = *kinds.forSide(side)
 		}

@@ -61,9 +61,12 @@ export function RallyActions({ batch, rally }: { batch: Batch; rally: RallyContr
   const { receipt, disabled, begin, label } = rally
   const order = receipt?.order
   const matching = order?.type === 'tactic' && (order.action === 'set-rally' || order.action === 'clear-rally') &&
-    order.target === batch.at && order.trainingUntil === batch.until
+    order.target === batch.at && order.trainingUntil === batch.until && order.expectedReadyAt === batch.readyAt &&
+    (receipt?.status !== 'accepted' || order.rallyAt === batch.rallyAt)
   const assigned = batch.rallyAt !== undefined
-  return <div className="rally-actions" onKeyDown={e => { if (e.repeat && e.key === 'Enter') e.preventDefault() }}>
+  // 按住入口时若队友换了集结点或批次，松手不能直接沿用新批次。
+  const batchKey = [batch.side, batch.at, batch.until, batch.readyAt, batch.rallyAt ?? -1].join(':')
+  return <div key={batchKey} className="rally-actions" onKeyDown={e => { if (e.repeat && e.key === 'Enter') e.preventDefault() }}>
     {batch.rallyAt !== undefined && <span>本批集结 · {label(batch.rallyAt)}</span>}
     <button type="button" disabled={disabled} onClick={e => begin(batch, false, e.currentTarget)}>
       {assigned ? '修改集结点' : '设置集结点'}

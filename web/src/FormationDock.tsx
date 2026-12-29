@@ -439,12 +439,17 @@ function ArmyOverview({ army, troops, state, f, gapAt, locateGap }: {
     return army.mode === 'defend' && !u.routed && u.kind !== 'artillery' &&
       !army.manual?.includes(u.id) && at !== undefined && !front.has(at)
   })
-  function cycle(key: string, cells: number[]) {
-    const index = cells.findIndex(at => String(at) === last[key])
-    const at = cells[(index + 1) % cells.length]
-    setLast({ ...last, [key]: String(at) })
-    focus(at)
-  }
+  // 保留防线外的预备队总数，按单位编号轮巡，避免换位后跳到错误的下一支。
+  const ready = reserves.filter(u => army.targets?.[u.id] === u.at &&
+    !u.fighting && !u.path?.length && (u.regroupUntil ?? 0) <= minute)
+  const patrol = [...ready, ...reserves.filter(u => !ready.includes(u))]
+  useLayoutEffect(() => {
+    if ((army.paused || !patrol.length) && last.预备队) {
+      setLast(current => ({ ...current, 预备队: '' }))
+    }
+  }, [army.paused, patrol.length, last.预备队])
+  const previous = patrol.findIndex(u => u.id === last.预备队)
+  const nextReserve = patrol[previous + 1] ?? patrol[0]
   const groups: Record<string, Unit[]> = {
     溃退: [], 交战: [], 重整: [], 行军: [], 到位: [], 待命: [], 校射: [], 侦察: [], 构筑: [], 固守: [],
   }
@@ -487,8 +492,12 @@ function ArmyOverview({ army, troops, state, f, gapAt, locateGap }: {
           )
         })}
         <button type="button" data-status="预备队" disabled={!reserves.length}
-          title="阵位在防线外的自动指挥步骑兵，点击定位其当前位置"
-          onClick={() => cycle('预备队', reserves.map(u => u.at))}>预备队 <b>{reserves.length}</b> ↗</button>
+          title={'防线外自动指挥的步骑兵。就绪指已到阵位、未交战、未在重整且无行军路线。就绪不代表满编或补给充足。' +
+            (nextReserve ? '优先定位就绪部队，下次定位' + nextReserve.name + '，不下令。' : '')}
+          onClick={() => {
+            focus(nextReserve.at)
+            setLast({ ...last, 预备队: nextReserve.id })
+          }}>预备队 <b>{reserves.length}</b> · 就绪 <b>{ready.length}</b> ↗</button>
       </>}
       {f.armies.map(other => {
         if (other.id === army.id || other.mode !== 'defend') return null
@@ -729,7 +738,7 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
               disabled={!plan || f.busy}
               aria-label="清除计划"
               title="清除计划并停止行军"
-              onClick={() => f.issue('clear')}
+              {...f.controlButton(a, 'clear', () => f.issue('clear'))}
             >
               <Trash2 />
             </button>

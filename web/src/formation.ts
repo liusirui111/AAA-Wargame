@@ -118,18 +118,22 @@ export function useFormation(
     : (manualMember?.regroupUntil ?? 0) > s.minute ? '重整中'
     : ''
   // 按下与松开之间可能收到新手令。旧手势不能借用刷新后的版本号覆盖队友。
-  const press = useRef<{ button: HTMLButtonElement; key: string } | null>(null)
   const roster = room.rosterRevisions
+  // 清除会撤销集火和后续阶段。按住期间即使计划改回原样，也不能沿用旧手势。
+  const identity = active && roster?.armyIdentities?.[active.id]
+  const clearKey = useMemo(() => ({ lineToken, identity, fireAt: active?.fireAt }), [lineToken, identity, active?.fireAt])
+  const press = useRef<{ button: HTMLButtonElement; key: string | typeof clearKey } | null>(null)
   function rosterKey(army: Army) {
     return JSON.stringify([side, army.id, roster?.armies[army.id], [...army.members].sort()])
   }
   function disbandKey(army: Army) {
     return JSON.stringify([rosterKey(army), room.manualRevisions?.[army.id]])
   }
-  function controlButton(army: Army, action: 'pause' | 'resume' | 'return-unit' | 'assign' | 'disband', run: () => void): ButtonHTMLAttributes<HTMLButtonElement> {
+  function controlButton(army: Army, action: 'pause' | 'resume' | 'return-unit' | 'assign' | 'disband' | 'clear', run: () => void): ButtonHTMLAttributes<HTMLButtonElement> {
     const key = action === 'assign'
       ? JSON.stringify([rosterKey(army), ids.map(id => [id, roster?.units[id]])])
       : action === 'disband' ? disbandKey(army)
+      : action === 'clear' ? clearKey
       : JSON.stringify([side, army.id, action, army.paused, manualMember?.id, room.manualRevisions?.[army.id]])
     return {
       onPointerDown: e => { if (e.button === 0) press.current = { button: e.currentTarget, key } },
@@ -149,6 +153,7 @@ export function useFormation(
       onClick: e => {
         const start = press.current
         press.current = null
+        if (action === 'clear' && e.detail > 0 && start?.button !== e.currentTarget) return
         if (start?.button === e.currentTarget && start.key !== key)
           return notify('集团军指令已变更，请核对后重试')
         run()
@@ -241,6 +246,13 @@ export function useFormation(
       if (![army, ...(units ?? [])].every(v => Number.isSafeInteger(v) && v > 0) ||
           (cmd.action === 'assign' && !units?.length)) return notify('编制已变化，请重新选择')
       cmd = { ...cmd, expectedRoster: units ? { army, units } : { army } }
+    }
+    if (cmd.action === 'clear') {
+      // 手操名单不变也可能刚收到新路线；没有本军版本时不发送无保护的清除。
+      if (!active || active.id !== cmd.armyId || !snapshot || !hasPlan ||
+          revision === undefined || !Number.isSafeInteger(revision) || revision < 1)
+        return notify('集团军指令已变更，请重新选择')
+      cmd = { ...cmd, expectedArmy: { ...snapshot, manualRevision: revision, fireAt: active.fireAt ?? -1 } }
     }
     if (writesLine(cmd.action) && active) {
       const later = cmd.action === 'queue-defend' || cmd.action === 'queue-attack'

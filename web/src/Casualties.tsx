@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Modal, clock, day, kinds } from './common'
 import { factionFor, sectorsFor } from './victory'
 import type { Side, State } from './types'
@@ -16,6 +16,7 @@ export function Casualties({ state, side, result = false }: Props) {
   const [open, setOpen] = useState(false)
   const names = factionFor(state)
   const since = state.casualtiesSince
+  const attritionStart = state.attritionLossesSince ?? 0
   const sectorStart = state.sectorLossesSince
   const kindStart = state.kindLossesSince
   const periodNote = '统计时段不同，分项合计可能小于总计。'
@@ -25,6 +26,9 @@ export function Casualties({ state, side, result = false }: Props) {
     if (state.winner) setOpen(false)
   }, [state.winner])
 
+  const hasAttrition = factions.some(team =>
+    (team === side || !!state.winner) && state.attritionLosses?.[team] != null
+  )
   const summary = (
     <section className="loss-report" aria-label="累计战损">
       <table>
@@ -35,15 +39,26 @@ export function Casualties({ state, side, result = false }: Props) {
           {factions.map((team) => {
             const hidden = team !== side && !state.winner
             const loss = hidden ? undefined : state.casualties?.[team]
+            const dropped = hidden ? undefined : state.attritionLosses?.[team]
             return (
-              <tr key={team} data-team={team}>
-                <th scope="row">{names[team]}{team === side && <small>我方</small>}</th>
-                {loss ? (
-                  <><td>{loss.hp} 点</td><td>{loss.units} 支</td></>
-                ) : (
-                  <td colSpan={2} className="loss-status">{hidden ? '战后揭晓' : '暂无记录'}</td>
+              <Fragment key={team}>
+                <tr data-team={team}>
+                  <th scope="row">{names[team]}{team === side && <small>我方</small>}</th>
+                  {loss ? (
+                    <><td>{loss.hp} 点</td><td>{loss.units} 支</td></>
+                  ) : (
+                    <td colSpan={2} className="loss-status">{hidden ? '战后揭晓' : '暂无记录'}</td>
+                  )}
+                </tr>
+                {hasAttrition && !hidden && (
+                  <tr className="loss-status">
+                    <th scope="row"><small>其中溃退掉队</small></th>
+                    {dropped ? (
+                      <><td>{dropped.hp} 点</td><td>{dropped.units} 支</td></>
+                    ) : <td colSpan={2} className="loss-status">暂无掉队记录</td>}
+                  </tr>
                 )}
-              </tr>
+              </Fragment>
             )
           })}
         </tbody>
@@ -52,6 +67,10 @@ export function Casualties({ state, side, result = false }: Props) {
       {since !== undefined && (
         <div className="loss-since">旧档自 {day(since, state.theater)} {clock(since)} 载入时起统计。</div>
       )}
+      {hasAttrition && <div className="loss-since">
+        掉队已计入总战损，最后 1 点兵力因掉队耗尽才计为整支覆没。
+        {attritionStart > 0 ? `从第 ${attritionStart} 战场分钟起统计，此前掉队损失无法区分。` : '从开局起统计。'}
+      </div>}
       <details className="sector-losses">
         <summary>分战区战损</summary>
         <p>按受损当刻所在战区统计，与军团归属无关。计入友伤，补员不抵扣。</p>

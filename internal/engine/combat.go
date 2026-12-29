@@ -292,6 +292,7 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 			u.Morale = max(0, u.Morale-(loss+1)/2)
 		} else if u.Routed && len(u.Path) == 0 && !arrivals[i] && volley {
 			// 被围且找不到收容城镇的溃兵持续掉队，不能无限拖延战局。
+			s.AttritionLosses.forSide(u.Side).addLoss(1, u.HP == 1)
 			u.HP--
 		}
 		// 统一计入直接杀伤、友伤和溃退掉队，过量伤害只扣剩余兵力，补员不会冲销历史战损。

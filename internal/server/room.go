@@ -325,7 +325,8 @@ func (r *room) issue(side string, req command) string {
 			}
 		}
 		err = r.state.CommandArmy(side, order)
-		if added && err == nil {
+		// 即使原样重画也会重置路线，旧清除请求不得覆盖这次新令。
+		if err == nil && (added || req.Action == "attack" || req.Action == "defend") {
 			r.bumpManualRevision(side, req.ArmyID)
 		}
 	} else {
@@ -352,6 +353,9 @@ func (r *room) issue(side string, req command) string {
 		} else if req.isRally() {
 			if req.UnitID != "town" || req.TrainingUntil == nil || *req.TrainingUntil <= 0 || (req.Action == "set-rally") != (req.RallyAt != nil) {
 				return "invalid request"
+			}
+			if msg := r.checkRallySnapshot(side, req); msg != "" {
+				return msg
 			}
 			err = r.state.SetRally(side, *req.Target, *req.TrainingUntil, req.RallyAt)
 		} else {
@@ -470,4 +474,33 @@ func (r *room) sendViews(side string) {
 			c.enqueue(msg)
 		}
 	}
+}
+
+// 在房间锁内核对同方训练批次。失守、无批次和非法城镇仍由引擎按原顺序拒绝。
+func (r *room) checkRallySnapshot(side string, req command) string {
+	if req.ExpectedReadyAt == nil && req.ExpectedRallyAt == nil {
+		return ""
+	}
+	if req.ExpectedReadyAt == nil || req.ExpectedRallyAt == nil || *req.ExpectedReadyAt <= 0 || *req.ExpectedRallyAt < -1 || *req.ExpectedRallyAt >= len(r.state.Cells) {
+		return "invalid request"
+	}
+	for _, m := range r.state.Musters {
+		if m.Side != side || m.At != *req.Target || m.Until != *req.TrainingUntil || r.state.Cells[m.At].Owner != side {
+			continue
+		}
+		// 城镇重夺后不同兵种可能同分钟完训，冷却截止时间可区分征兵起点。
+		if m.ReadyAt != *req.ExpectedReadyAt {
+			return "Training changed"
+		}
+		current := -1
+		if m.RallyAt != nil {
+			current = *m.RallyAt
+		}
+		same := req.RallyAt == nil && m.RallyAt == nil || req.RallyAt != nil && m.RallyAt != nil && *req.RallyAt == current
+		if current != *req.ExpectedRallyAt && !same {
+			return "Rally changed"
+		}
+		break
+	}
+	return ""
 }

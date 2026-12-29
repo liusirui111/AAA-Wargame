@@ -158,6 +158,10 @@ type State struct {
 	SectorLosses      SectorLosses `json:"sectorLosses,omitzero"`
 	SectorLossesSince int          `json:"sectorLossesSince,omitempty"`
 
+	// 掉队属于累计战损的一部分，单列统计，不从总账中扣除。
+	AttritionLosses      Casualties `json:"attritionLosses,omitzero"`
+	AttritionLossesSince int        `json:"attritionLossesSince,omitempty"`
+
 	Settlement  *Settlement          `json:"settlement,omitempty"`
 	Funds       map[string]int       `json:"funds,omitempty"`
 	Battles     []BattleInfo         `json:"battles,omitempty"`

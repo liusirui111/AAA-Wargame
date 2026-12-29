@@ -86,7 +86,7 @@ export interface Army {
 export type ArmyOrder = {
   expectedRoster?: { army: number; units?: number[] } | { units: number[]; army?: never }
   expectedManualRevision?: number
-  expectedArmy?: { manualRevision?: number; mode: ArmyMode; line: number[]; queue: ArmyStage[]; members: string[]; manual: string[]; paused: boolean }
+  expectedArmy?: { manualRevision?: number; fireAt?: number; mode: ArmyMode; line: number[]; queue: ArmyStage[]; members: string[]; manual: string[]; paused: boolean }
   expectedPlan?: ArmyStage & { queue: ArmyStage[] }
   type: 'army'
   armyId: number
@@ -155,6 +155,9 @@ export interface State extends Scenario {
   funds?: Partial<Record<Side, number>>
   casualties?: Partial<Record<Side, { hp: number; units: number }>>
   casualtiesSince?: number
+  // 溃退掉队已计入总战损，缺少记录时不推算历史损失。
+  attritionLosses?: Partial<Record<Side, { hp: number; units: number }>>
+  attritionLossesSince?: number
   sectorLosses?: Partial<Record<Side, { hp: number; units: number }[]>>
   sectorLossesSince?: number
   // 各阵营依次记录步兵、骑兵、炮兵。未公开或未记录的阵营不补零。

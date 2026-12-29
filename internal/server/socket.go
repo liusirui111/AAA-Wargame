@@ -45,6 +45,8 @@ type command struct {
 	ArmyID                 int       `json:"armyId"`
 	UnitIDs                []string  `json:"unitIds"`
 	General                *int      `json:"general"`
+	ExpectedReadyAt        *int      `json:"expectedReadyAt"`
+	ExpectedRallyAt        *int      `json:"expectedRallyAt"`
 	TrainingUntil          *int      `json:"trainingUntil"`
 	RallyAt                *int      `json:"rallyAt"`
 	BaseLine               []*int    `json:"baseLine"`
@@ -385,7 +387,7 @@ func (s *Server) readLoop(c *client) (leftID requestID) {
 			c.respond(req.receiptID(), "Invalid army order")
 			continue
 		}
-		if req.ExpectedArmy != nil && !req.armyFields(data) {
+		if (req.ExpectedArmy != nil || req.Type == "army" && req.Action == "clear") && !req.armyFields(data) {
 			c.respond(req.receiptID(), "Invalid army order")
 			continue
 		}
@@ -413,8 +415,12 @@ func (s *Server) readLoop(c *client) (leftID requestID) {
 				continue
 			}
 		}
-		if req.isRally() || req.TrainingUntil != nil || req.RallyAt != nil {
+		if req.isRally() || req.TrainingUntil != nil || req.RallyAt != nil || req.ExpectedReadyAt != nil || req.ExpectedRallyAt != nil {
 			fields := []string{"type", "action", "unitId", "target", "trainingUntil", "requestId"}
+			// 新端必须成对提交快照。缺项或显式空值不进入白名单。
+			if req.ExpectedReadyAt != nil && req.ExpectedRallyAt != nil {
+				fields = append(fields, "expectedReadyAt", "expectedRallyAt")
+			}
 			if req.Action == "set-rally" {
 				fields = append(fields, "rallyAt")
 			}

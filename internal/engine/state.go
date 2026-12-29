@@ -35,6 +35,9 @@ func (s *State) UnmarshalJSON(data []byte) error {
 	}
 	var saved struct {
 		state
+		Attrition      json.RawMessage `json:"attritionLosses"`
+		AttritionSince json.RawMessage `json:"attritionLossesSince"`
+
 		KindLosses   json.RawMessage         `json:"kindLosses"`
 		KindSince    json.RawMessage         `json:"kindLossesSince"`
 		Casualties   map[string]savedCount   `json:"casualties"`
@@ -105,6 +108,9 @@ func (s *State) UnmarshalJSON(data []byte) error {
 	if len(saved.Visible) == 0 && (saved.KindLosses == nil || saved.Casualties == nil) {
 		saved.state.KindLosses, saved.KindLossesSince = newSectorLosses(), saved.Minute
 	}
+	if err := (*State)(&saved.state).restoreAttrition(saved.Attrition, saved.AttritionSince); err != nil {
+		return err
+	}
 	*s = State(saved.state)
 	return nil
 }
@@ -121,6 +127,7 @@ func newState(m Scenario, options *Settlement) *State {
 	m.Units = slices.Clone(m.Units)
 	s := &State{Scenario: m, Settlement: options.normalized(m.VictoryTarget)}
 	s.Casualties, s.CasualtiesSince = s.casualtyTotals()
+	s.AttritionLosses = newAttritionLosses()
 	s.SectorLosses = newSectorLosses()
 	s.KindLosses = newSectorLosses()
 	rules := s.Settlement.resolve(s.VictoryTarget)

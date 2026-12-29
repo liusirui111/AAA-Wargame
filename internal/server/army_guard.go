@@ -13,6 +13,8 @@ const armyCommandLimit = 10 << 10
 
 func (req command) armyFields(data []byte) bool {
 	switch req.Action {
+	case "clear":
+		return req.Type == "army" && validCommandFields(data, "type", "action", "armyId", "expectedArmy", "requestId")
 	case "attack", "defend", "queue-attack", "queue-defend":
 		return req.Type == "army" && validCommandFields(data, "type", "action", "armyId", "line", "expectedArmy", "requestId")
 	}
@@ -20,6 +22,7 @@ func (req command) armyFields(data []byte) bool {
 }
 
 // 只有携带整军快照的四类画线报文可以超过普通命令上限。
+// 清除计划也需要完整快照，沿用画线报文的长度上限。
 func largeArmyCommand(data []byte) bool {
 	var req command
 	// 长编号的六十余支部队连同逐个版本也可能超过普通报文上限。
@@ -73,10 +76,19 @@ func (r *room) checkExpectedArmy(side string, req command) string {
 		Queue           []json.RawMessage
 		Members, Manual []string
 		Paused          *bool
+		FireAt          *int
 	}
 	raw := req.ExpectedArmy
-	if req.ArmyID < 1 || req.ArmyID > 8 || !validCommandFields(raw, "mode", "line", "queue", "members", "manual", "paused", "manualRevision") ||
+	fields := []string{"mode", "line", "queue", "members", "manual", "paused", "manualRevision"}
+	if req.Action == "clear" {
+		fields = append(fields, "fireAt")
+	}
+	if req.ArmyID < 1 || req.ArmyID > 8 || !validCommandFields(raw, fields...) ||
 		json.Unmarshal(raw, &want) != nil || want.Line == nil || len(want.Line) > 96 || want.Queue == nil || len(want.Queue) > 3 || want.Paused == nil || len(want.Members) == 0 {
+		return "Invalid army order"
+	}
+	// 手操名单不变时，队友也可能刚刚改令或追加续站。清除计划必须核对版本。
+	if req.Action == "clear" && (want.ManualRevision == 0 || want.FireAt == nil || *want.FireAt < -1 || *want.FireAt >= len(r.state.Cells)) {
 		return "Invalid army order"
 	}
 	switch want.Mode {
@@ -122,6 +134,15 @@ func (r *room) checkExpectedArmy(side string, req command) string {
 		a := &r.state.Armies[i]
 		if a.Side != side || a.ID != req.ArmyID {
 			continue
+		}
+		if req.Action == "clear" {
+			fireAt := -1
+			if a.FireAt != nil {
+				fireAt = *a.FireAt
+			}
+			if *want.FireAt != fireAt {
+				return "Plan changed"
+			}
 		}
 		actual := a.Front
 		if a.Mode == "attack" {
