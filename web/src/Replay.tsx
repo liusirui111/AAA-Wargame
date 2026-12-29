@@ -6,6 +6,7 @@ import { ReportFilter, type ReportCategory } from './ReportFilter'
 import { ReportStamp } from './ReportStamp'
 import { recentReports, REPORT_LIMIT } from './map/reportFilter'
 import { leadChanges } from './map/replayLead'
+import { lossInterval } from './map/replayLoss'
 import { firstDistress } from './map/replayDistress'
 import type { Army, Cell, MapProps, Room, Side, State, Unit } from './types'
 import { cityName, factionFor, pointsFor, resolveSettlement, situation } from './victory'
@@ -214,7 +215,11 @@ class ChronicleMap {
     this.routes = routes
 
     // 地形在对局中固定，每帧只保留据点归属与压缩视野。读到该帧时才展开地图与路线。
+    // 即使终局公开双方，也只记录本方累计值。
+    const loss = state.casualties?.[side]
     const snapshot = {
+      casualties: loss && { [side]: { hp: loss.hp, units: loss.units } },
+      casualtiesSince: state.casualtiesSince,
       name, width, height, units, armies, contacts, holdSide, holdMinutes, minute, winner,
       theater, victoryTarget, settlement, surrendered: winner ? surrendered : undefined,
       get cells() { return archive.cellsAt(owners) },
@@ -519,6 +524,8 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
   const first = frames[0].state
   const end = frames.length - 1
   const state = frames[index].state
+  const previous = frames[index - 1]?.state
+  const interval = lossInterval(previous, state, side)
   const segments = useMemo(() => phases(frames, side), [frames, side])
   const armyChanges = useMemo(() => frames.flatMap((frame, at) => frame.armyChanged ? [at] : []), [frames])
   const phase = segments.filter((segment) => segment.index <= index).at(-1)
@@ -649,6 +656,15 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
 
         <aside className="replay-dossier" aria-label="战况档案">
           <Forces state={state} first={first} side={side} />
+          <section className="replay-loss" aria-label="我方区间战损">
+            <strong>我方战损 · 相邻留存帧</strong>
+            {interval ? <>
+              <div>第 {previous.minute} → {state.minute} 分 · 共 {interval.elapsed} 分钟</div>
+              <div>损失 {interval.hp} 点 · 被歼 {interval.units} 支</div>
+              <div>区间平均 {interval.rate > 0 && interval.rate < 0.01 ? '不足 0.01' : Number(interval.rate.toFixed(2))} 点 / 战场分钟</div>
+            </> : <div>{!previous ? '首帧无前序记录' : previous.minute === state.minute
+              ? '同分钟留存帧，不计算速率' : '缺少同一起点的有效累计记录'}</div>}
+          </section>
           <section className="replay-lead" aria-label="比分反超">
             <strong>比分反超 · {changes.length}</strong>
             <button type="button" disabled={!prior} onClick={() => prior && seek(prior.index)}>上次反超</button>

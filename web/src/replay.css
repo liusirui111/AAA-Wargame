@@ -507,3 +507,6 @@
 .replay-lead div,.replay-lead small { width:100%; line-height:1.6; overflow-wrap:anywhere }
 .replay-lead small { font-size:11px; color:var(--archive-muted) }
 .replay-lead p { margin:3px 0; font-variant-numeric:tabular-nums }
+
+.replay-loss { padding:10px 12px; border-top:1px solid var(--archive-line); font-size:12px; line-height:1.65; font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+.replay-loss strong { color:var(--archive-gold) }
