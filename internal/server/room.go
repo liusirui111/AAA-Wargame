@@ -18,6 +18,7 @@ import (
 )
 
 type room struct {
+	commandReports       map[string][]commandReport
 	rosters              map[string]*rosterRevisions
 	manualRevisions      map[string]map[int]manualRevision
 	mu                   sync.Mutex
@@ -228,6 +229,7 @@ func (r *room) command(c *client, req command) (bool, string) {
 		if msg != "" {
 			return false, msg
 		}
+		r.recordCommand(p, req)
 		r.dirty = true
 		// 旧版命令需要双端同步。可追踪的命令只同步给同阵营，避免对手从收包时间推断调动。
 		// 军令即使未带编号，也不能通知敌方有编组或计划变化。
@@ -412,7 +414,7 @@ func (r *room) sendViews(side string) {
 	for team, clients := range recipients {
 		view := map[string]any{
 			"type": "state", "code": r.code, "hostId": r.hostID, "solo": r.solo,
-			"speed": r.speed, "players": players, "state": r.state.ViewFor(team), "rules": 5,
+			"speed": r.speed, "players": players, "state": r.commandView(team), "rules": 5,
 		}
 		view["rosterRevisions"] = r.rosterView(team)
 		if revisions := r.manualRevisionView(team); len(revisions) > 0 {

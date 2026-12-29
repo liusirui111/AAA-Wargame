@@ -245,10 +245,13 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   useEffect(() => {
     if (!scoped && reportUnit !== null) setReportUnit(null)
   }, [scoped, reportUnit])
-  const visibleReports = scoped ? unitReports(events, reportSubject.id)
+  // 只在全部战报中合并同方军令，保留战斗筛选与原始回放采样。相同分钟内军令按新到旧排列。
+  const visibleReports: typeof events = scoped ? unitReports(events, reportSubject.id)
     : tab === 'events' && reportCategory !== 'all'
       ? events.filter(event => event.category === reportCategory)
-      : events
+      : tab === 'events' && state.commandReports?.length
+        ? [...state.commandReports.slice().reverse(), ...events].sort((a, b) => b.minute - a.minute)
+        : events
   const latestAt = events[0]?.at
   // 新战报插到列表开头时，已展开的实算仍跟随原记录。
   const reportCounts = new Map<string, number>()

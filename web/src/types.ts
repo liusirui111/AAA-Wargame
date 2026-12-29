@@ -148,6 +148,8 @@ export interface FieldOrders {
 export type Settlement = { scoreTarget?: number; timeLimit?: number; holdMinutes?: number }
 type KindLoss = { hp: number; units: number }
 export interface State extends Scenario {
+  // 本方在线协作记录仅供实战战报列表使用。
+  commandReports?: { minute: number; text: string; at: number }[]
   settlement?: Settlement
   funds?: Partial<Record<Side, number>>
   casualties?: Partial<Record<Side, { hp: number; units: number }>>
