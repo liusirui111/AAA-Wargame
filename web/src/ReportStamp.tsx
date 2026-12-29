@@ -25,9 +25,12 @@ export function ReportStamp({ minute, theater, locate, frameMinute }: Props) {
 }
 export function ReportCalculation({ calc }: { calc?: string }) {
   if (!calc?.trim()) return null
+  // 只认本条受击实算中的完整提示，混合火力的损失仍按本轮合计展示。
+  const friendlyBarrage = calc.startsWith('受击合计 ') &&
+    calc.split('\n').includes('受到己方炮击波及，实际损失按本轮合计结算')
   return (
     <details className="report-calculation">
-      <summary>战报实算</summary>
+      <summary>战报实算{friendlyBarrage && ' · 含己方炮击波及'}</summary>
       <div>{calc}</div>
     </details>
   )

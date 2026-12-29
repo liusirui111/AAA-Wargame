@@ -27,6 +27,7 @@ import { barrageRisk } from './map/barrageRisk'
 import { playCue } from './sound'
 import { marchEstimate, marchLanding } from './march'
 import { inspectPassage } from './passThrough'
+import { status } from './map/unitStatus'
 import { recentMarchStop } from './map/marchHistory'
 
 type Mode = 'move' | 'withdraw' | 'barrage'
@@ -39,22 +40,12 @@ const labels = {
   cancel: '解除姿态',
   move: '行军',
 }
-const verbs = { dig: '构筑中', scout: '侦察中', barrage: '校射中', withdraw: '撤离中' }
 const explain = {
   infantry: '原地构筑 30 分钟，完成后减少所受伤害。移动会放弃工事。',
   cavalry: '原地侦察 45 分钟，视野扩大 2 格。消耗 15 补给，90 分钟后可再用。',
   artillery: '选择 2 至 4 格内的目标，8 分钟后落弹。消耗 25 补给，60 分钟后可再用。',
 }
-export function status(u: Unit, minute: number, speed: number) {
-  if (u.routed) return '溃退'
-  if (u.regroupUntil && u.regroupUntil > minute) return u.stance === 'withdraw' ? '后撤重整' : '重整'
-  if (u.autoAim) return '自动校射'
-  if (u.stance === 'dig' && minute >= (u.until ?? 0)) return '固守'
-  if (u.stance) return verbs[u.stance]
-  if (u.fighting) return '交战'
-  if (u.path?.length) return speed ? '行军' : '已接令'
-  return '待命'
-}
+export { status }
 export function distance(a: number, b: number, width: number) {
   const y1 = Math.floor(a / width),
     y2 = Math.floor(b / width)
@@ -359,8 +350,8 @@ function MarchStops({ s, stops, arrival, estimate, focus }: {
           const label = (cell.name || grounds[cell.terrain]) + ' ' + coords(at, s.width)
           return (
             <button type="button" key={i + '-' + at} title={'定位 ' + label} onClick={() => focus(at)}>
-              <span>{i ? '途经 ' + i : '目的地'} · {label}</span>
-              <small>{i ? '到站后计算' : arrival}</small>
+              <span>{i ? '续站 ' + i : stops.length > 1 ? '本段终点' : '目的地'} · {label}</span>
+              <small>{i ? '抵达前站后寻路' : arrival}</small>
             </button>
           )
         })}
@@ -506,7 +497,7 @@ export function CommandStrip({
     : occupied ? '终点被占，暂不估时'
     : u.fighting ? '交战中，暂不估时'
     : planPaused ? '集团军计划已暂停'
-    : '预计 ' + marchTime(s, march.total) + ' 抵达'
+    : (u.waypoints?.length ? '本段预计 ' : '预计 ') + marchTime(s, march.total) + ' 抵达'
   const land = (room.rules ?? 0) >= 5
   const reorg = (u.regroupUntil ?? 0) > s.minute
   const tail = u.waypoints?.length ?? 0

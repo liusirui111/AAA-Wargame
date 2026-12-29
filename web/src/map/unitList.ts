@@ -1,7 +1,9 @@
+import { recentMarchStop } from './marchHistory.ts'
+import { status } from './unitStatus.ts'
 import { reinforcementQuote } from './reinforcementQuote.ts'
 import type { State, Side, Unit } from '../types'
 
-export const conditions = ['全部状态', '未编组', '独立待命', '交战', '行军', '低补给', '断供', '溃退', '兵力≤35%', '手动接管', '自动炮击已关', '可补员']
+export const conditions = ['全部状态', '未编组', '独立待命', '交战', '行军', '低补给', '断供', '溃退', '兵力≤35%', '手动接管', '自动炮击已关', '可补员', '近期停军']
 export const rankings = ['默认顺序', '兵力最低', '士气最低', '补给最低']
 
 export function independentIdle(u: Unit, assigned: boolean) {
@@ -10,9 +12,18 @@ export function independentIdle(u: Unit, assigned: boolean) {
 
 export function unitList(units: Unit[], kind: string, condition: string, rank: string,
   owner: (id: string) => { manual?: string[] } | undefined, state: State, side: Side) {
+  const stopped = new Map<string, number>()
   const result = units.filter(u => {
     if (kind && u.kind !== kind) return false
     switch (condition) {
+      case '近期停军': {
+        // 仅表示待命部队有近期停军记录，不推断原障碍是否仍在。
+        if (u.side !== side || status(u, state.minute, 0) !== '待命') return false
+        const event = recentMarchStop(state, u.id)
+        if (!event) return false
+        stopped.set(u.id, event.minute)
+        return true
+      }
       case '可补员': return !reinforcementQuote(state, side, u).error
       case '未编组': return !owner(u.id)
       case '独立待命': return independentIdle(u, !!owner(u.id))
@@ -28,5 +39,6 @@ export function unitList(units: Unit[], kind: string, condition: string, rank: s
     }
   })
   const key = rank === '兵力最低' ? 'hp' : rank === '士气最低' ? 'morale' : rank === '补给最低' ? 'supply' : null
+  if (!key && stopped.size) return result.sort((a, b) => stopped.get(b.id)! - stopped.get(a.id)!)
   return key ? result.sort((a, b) => a[key] - b[key]) : result
 }

@@ -119,3 +119,32 @@
   .battle .command-dock .action-readback div { gap: 3px; }
   .battle .action-readback .confirm-action { padding-inline: 3px; }
 }
+
+@media (max-width: 600px) and (orientation: portrait) {
+  /* 暂停时把敌情和推进并排放在地图顶边，保留通知的定位和关闭按钮。 */
+  .battle .map-frame .pause-tag + .sighting {
+    top: 3px;
+    left: 4px;
+    translate: none;
+    max-width: calc(100% - 148px);
+  }
+  .battle .pause-tag + .sighting button { padding: 4px; min-height: 24px; }
+  .battle .pause-tag + .sighting button:first-child {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .battle .pause-tag + .sighting button:first-child svg { display: none; }
+  .battle .pause-tag + .sighting button:last-child { flex: none; }
+  /* 地图矮到放不下第二排时，沿用窄屏工具栏横滚，保持原按钮顺序。 */
+  @container preview-map (max-height: 104px) {
+    .battle .map-frame:has(> .pause-tag + .sighting) .map-control-rail:not(:has(.preview-legend)) {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+  }
+}
+@media (max-width: 319px) and (orientation: portrait) {
+  .battle .map-frame .pause-tag + .sighting { max-width: calc(100% - 125px); }
+}

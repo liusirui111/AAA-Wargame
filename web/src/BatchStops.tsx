@@ -57,7 +57,7 @@ function Planner({ f, state, close }: Omit<Props, 'disabled'> & { close: () => v
   const allowed = !changed && !busy && target !== null && unitIds.length >= 2 && unitIds.length <= 64
   return <Modal title="批量续站" large close={close}>
     <div className="batch-stops">
-      <p><button aria-pressed={zoom} onClick={() => setZoom(!zoom)}>{zoom ? "全图" : "放大选点"}</button> 红圈中心 · 绿点续站 {target === null ? '尚未选点' : label(target)}</p>
+      <p><button aria-pressed={zoom} onClick={() => setZoom(!zoom)}>{zoom ? "全图" : "放大选点"}</button> 红圈中心 · 绿点续站 {target === null ? '尚未选点' : label(target)}<br />续站追加到队尾，抵达前一站后再寻路。</p>
       <div className="batch-chart" data-zoom={zoom}>
         <StopChart state={state} target={target} stops={valid ? preview.stops : []}
           select={at => {
@@ -77,7 +77,7 @@ function Planner({ f, state, close }: Omit<Props, 'disabled'> & { close: () => v
       <ul>{rows.map(({ u, reason }) => {
         const stop = valid && preview.stops.find(p => p.unitId === u.id)
         return <li key={u.id}><span>{u.name}</span>
-          <span data-skip={!!reason}>{reason || (stop ? label(stop.at) : '第 ' + ((u.waypoints?.length ?? 0) + 1) + ' 站')}</span>
+          <span data-skip={!!reason}>{reason || (stop ? label(stop.at) : '续站 ' + ((u.waypoints?.length ?? 0) + 1))}</span>
         </li>
       })}</ul>
       <footer onKeyDown={e => {

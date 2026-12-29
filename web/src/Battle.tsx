@@ -893,7 +893,9 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                 {conditions.map(label => <option key={label}>{label}</option>)}
               </select>
               <select aria-label="部队排序" value={rank} onChange={e => setRank(e.target.value)}>
-                {rankings.map(label => <option key={label}>{label}</option>)}
+                {rankings.map(label => <option key={label} value={label}>
+                  {condition === '近期停军' && label === rankings[0] ? '停军时间倒序' : label}
+                </option>)}
               </select>
               <button onClick={resetList} disabled={!filtered && listRank === null} title="重置兵种、状态与排序">重置</button>
             </div>
@@ -964,6 +966,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                     <small>
                       {condition === '低补给' && <span style={{ whiteSpace: 'nowrap' }}>补给 {u.supply} · </span>}
                       {kinds[u.kind]} · {status(u, minute, speed)}
+                      {condition === '近期停军' && ' · 近60分有停军记录'}
                       {condition !== '低补给' && rank === '补给最低' && ' · 补给 ' + u.supply}
                       {rank === '士气最低' && ' · 士气 ' + u.morale}
                       {u.autoBarrage && !u.autoAim && ' · 自动炮击'}
