@@ -778,7 +778,7 @@ body:has(.formation-dock) .toast {
   padding: 0;
 }
 .formation-dock[data-compact=true] :is(.formation-stats,.command-staff,.battle-posture,.erase-plan,.operation-row small,.formation-head small,.plan-note > span,.formation-keys kbd),
-.formation-dock[data-compact=true] .army-overview button:not(.other-gap,[data-status="缺口"],[data-status="预备队"]) {
+.formation-dock[data-compact=true] .army-overview button:not(.other-gap,[data-status="接防"],[data-status="缺口"],[data-status="预备队"]) {
   display: none;
 }
 .formation-dock[data-compact=true] .formation-actions {

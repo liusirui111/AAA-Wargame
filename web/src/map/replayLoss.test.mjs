@@ -15,3 +15,15 @@ test('No baseline, resets, invalid clocks and incomplete totals never yield rate
  assert.equal(calc(undefined,a),null)
  assert.equal(calc({minute:5},a),null)
 })
+
+import { peakLossIndex } from './replayLoss.ts'
+const peak=(...pairs)=>peakLossIndex(pairs.map(([minute,hp,start])=>({state:{minute,casualtiesSince:start,casualties:{red:{hp,units:0}}}})),'red')
+test('Highest rate wins over highest total and ties retain the first interval',()=>{
+ assert.equal(peak([0,0],[20,60],[25,90],[35,150]),2)
+ assert.equal(peak([0,0],[301,1],[601,2]),2)
+})
+test('No peak for zero or unavailable rates, and no bridging resets',()=>{
+ assert.equal(peak(),null)
+ assert.equal(peak([0,0],[10,0],[10,1],[15,2,10]),null)
+ assert.equal(peak([0,0],[0,100],[5,10],[10,12]),3)
+})

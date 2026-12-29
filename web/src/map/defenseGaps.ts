@@ -1,4 +1,4 @@
-import type { Army, State } from '../types'
+import type { Army, State, Unit } from '../types'
 
 export type DefenseGap = {
   at: number
@@ -9,7 +9,12 @@ export type DefenseGap = {
 
 // 缺口按本军实际驻守统计。阵位只表示分配意图，不能据此判断部队已出发。
 export function defenseGaps(state: State, army: Army): DefenseGap[] {
-  if (army.mode !== 'defend') return []
+  return defensePatrol(state, army).gaps
+}
+
+export function defensePatrol(state: State, army: Army) {
+  const relief = new Map<number, { unit: Unit; inbound: boolean }[]>()
+  if (army.mode !== 'defend') return { gaps: [], relief }
   const members = new Set(army.members)
   const held = new Set<number>()
   const guards = new Map<number, string>()
@@ -27,7 +32,12 @@ export function defenseGaps(state: State, army: Army): DefenseGap[] {
     const target = army.targets?.[u.id]
     if (target === undefined || army.manual?.includes(u.id)) continue
     // 只认当前路线的终点。经过防线、排在后续站点或原目标尚未清除，都不算正在赴援。
-    if (!army.paused && !firing.has(u.id) && !u.stance && !u.regroupUntil && u.path?.at(-1) === target) {
+    const marching = !army.paused && !firing.has(u.id) && !u.stance && !u.regroupUntil && u.path?.at(-1) === target
+    // 定位与缺口分类共用当前快照，重名部队也按各自的编号和位置区分。
+    const group = relief.get(target) ?? []
+    group.push({ unit: u, inbound: marching })
+    relief.set(target, group)
+    if (marching) {
       inbound.add(target)
       assigned.set(target, u.name)
     } else if (!assigned.has(target)) assigned.set(target, u.name)
@@ -43,7 +53,7 @@ export function defenseGaps(state: State, army: Army): DefenseGap[] {
     else if (assigned.has(at)) open.push({ at, kind: '无人赴援', assigned: name })
     else open.push({ at, kind: '未分配' })
   }
-  return [...open, ...pending, ...covered]
+  return { gaps: [...open, ...pending, ...covered], relief }
 }
 
 export function nextGap(gaps: DefenseGap[], lastAt?: number) {

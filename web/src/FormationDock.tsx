@@ -26,7 +26,7 @@ import { FrontEditor } from './FrontEditor'
 import BatchStops from './BatchStops'
 import { armyColor } from './armyColors'
 import { armyName, formationStatus, type Formation } from './formation'
-import { defenseGaps, nextGap, type DefenseGap } from './map/defenseGaps'
+import { defenseGaps, defensePatrol, nextGap, type DefenseGap } from './map/defenseGaps'
 import { manualPatrol } from './map/manualPatrol'
 import './formation.css'
 import './manual-patrol.css'
@@ -376,7 +376,7 @@ function ArmyOverview({ army, troops, state, f, gapAt, locateGap }: {
   const [last, setLast] = useState<Record<string, string>>({})
   const { minute } = state
   const front = new Set(army.mode === 'defend' ? army.front : [])
-  const gaps = defenseGaps(state, army)
+  const { gaps, relief } = defensePatrol(state, army)
   const current = gaps.find(gap => gap.at === gapAt)
   const next = nextGap(gaps, gapAt)
   const gapHint = [
@@ -425,6 +425,13 @@ function ArmyOverview({ army, troops, state, f, gapAt, locateGap }: {
             ? ' · ' + coords(current.at, state.width) + ' ' + current.kind
             : next && ' · 先看' + next.kind}</span>
         </button>
+        {current && relief.get(current.at)?.map(({ unit, inbound }) => (
+          <button type="button" data-status="接防" key={unit.id}
+            title={'定位' + unit.name + ' · 现驻 ' + coords(unit.at, state.width) + ' · 只定位，不下令'}
+            onClick={() => focus(unit.at)}>
+            {inbound ? '正在赴援' : '已分配未赴援'} · {unit.name} ↗
+          </button>
+        ))}
         <button type="button" data-status="预备队" disabled={!reserves.length}
           title="阵位在防线外的自动指挥步骑兵，点击定位其当前位置"
           onClick={() => cycle('预备队', reserves.map(u => u.at))}>预备队 <b>{reserves.length}</b> ↗</button>

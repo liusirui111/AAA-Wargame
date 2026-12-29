@@ -17,3 +17,17 @@ export function lossInterval(previous: Sample | undefined, current: Sample, side
   const hp = after.hp - before.hp
   return { hp, units: after.units - before.units, elapsed, rate: hp / elapsed }
 }
+
+// 只比较有效相邻帧的原始比率，严格超过才替换，保留最早的并列区间。
+export function peakLossIndex(frames: readonly { state: Sample }[], side: Side) {
+  let peak: number | null = null
+  let highest = 0
+  for (let i = 1; i < frames.length; i++) {
+    const interval = lossInterval(frames[i - 1].state, frames[i].state, side)
+    if (interval && interval.rate > highest) {
+      peak = i
+      highest = interval.rate
+    }
+  }
+  return peak
+}

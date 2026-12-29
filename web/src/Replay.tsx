@@ -6,7 +6,7 @@ import { ReportFilter, type ReportCategory } from './ReportFilter'
 import { ReportStamp } from './ReportStamp'
 import { recentReports, REPORT_LIMIT } from './map/reportFilter'
 import { leadChanges } from './map/replayLead'
-import { lossInterval } from './map/replayLoss'
+import { lossInterval, peakLossIndex } from './map/replayLoss'
 import { firstDistress } from './map/replayDistress'
 import type { Army, Cell, MapProps, Room, Side, State, Unit } from './types'
 import { cityName, factionFor, pointsFor, resolveSettlement, situation } from './victory'
@@ -525,6 +525,7 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
   const end = frames.length - 1
   const state = frames[index].state
   const previous = frames[index - 1]?.state
+  const peak = useMemo(() => peakLossIndex(frames, side), [frames, side])
   const interval = lossInterval(previous, state, side)
   const segments = useMemo(() => phases(frames, side), [frames, side])
   const armyChanges = useMemo(() => frames.flatMap((frame, at) => frame.armyChanged ? [at] : []), [frames])
@@ -658,6 +659,8 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
           <Forces state={state} first={first} side={side} />
           <section className="replay-loss" aria-label="我方区间战损">
             <strong>我方战损 · 相邻留存帧</strong>
+            {peak !== null && <button type="button" onClick={() => seek(peak)}
+              title="跳到我方每分钟平均损失最高的留存区间末帧">每分钟损失最高</button>}
             {interval ? <>
               <div>第 {previous.minute} → {state.minute} 分 · 共 {interval.elapsed} 分钟</div>
               <div>损失 {interval.hp} 点 · 被歼 {interval.units} 支</div>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { defenseGaps, nextGap } from './defenseGaps.ts'
+import { defenseGaps, defensePatrol, nextGap } from './defenseGaps.ts'
 
 const unit = (id, at, props = {}) => ({ id, at, name: id, side: 'blue', kind: 'infantry', path: null, ...props })
 const state = (...units) => ({
@@ -87,4 +87,22 @@ test('Incoming artillery permits a 24-minute relief march, while direct fire by 
   assert.deepEqual(defenseGaps(halted, plan).map(g => [g.at, g.kind]), [[18, '无人赴援'], [17, '未分配']])
   const arrived = { ...s, minute: 24, units: [unit('a', 18, { hp: 64 })] }
   assert.deepEqual(defenseGaps(arrived, plan), [{ at: 17, kind: '未分配' }])
+})
+
+test('Relief follows the latest assignment and location, including duplicate names and manual overrides', () => {
+  const a = unit('a', 6, { name: '前卫', path: [0] })
+  const b = unit('b', 7, { name: '前卫', path: [0, 4] })
+  const s = state(a, b, unit('guard', 0))
+  const plan = { ...army, targets: { a: 0, b: 0 } }
+  const rows = () => defensePatrol(s, plan).relief.get(0)?.map(r => [r.unit.id, r.unit.at, r.inbound])
+  assert.deepEqual(rows(), [['a', 6, true], ['b', 7, false]])
+  plan.manual = ['a']
+  assert.deepEqual(rows(), [['b', 7, false]])
+  b.path = [0]
+  b.at = 5
+  assert.deepEqual(rows(), [['b', 5, true]])
+  plan.paused = true
+  assert.deepEqual(rows(), [['b', 5, false]])
+  plan.targets.b = 4
+  assert.equal(rows(), undefined)
 })
