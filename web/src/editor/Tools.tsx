@@ -7,6 +7,7 @@ interface Props {
   scenario: Scenario
   brush: Tool
   choose: (next: Tool) => void
+  locate: (at: number) => void
   rename: () => void
   rules: () => void
 }
@@ -65,10 +66,11 @@ function toolHint(brush: Tool) {
   }
 }
 
-export default function Tools({ scenario, brush, choose, rename, rules }: Props) {
+export default function Tools({ scenario, brush, choose, locate, rename, rules }: Props) {
   const [side, setSide] = useState<Side>('blue')
   const [kind, setKind] = useState<Kind>('infantry')
-  const { blue, red, objectives, problem } = useMemo(() => readiness(scenario), [scenario])
+  const status = useMemo(() => readiness(scenario), [scenario])
+  const { blue, red, objectives, problem } = status
   const forces = factionNames(scenario)
   const panel = brush.type === 'name' ? 'terrain' : brush.type === 'removeUnit' ? 'unit' :
     brush.type === 'objectiveSettings' ? 'objective' : brush.type
@@ -153,7 +155,11 @@ export default function Tools({ scenario, brush, choose, rename, rules }: Props)
         <p className="editor-tip"><Info />{toolHint(brush)}</p>
       </div>
       <div className="editor-readiness" role="status">
-        {problem ? <><TriangleAlert />{problem}</> :
+        {'isolatedAt' in status ? (
+          <button type="button" className="editor-locate" onClick={() => locate(status.isolatedAt)}>
+            <TriangleAlert /><span>{problem}</span><b>定位</b>
+          </button>
+        ) : problem ? <><TriangleAlert />{problem}</> :
           <><CircleCheck />可开局 · {objectives} 个据点 · {scenario.units.length} 支部队</>}
       </div>
     </aside>

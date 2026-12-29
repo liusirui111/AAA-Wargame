@@ -199,6 +199,16 @@
   background: #bdad811f;
 }
 .editor-readiness .lucide-triangle-alert { color: #965121; }
+.editor .editor-locate {
+  max-width: 100%;
+  padding: 3px 6px;
+  border-color: #b88b55;
+  background: #fff4dc;
+  color: #713b15;
+}
+.editor-locate span { white-space: normal; text-align: left; }
+.editor-locate b { text-decoration: underline; text-underline-offset: 3px; }
+.editor .editor-locate:enabled:hover { background: #f2d69f; color: #552b0d; }
 .editor-tip {
   display: flex;
   align-items: flex-start;

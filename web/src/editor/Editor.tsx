@@ -43,6 +43,10 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
     setFocus(prev => ({ action, seq: (prev?.seq ?? 0) + 1 }))
   }
 
+  function locate(at: number) {
+    setFocus(prev => ({ action: 'locate', at, seq: (prev?.seq ?? 0) + 1 }))
+  }
+
   useEffect(() => {
     if (dialog) return
     function onKey(e: KeyboardEvent) {
@@ -157,7 +161,7 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
             : <span>点按格子编辑 · 拖动平移<span className="editor-pointer-tip"> · 右键改地名</span></span>}
         </div>
       </section>
-      <Tools scenario={scenario} brush={brush} choose={setBrush} rename={() => setDialog({ mode: 'rename' })}
+      <Tools scenario={scenario} brush={brush} choose={setBrush} locate={locate} rename={() => setDialog({ mode: 'rename' })}
         rules={() => setDialog({ mode: 'rules' })} />
       {dialog && <EditorDialog dialog={dialog} scenario={scenario} close={() => setDialog(null)}
         save={dialog.mode === 'new' ? replaceMap : update} leave={onClose} />}

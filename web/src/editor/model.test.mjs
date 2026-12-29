@@ -268,6 +268,17 @@ test('Both sides require headquarters and a draft cannot start with all of one s
   assert.ok(checkMap(nonObjective).message)
 })
 
+test('Enemy deployment on even one of multiple headquarters blocks a new game', () => {
+  let s = setVictoryTarget(scoredMap(), 16).scenario
+  s = apply(s, 4, { type: 'terrain', terrain: 'town' })
+  s = apply(s, 4, { type: 'objective', owner: 'blue', vp: 1, hq: true })
+  assert.ok(checkMap(s).scenario)
+  const conflict = apply(s, 3, red)
+  assert.match(readiness(conflict).problem, /4 列 1 行.*战略中枢/)
+  assert.equal(checkMap(conflict).message, readiness(conflict).problem)
+  assert.ok(checkMap(apply(s, 3, blue)).scenario)
+})
+
 test('A 96 by 64 eastern scenario round trips theater, coast, target, weighted points and headquarters', () => {
   const board = { ...scoredMap(96, 64), name: '东线试验', theater: 'east' }
   const sea = { type: 'terrain', terrain: 'river', sea: true }

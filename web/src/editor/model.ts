@@ -232,6 +232,10 @@ function victoryProblem(s: Scenario) {
     if (headquarters[side] > 0 && occupiedHeadquarters[side] === headquarters[side]) {
       return `${factions[side]}的战略中枢开局已全被占领，请调整部署。`
     }
+    if (occupiedHeadquarters[side] > 0) {
+      const unit = s.units.find(u => u.side !== side && s.cells[u.at].hq === side)
+      if (unit) return `${unit.at % s.width + 1} 列 ${Math.floor(unit.at / s.width) + 1} 行是${factions[side]}的战略中枢，请移走敌方部队。`
+    }
   }
   return ''
 }
@@ -260,7 +264,7 @@ export function readiness(s: Scenario) {
   const isolated = units.find(u => !reachable[u.at])?.at ?? cells.findIndex((c, i) => c.objective && !reachable[i])
   if (isolated >= 0) {
     const pos = (isolated % width + 1) + ' 列 ' + (Math.floor(isolated / width) + 1) + ' 行'
-    return { ...counts, problem: pos + '与首支部队不通，请架桥' }
+    return { ...counts, problem: pos + '与首支部队不通，请架桥', isolatedAt: isolated }
   }
   return { ...counts, problem: victoryProblem(s) }
 }
