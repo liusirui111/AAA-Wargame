@@ -1,3 +1,4 @@
+import { neighbors } from './geometry.ts'
 import type { Army, State, Unit } from '../types'
 
 export type DefenseGap = {
@@ -5,6 +6,7 @@ export type DefenseGap = {
   kind: '未分配' | '无人赴援' | '已分配未抵达' | '友军代守'
   assigned?: string
   guard?: string
+  adjacentEnemy?: true
 }
 
 // 缺口按本军实际驻守统计。阵位只表示分配意图，不能据此判断部队已出发。
@@ -54,7 +56,17 @@ export function defensePatrol(state: State, army: Army) {
     else if (assigned.has(at)) open.push({ at, kind: '无人赴援', assigned: name })
     else open.push({ at, kind: '未分配' })
   }
-  return { gaps: [...open, ...pending, ...covered], relief }
+  const gaps = [...open, ...pending, ...covered]
+  // 分类定序后只标当前目视的六邻格敌军，不使用历史目击或终局解密信息。
+  if (gaps.length && !state.winner && state.visible) {
+    const enemies = new Set(state.units.filter(u => u.side !== army.side && state.visible?.[u.at]).map(u => u.at))
+    if (enemies.size) {
+      for (const gap of gaps) {
+        if (neighbors(gap.at, state.width, state.height).some(at => enemies.has(at))) gap.adjacentEnemy = true
+      }
+    }
+  }
+  return { gaps, relief }
 }
 
 export function nextGap(gaps: DefenseGap[], lastAt?: number) {

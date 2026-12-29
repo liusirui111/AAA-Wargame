@@ -24,3 +24,18 @@
   .orders .order-links:has(.seat-list-open) button + button { padding-left: 6px; }
   .seat-list { padding: 12px; }
 }
+
+/* 战局列表内标题随内容滚动，避免编辑后盖住前面的操作按钮。 */
+.panel-modal:has(.seat-list) .modal-title { position: static; }
+.seat-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
+.seat-row > button:first-child { grid-column: 1; width: 100%; }
+.seat-row:has(.seat-editor) > button:first-child { grid-column: 1 / -1; }
+.seat-note { color: var(--gold-hi); font-size: 14px; }
+.seat-row .seat-edit, .seat-editor button { display: block; padding: 8px; font-size: 13px; color: var(--gold-hi); }
+.seat-editor { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.seat-editor input { min-width: 0; flex: 1; border: 1px solid var(--line); border-radius: 4px;
+  color: var(--paper); background: #0b1813; padding: 8px; font-size: 14px; }
+.seat-editor small { flex-basis: 100%; color: #ffb79e; }
+@media (max-width: 440px) {
+  .seat-editor input { flex-basis: 100%; }
+}

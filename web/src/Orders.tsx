@@ -538,7 +538,8 @@ export function CommandStrip({
           ? '跨越 ' + o.exit.count + ' 支友军 · 落脚 ' + place(s, o.exit.at) +
             (s.cells[o.exit.at].name ? ' ' + coords(o.exit.at, s.width) : '') +
             (s.visible?.[o.exit.at] === false ? ' · 视野外，按已知敌情预计' : '')
-          : place(s, target) + ' · ' + o.range + ' 格' + (s.visible?.[target] === false ? ' · 视野外' : ''))
+          : place(s, target) + ' · ' + o.range + ' 格' + (s.visible?.[target] === false ? ' · 视野外' : '') +
+            (mode === 'withdraw' ? ' · 途中仍会受击' : ''))
     : r?.status === 'rejected' || r?.status === 'awaiting'
       ? r.message
       : reorg

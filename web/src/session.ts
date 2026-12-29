@@ -1,7 +1,7 @@
 import { desktop } from './Desktop'
 import {
   currentKey, forgetSeat, keepUnknownSession, parseTicket, readSeats, rememberSeat, roomScope, seatBlock,
-  ticketKey, type Ticket,
+  ticketKey, sameTicket, writeSeatNote, type Ticket,
 } from './roomTickets'
 import { useEffect, useRef, useState } from 'react'
 import type { Room, Scenario, Settlement, Side, ArmyOrder } from './types'
@@ -184,7 +184,9 @@ export function useRoom(notify: (s: string) => void) {
   const [room, setRoom] = useState<Room | null>(null)
   const [id, setId] = useState('')
   const [connection, setConnection] = useState<'idle' | 'connecting' | 'online' | 'lost'>('idle')
-  const [seats, setSeats] = useState<ReturnType<typeof readSeats>>([])
+  type Seat = ReturnType<typeof readSeats>[number] & { rowKey: number }
+  const [seats, setSeats] = useState<Seat[]>([])
+  const nextRow = useRef(0)
   const current = useRef<Ticket | null>(null)
   const releasing = useRef<{ requestId: number; timer: number } | null>(null)
   const serial = useRef(0)
@@ -192,8 +194,25 @@ export function useRoom(notify: (s: string) => void) {
   const pendingVersions = useRef(new Map<number, (units: AppliedUnits) => void>())
   const [receipt, setReceipt] = useState<Receipt | null>(null)
   const refresh = () => {
-    try { setSeats(readSeats(localStorage)) }
+    try {
+      // 排序变化保留编辑中的草稿。原键换席时重新挂载，凭证不传入列表。
+      const rows = readSeats(localStorage).map(seat => ({ ...seat, rowKey: ++nextRow.current }))
+      setSeats(previous => {
+        const byKey = new Map(previous.map(seat => [seat.storageKey, seat]))
+        return rows.map(row => {
+          const old = byKey.get(row.storageKey)
+          return old && sameTicket(old.ticket, row.ticket) ? { ...row, rowKey: old.rowKey } : row
+        })
+      })
+    }
     catch { notify('无法读取本机重连信息，请检查存储权限。') }
+  }
+  const saveNote = (seat: Seat, text: string) => {
+    try {
+      const saved = writeSeatNote(localStorage, seat, text)
+      refresh()
+      return saved ? '' : '本机记录已变更，请取消后重新编辑。'
+    } catch { return '备注未保存，请检查本机存储空间和权限。' }
   }
   const remember = (t: Ticket, player: string, snapshot?: Room) => {
     try { rememberSeat(localStorage, t, player, snapshot) }
@@ -372,11 +391,12 @@ export function useRoom(notify: (s: string) => void) {
     connectionId: connection === 'online' ? connectionId : null,
     connect,
     ticket: latest?.ticket,
-    latestKey: latest?.storageKey,
-    saved: seats.map(({ storageKey, ticket, updated, name, commander, side, theater, minute }) => ({
-      storageKey,
-      solo: !!ticket.localGame, updated, name, commander, side, theater, minute,
-      blocked: blocked(ticket), resume: () => connect(ticket),
+    latestKey: latest?.rowKey,
+    saved: seats.map(seat => ({
+      rowKey: seat.rowKey, note: seat.note, saveNote: (text: string) => saveNote(seat, text),
+      solo: !!seat.ticket.localGame, updated: seat.updated, name: seat.name, commander: seat.commander,
+      side: seat.side, theater: seat.theater, minute: seat.minute,
+      blocked: blocked(seat.ticket), resume: () => connect(seat.ticket),
     })),
     send,
     receipt,

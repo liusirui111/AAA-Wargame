@@ -396,11 +396,15 @@ function resultLine(a: Army) {
     (a.queue?.length ? ' · 后续 ' + a.queue.length + ' 阶段' : '')
 }
 
+function gapLabel(gap: DefenseGap) {
+  return gap.kind + (gap.adjacentEnemy ? ' · 邻敌' : '')
+}
+
 function gapDescription(gap: DefenseGap, width: number) {
   const guard = gap.guard ? '（' + gap.guard + '）' : ''
   const assigned = gap.assigned ? ' · 本军目标已分配给' + gap.assigned +
     (gap.kind === '已分配未抵达' ? '，当前路线终点在此' : '，目标不代表正在行军') : ''
-  return coords(gap.at, width) + ' · ' + gap.kind + guard + assigned
+  return coords(gap.at, width) + ' · ' + gapLabel(gap) + guard + assigned
 }
 
 function ArmyOverview({ army, troops, state, f, gapAt, locateGap }: {
@@ -465,8 +469,8 @@ function ArmyOverview({ army, troops, state, f, gapAt, locateGap }: {
           onClick={() => next && locateGap(army, next.at)}>
           缺口 <b>{gaps.length}</b> ↗
           <span aria-live="polite">{current
-            ? ' · ' + coords(current.at, state.width) + ' ' + current.kind
-            : next && ' · 先看' + next.kind}</span>
+            ? ' · ' + coords(current.at, state.width) + ' ' + gapLabel(current)
+            : next && ' · 先看' + gapLabel(next)}</span>
         </button>
         {reliefRows?.map(({ unit, inbound, waiting }) => {
           const blocker = unit.path?.at(-1) === current?.at ? occupied?.get(unit) : undefined
