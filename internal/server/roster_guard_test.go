@@ -17,8 +17,9 @@ type rosterFrame struct {
 	Type      string
 	State     *engine.State
 	Revisions struct {
-		Armies map[int]uint64
-		Units  map[string]uint64
+		ArmyIdentities map[int]uint64
+		Armies         map[int]uint64
+		Units          map[string]uint64
 	} `json:"rosterRevisions"`
 }
 
@@ -28,7 +29,7 @@ func readRoster(t *testing.T, p playerConn) rosterFrame {
 	if err := p.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.ReadJSON(&f); err != nil || f.Type != "state" || f.State == nil || f.Revisions.Armies == nil || f.Revisions.Units == nil {
+	if err := p.ReadJSON(&f); err != nil || f.Type != "state" || f.State == nil || f.Revisions.ArmyIdentities == nil || f.Revisions.Armies == nil || f.Revisions.Units == nil {
 		t.Fatalf("Missing roster: %v", err)
 	}
 	return f

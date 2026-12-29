@@ -1024,7 +1024,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                 }}>
                 <Crosshair size={14} />增援到达 {waiting.length} · {arrival.name}
               </button>
-              <ArrivalJoin arrival={arrival} state={state} side={side} blocked={inAction || picking} receipt={receipt} send={send} />
+              <ArrivalJoin rosterRevisions={room.rosterRevisions} arrival={arrival} state={state} side={side} blocked={inAction || picking} receipt={receipt} send={send} />
               <button aria-label="忽略全部增援提醒" title="忽略全部增援提醒"
                 onClick={() => setReinforcements(last => last && ({ ...last, pending: [] }))}>×</button>
             </div>

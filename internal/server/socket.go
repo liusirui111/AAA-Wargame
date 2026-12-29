@@ -355,7 +355,7 @@ func (s *Server) readLoop(c *client) (leftID requestID) {
 			c.respond(req.receiptID(), "invalid request")
 			continue
 		}
-		if req.ExpectedRoster != nil && !req.rosterFields(data) {
+		if (req.ExpectedRoster != nil || req.Action == "join-free") && !req.rosterFields(data) {
 			c.respond(req.receiptID(), "Invalid army order")
 			continue
 		}
@@ -386,11 +386,6 @@ func (s *Server) readLoop(c *client) (leftID requestID) {
 				c.respond(req.receiptID(), "Invalid army order")
 				continue
 			}
-		}
-		if req.Action == "join-free" && (req.Type != "army" ||
-			!validCommandFields(data, "type", "action", "armyId", "unitIds", "requestId")) {
-			c.respond(req.receiptID(), "Invalid army order")
-			continue
 		}
 		if req.isRally() || req.TrainingUntil != nil || req.RallyAt != nil {
 			fields := []string{"type", "action", "unitId", "target", "trainingUntil", "requestId"}

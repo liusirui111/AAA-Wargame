@@ -204,7 +204,7 @@ export interface Player {
   online: boolean
 }
 export interface Room {
-  rosterRevisions?: { armies: Record<number, number>; units: Record<string, number> }
+  rosterRevisions?: { armyIdentities?: Record<number, number>; armies: Record<number, number>; units: Record<string, number> }
   manualRevisions?: Record<number, number>
   surrenderVotes?: string[]
   rules?: number
