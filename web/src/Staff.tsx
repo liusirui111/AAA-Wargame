@@ -5,6 +5,7 @@ import type { Army, Cell, Kind, Side, State, Unit } from './types'
 import type { Receipt } from './session'
 import { armyName } from './formation'
 import { cityName, factionFor, opposing, pointsFor } from './victory'
+import { objectiveDefense } from './map/objectiveDefense'
 import './staff.css'
 
 const specialties = [
@@ -218,7 +219,9 @@ function townLevel(cell: Cell) {
 const cooldownMinutes = 180
 const trainingLimit = 2
 const armyLimit = 32
-const townFilters = { all: '全部', headquarters: '战略中枢', recruitable: '可征兵', enemy: '敌控' }
+const townFilters = {
+  all: '全部', headquarters: '战略中枢', recruitable: '可征兵', enemy: '敌控', empty: '己方空防', adjacent: '邻敌',
+}
 type TownFilter = keyof typeof townFilters
 
 function musterStatus(state: State, side: Side) {
@@ -339,7 +342,9 @@ export function TownList({
   receipt?: Receipt | null
 }) {
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<TownFilter>('all')
+  const [chosen, setFilter] = useState<TownFilter>('all')
+  const filter = state.winner && chosen === 'adjacent' ? 'all' : chosen
+  const defenseAt = objectiveDefense(state, side)
   const factions = factionFor(state)
   const weighted = (state.victoryTarget ?? 0) > 0
   const searchable = weighted || state.width >= 40 || state.height >= 30
@@ -349,39 +354,41 @@ export function TownList({
     const ownTown = cell.terrain === 'town' && cell.owner === side
     const { training, canRecruit } = status(at, ownTown)
     const rank = canRecruit ? 0 : training ? 1 : ownTown ? 2 : 3
-    return [{ at, cell, name: cityName(cell, at), ownTown, canRecruit, rank }]
+    return [{ at, cell, name: cityName(cell, at), ownTown, canRecruit, rank, defense: defenseAt(at) }]
   })
-  objectives.sort((a, b) => a.rank - b.rank || (weighted
+  objectives.sort((a, b) =>
+    (filter === 'empty' ? Number(!!b.defense?.homeHQ) - Number(!!a.defense?.homeHQ) : 0) ||
+    a.rank - b.rank || (weighted
     ? Number(!!b.cell.hq) - Number(!!a.cell.hq) || pointsFor(b.cell) - pointsFor(a.cell)
     : 0))
   const needle = query.trim().normalize('NFKC').toLowerCase()
-  const shown = searchable ? objectives.filter((objective) => {
+  const shown = objectives.filter((objective) => {
     if (!objective.name.normalize('NFKC').toLowerCase().includes(needle)) return false
     if (filter === 'headquarters') return !!objective.cell.hq
     if (filter === 'recruitable') return objective.canRecruit
     if (filter === 'enemy') return objective.cell.owner === opposing(side)
+    if (filter === 'empty') return objective.defense?.empty
+    if (filter === 'adjacent') return !!objective.defense?.adjacent
     return true
-  }) : objectives
+  })
 
   return (
     <div className="staff-towns">
-      {searchable && (
-        <div className="staff-town-controls">
-          <label className="staff-town-search">
+      <div className="staff-town-controls">
+          {searchable && <label className="staff-town-search">
             <Search size={14} aria-hidden="true" />
             <input type="search" aria-label="查找城市或据点" placeholder="查找城市或据点"
               value={query} onChange={(e) => setQuery(e.target.value)} />
-          </label>
+          </label>}
           <div className="staff-town-filters" role="group" aria-label="据点筛选">
-            {(Object.keys(townFilters) as TownFilter[]).map((key) => (
+            {(Object.keys(townFilters) as TownFilter[]).map((key) => state.winner && key === 'adjacent' ? null : (
               <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
                 {townFilters[key]}
               </button>
             ))}
           </div>
           <small className="staff-town-count" role="status">{shown.length} / {objectives.length} 个据点</small>
-        </div>
-      )}
+      </div>
       {objectives.some((objective) => objective.ownTown) && (
         <div className="staff-muster-summary">
           <span>
@@ -400,7 +407,7 @@ export function TownList({
       )}
       {shown.length ? (
         <ul className="staff-objectives">
-          {shown.map(({ at, cell, name, ownTown }) => {
+          {shown.map(({ at, cell, name, ownTown, defense }) => {
             const Icon = cell.terrain === 'town' ? Building2 : Flag
             return (
               <li key={at} className="staff-objective" data-own-town={ownTown}>
@@ -431,6 +438,13 @@ export function TownList({
                     {cell.owner ? factions[cell.owner] : '中立'}
                   </span>
                   <ChevronRight size={14} aria-hidden="true" />
+                  {defense && (
+                    <span className="staff-defense" data-empty={defense.empty}>
+                      <span>{defense.empty ? '空防' : '有驻军'}</span>
+                      {defense.routed && <span>溃退中</span>}
+                      {defense.adjacent > 0 && <b>邻敌 {defense.adjacent}</b>}
+                    </span>
+                  )}
                 </button>
                 {ownTown && (
                   <MusterAction at={at} name={name} info={status(at, ownTown)} recruit={recruit} receipt={receipt} />
@@ -442,7 +456,8 @@ export function TownList({
       ) : (
         <p className="staff-empty">
           {!objectives.length ? '本地图没有据点' : filter === 'recruitable' && !needle
-            ? '当前没有可立即征兵的城镇' : '没有符合条件的据点'}
+            ? '当前没有可立即征兵的城镇' : filter === 'adjacent' && !needle
+              ? '己方据点邻格暂无目视敌军' : '没有符合条件的据点'}
         </p>
       )}
     </div>

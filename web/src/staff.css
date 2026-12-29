@@ -258,7 +258,7 @@ button.staff-appoint:hover,
 
 .staff-town-filters {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
 }
 
@@ -320,6 +320,23 @@ button.staff-appoint:hover,
 
 .staff-locate:hover {
   background: #f8e4af0e;
+}
+
+.staff-defense {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 9px;
+  margin-top: -4px;
+  font-size: 11px;
+  color: #adc8ae;
+}
+.staff-defense[data-empty='true'] { color: #eaca88; }
+.staff-defense b { color: #ffab91; font-weight: 600; }
+@media (max-width: 720px), (max-height: 600px) {
+  .staff-town-controls { gap: 3px; padding-top: 3px; }
+  .staff-town-filters button { min-height: 27px; }
+  .staff-towns .staff-locate { gap: 6px; padding-inline: 4px; }
 }
 
 .staff-locate:focus-visible {
