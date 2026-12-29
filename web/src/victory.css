@@ -129,6 +129,32 @@
   font-weight: 600;
 }
 .vp-settlement [role='timer'] svg { flex-shrink: 0; }
+.hold-warning {
+  color: #ffb28d;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.wide-score:has(.hold-warning) {
+  max-width: calc(100% - 20px);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+@media (max-width: 1120px) {
+  .wide-score:has(.hold-warning) {
+    top: 2px;
+    max-width: min(244px, 100% - 14px);
+    gap: 1px 4px;
+    padding: 1px 6px;
+  }
+}
+@media (max-width: 720px) {
+  .wide-score:has(.hold-warning) ~ .pause-tag,
+  .wide-score:has(.hold-warning) ~ .pause-tag + .sighting { margin-top: 40px; }
+}
+@media (max-width: 340px) and (max-height: 500px) and (orientation: portrait) {
+  .wide-score:has(.hold-warning) ~ .sighting { margin-top: 40px; }
+}
 .vp-row.vp-remaining { overflow-wrap: anywhere; }
 .wide-victory .wide-score { flex-wrap: wrap; justify-content: center; }
 .wide-victory { max-width: calc(100% - 20px); }

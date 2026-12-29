@@ -19,7 +19,7 @@ import {
   placeName,
   route,
 } from './symbols'
-import { aim, pending, pulse, ranges, type Effect } from './tactics'
+import { aim, drawMarchPreview, pending, pulse, ranges, type Effect } from './tactics'
 import { drawArmyInk, miniatureBadge } from './armyInk'
 import { MiniatureSet } from './miniatures'
 import { drawStops, operationalInk, priorityMark } from './operations'
@@ -341,6 +341,7 @@ export class MapScene {
       prev.grid !== next.grid ||
       prev.aimMode !== next.aimMode ||
       prev.plannedAt !== next.plannedAt ||
+      prev.marchPath !== next.marchPath ||
       prev.deployment !== next.deployment ||
       prev.side !== next.side ||
       prev.editing !== next.editing
@@ -545,11 +546,16 @@ export class MapScene {
       const blocked = new Set(skipped.map(item => item.at))
       for (const at of line) highlight(c, cam, at, !blocked.has(at), blocked.has(at))
     }
-    const planned = this.props.plannedAt
+    const { plannedAt: planned, marchPath } = this.props
+    let preview: number[] | undefined
     if (command && aimMode && planned != null) {
       const valid = targetAllowed(aimMode, command, scenario, units, planned)
       highlight(c, cam, planned, false, !valid)
       if (valid) aim(c, cam, planned, aimMode === 'barrage')
+      if (valid && aimMode === 'move' && marchPath?.at(-1) === planned &&
+          !orders?.drawing && !orders?.proposal && !orders?.box && !orders?.selected.length) {
+        preview = marchPath
+      }
     }
     if (
       this.hovered !== null &&
@@ -613,6 +619,7 @@ export class MapScene {
       supply = operationalInk(c, cam, state, units, side, positions, this.props.overlay, command, figures, this.supply)
       this.supply = supply
     }
+    if (command && preview) drawMarchPreview(c, cam, command.at, preview)
     if (command && !orders?.drawing) drawStops(c, cam, command)
     this.effects = this.effects.filter((effect) => now - effect.start < 900)
     for (const effect of this.effects) pulse(c, cam, effect, now)

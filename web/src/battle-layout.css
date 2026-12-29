@@ -284,3 +284,33 @@
 }
 .battle .map-frame:has([data-army-view]) > .sighting button:first-child svg { display: none; }
 .battle .map-frame:has([data-army-view]) > .sighting button:last-child { flex: none; }
+
+@media (max-width: 720px) and (orientation: landscape) {
+  /* 借道预览独占一行，防止确认按钮把落脚和补给提示挤出屏幕。 */
+  .battle .action-readback[data-passage] { flex-wrap: wrap; gap: 3px; justify-content: end; }
+  .battle .action-readback[data-passage] > span { flex: 1 0 100%; }
+}
+
+@media (max-width: 319px) and (orientation: portrait) {
+  /* 炮击计数在按钮内换行，军号仍可独立横滑，不增加军栏高度。 */
+  .battle .formation-bar:has(.fire-switch) {
+    column-gap: 2px;
+    padding-inline: 3px;
+    & .field-select { padding-inline: 2px; }
+    & .formation-slots:has(.formation-slot) { min-width: 0; }
+    & .fire-switch { display: grid; grid-template-columns: auto auto; gap: 0; padding-inline: 2px; line-height: 1.1; }
+    & .fire-switch b { grid-column: 1 / -1; text-align: center; }
+    /* 单选未入军炮兵时还要留出创建集团军的入口。 */
+    &:has(.formation-slots + .field-select) .sector-open,
+    & .formation-slots + .field-select { max-width: 39px; white-space: normal; text-wrap: balance; line-height: 1.1; }
+  }
+}
+
+@media (min-width: 320px) and (max-width: 380px), (min-width: 381px) and (max-width: 600px) and (orientation: landscape) {
+  /* 仅在军号、创建集团军和炮击开关同时出现时缩短按钮间距。 */
+  .battle .formation-bar:has(.formation-slot):has(.formation-slots + .field-select):has(.fire-switch) {
+    column-gap: 2px;
+    & :is(.field-select, .fire-switch) { padding-inline: 2px; }
+    & .formation-slots + .field-select { max-width: 39px; white-space: normal; line-height: 1.1; }
+  }
+}

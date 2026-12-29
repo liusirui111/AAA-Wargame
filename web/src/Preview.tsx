@@ -39,6 +39,7 @@ export type BoardProps = {
   center: { at?: number; seq: number; overview?: number[]; overviewArmy?: number; closeUp?: boolean } | null
   aimMode?: MapProps['aimMode']
   plannedAt?: number | null
+  marchPath?: MapProps['marchPath']
   onInspect?: (at: number | null) => void
 }
 
@@ -84,6 +85,7 @@ export function Board({
   center,
   aimMode,
   plannedAt,
+  marchPath,
   field,
   onInspect,
 }: BoardProps) {
@@ -240,6 +242,7 @@ export function Board({
         focus={focus}
         aimMode={aimMode}
         plannedAt={plannedAt}
+        marchPath={marchPath}
         onCell={onCell}
         onHover={inspect}
         onZoom={setSpacing}

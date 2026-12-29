@@ -195,6 +195,7 @@ export interface MapProps {
   field?: FieldOrders
   aimMode?: 'move' | 'barrage' | 'withdraw' | null
   plannedAt?: number | null
+  marchPath?: number[]
   scenario: Scenario
   selectedId: string | null
   side: Side

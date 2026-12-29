@@ -410,6 +410,7 @@ function App() {
               receipt={session.receipt}
               id={id}
               send={session.send}
+              previewMarch={session.previewMarch}
               signal={session.signal}
               exit={session.exit}
               notify={notify}

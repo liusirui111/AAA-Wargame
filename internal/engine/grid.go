@@ -189,34 +189,55 @@ func (u *Unit) follow(path []int) {
 	u.Path = path
 }
 
-// Order 只接受从服务端会话获得的阵营。新指令无效时保留之前的行军计划。
-func (s *State) Order(side, unitID string, target int) error {
+// 预览与正式下令共用只读寻路，只使用本方当前可见占位。
+func (s *State) orderPath(side, unitID string, target int) (*Unit, []int, error) {
 	u, err := s.commanded(side, unitID)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	if u.RegroupUntil > s.Minute {
-		return errors.New("Unit regrouping")
+		return nil, nil, errors.New("Unit regrouping")
 	}
 	var path []int
 	if target != -1 && target != u.At {
 		if u.Fighting {
-			return errors.New("Use withdrawal")
+			return nil, nil, errors.New("Use withdrawal")
 		}
 		if target < 0 || target >= len(s.Cells) {
-			return errors.New("Invalid target")
+			return nil, nil, errors.New("Invalid target")
 		}
 		if !s.passable(target) {
-			return errors.New("River crossing requires a bridge")
+			return nil, nil, errors.New("River crossing requires a bridge")
 		}
 		occupied := s.KnownOccupancy(side)
 		if j := occupied[target]; j > 0 && s.Units[j-1].Side == side {
-			return errors.New("Occupied by friendly unit")
+			return nil, nil, errors.New("Occupied by friendly unit")
 		}
 		path = s.route(u, target, occupied)
 		if path == nil {
-			return errors.New("No route")
+			return nil, nil, errors.New("No route")
 		}
+	}
+	return u, path, nil
+}
+
+// 只累计整格基础耗时，不抵扣已走进度，也不预测之后的接敌和堵路。
+func (s *State) PreviewMarch(side, unitID string, target int) (from int, path []int, minutes int, err error) {
+	u, path, err := s.orderPath(side, unitID, target)
+	if err != nil {
+		return 0, nil, 0, err
+	}
+	if path == nil {
+		path = []int{}
+	}
+	return u.At, path, s.marchTime(u, path), nil
+}
+
+// Order 只接受从服务端会话获得的阵营。新指令无效时保留之前的行军计划。
+func (s *State) Order(side, unitID string, target int) error {
+	u, path, err := s.orderPath(side, unitID, target)
+	if err != nil {
+		return err
 	}
 	if u.Stance != "" {
 		u.endStance()

@@ -6,7 +6,7 @@ import './victory.css'
 
 type ScoreProps = { state: State; board: Situation; side: Side }
 
-export function VictoryScore({ state, board, side }: ScoreProps) {
+export function VictoryScore({ state, board, side, holdNotice }: ScoreProps & { holdNotice?: React.ReactNode }) {
   const { score, falls, bases, total, cities } = board
   const { scoreTarget, timeLimit, holdMinutes } = resolveSettlement(state)
   const names = factionFor(state)
@@ -38,13 +38,13 @@ export function VictoryScore({ state, board, side }: ScoreProps) {
         {timeLimit > 0 ? (
           <span role="timer"><Hourglass size={13} />整局剩余 {Math.max(0, timeLimit - state.minute)} / {timeLimit} 战场分钟</span>
         ) : <span><Hourglass size={13} />整局不限时</span>}
-        {holdMinutes > 0 && (
+        {holdNotice || (holdMinutes > 0 && (
           <span>
             {state.holdSide
               ? names[state.holdSide] + '已连续守时 ' + state.holdMinutes + ' / ' + holdMinutes + ' 分钟'
               : '过半连续守时 ' + holdMinutes + ' 分钟'}
           </span>
-        )}
+        ))}
         {!state.victoryTarget && !holdMinutes && <span>过半守时关闭</span>}
         {!state.winner && (state.victoryTarget
           ? <span title="在「离开战场」中确认投降。联机须有对手且本方全员同意。">全歼 · 主动投降</span>

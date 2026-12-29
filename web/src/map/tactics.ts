@@ -66,6 +66,28 @@ export function aim(c: Pen, cam: Camera, at: number, barrage: boolean) {
   reticle(c, cam, at, barrage ? '#9a2f1c' : '#1a5b4d')
 }
 
+// 只描本席收到的格序。预览内外两笔都留空隙，不沿用实令的连续底线和终点箭头。
+export function drawMarchPreview(c: Pen, cam: Camera, from: number, path: readonly number[]) {
+  const track = new Path2D()
+  const start = cam.cell(from)
+  track.moveTo(start.x, start.y)
+  let previous = from
+  for (const at of path) {
+    if (!Number.isInteger(at) || at < 0 || at >= cam.cols * cam.rows || distance(previous, at, cam.cols) !== 1) return
+    const p = cam.cell(at)
+    track.lineTo(p.x, p.y)
+    previous = at
+  }
+  const width = clamp(cam.spacing / 22, 1.6, 3.2)
+  c.save()
+  c.lineCap = 'butt'
+  c.lineJoin = 'round'
+  c.setLineDash([width * 3, width * 2])
+  line(c, track, '#103f43', width + 2)
+  line(c, track, '#79f1d7', width)
+  c.restore()
+}
+
 export function pending(c: Pen, cam: Camera, unit: Unit, state: State, units: Unit[]) {
   if (!unit.stance) return
   const salvo = unit.stance === 'barrage'

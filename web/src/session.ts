@@ -3,7 +3,7 @@ import {
   currentKey, forgetSeat, keepUnknownSession, parseTicket, readSeats, rememberSeat, roomScope, seatBlock,
   ticketKey, sameTicket, writeSeatNote, type Ticket,
 } from './roomTickets'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Room, Scenario, Settlement, Side, ArmyOrder } from './types'
 
 const messages: Record<string, string> = {
@@ -200,9 +200,17 @@ function hasTeammate(room: Room, id: string) {
     room.players.some(p => p.online && p.id !== id && p.side === me.side)
 }
 
+type MarchResult = { path: number[]; minutes: number } | { error: string }
+export type MarchPreview = (unitId: string, from: number, target: number, cells: number,
+  receive: (result: MarchResult) => void) => void | (() => void)
+
 export function useRoom(notify: (s: string) => void) {
   const blocked = (ticket: Ticket) => seatBlock(ticket, location.href, desktop, window.frontServerId)
   const socket = useRef<WebSocket | null>(null)
+  // 预览独占序号和回调，不进入军令回执或编制版本表。
+  const marchSeq = useRef(0)
+  const marchPending = useRef<{ seq: number; unitId: string; from: number; target: number; cells: number;
+    receive: (result: MarchResult) => void } | null>(null)
   // 连接代次仅供本地界面区分重连，不写入战局和协议。
   const [connectionId, setConnectionId] = useState(0)
   const [room, setRoom] = useState<Room | null>(null)
@@ -311,6 +319,21 @@ export function useRoom(notify: (s: string) => void) {
     ws.onmessage = ({ data }) => {
       if (socket.current !== ws) return
       const packet = JSON.parse(data)
+      if (packet.type === 'march-preview') {
+        const job = marchPending.current
+        if (!job || packet.seq !== job.seq || packet.unitId !== job.unitId || packet.target !== job.target) return
+        const { path, minutes, error } = packet
+        if (typeof error === 'string') {
+          job.receive({ error: messages[error.toLowerCase()] ?? '无法预估路线' })
+        } else {
+          if (packet.from !== job.from || !Array.isArray(path) || !path.length || path.length > job.cells ||
+            path[path.length - 1] !== job.target || !Number.isSafeInteger(minutes) || minutes <= 0 ||
+            path.some((at: number) => !Number.isInteger(at) || at < 0 || at >= job.cells || at === job.from)) return
+          job.receive({ path, minutes })
+        }
+        marchPending.current = null
+        return
+      }
       if (packet.type === 'ack' || packet.type === 'error') {
         const apply = pendingVersions.current.get(packet.requestId)
         pendingVersions.current.delete(packet.requestId)
@@ -434,6 +457,16 @@ export function useRoom(notify: (s: string) => void) {
       socket.current = null
     }
   }, [])
+  const previewMarch = useCallback<MarchPreview>((unitId, from, target, cells, receive) => {
+    const ws = socket.current
+    if (releasing.current !== null || ws?.readyState !== WebSocket.OPEN) return
+    const seq = ++marchSeq.current
+    marchPending.current = { seq, unitId, from, target, cells, receive }
+    ws.send(JSON.stringify({ type: 'march-preview', seq, unitId, target }))
+    return () => {
+      if (marchPending.current?.seq === seq) marchPending.current = null
+    }
+  }, [])
   const send: SendCommand = (command, applied) => {
     if (releasing.current !== null || socket.current?.readyState !== WebSocket.OPEN) return
     if (command.type === 'speed') {
@@ -451,6 +484,7 @@ export function useRoom(notify: (s: string) => void) {
     id,
     connection,
     connectionId: connection === 'online' ? connectionId : null,
+    previewMarch: connection === 'online' ? previewMarch : undefined,
     connect,
     ticket: latest?.ticket,
     latestKey: latest?.rowKey,

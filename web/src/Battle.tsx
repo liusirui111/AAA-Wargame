@@ -42,7 +42,7 @@ import { useTeamPing } from './TeamPing'
 import type { TeamSignal } from './session'
 import { Brand, Modal, SoundSwitch, clock, day, coords, kinds, grounds } from './common'
 import StrategyMap from './StrategyMap'
-import { factionFor, goalSummary, resolveSettlement, sectorFor, sectorsFor, situation } from './victory'
+import { factionFor, goalSummary, opposing, resolveSettlement, sectorFor, sectorsFor, situation } from './victory'
 import { StrategyButton, SurrenderDialog, VictoryPanel, VictoryScore, VoteBanner, surrenderStatus } from './VictoryPanel'
 import type { Kind, Room, Unit, Side } from './types'
 import { CommandStrip, status, useOrders } from './Orders'
@@ -62,6 +62,7 @@ interface Props {
   receipt: Receipt | null
   id: string
   send: (cmd: Command) => void
+  previewMarch?: import('./session').MarchPreview
   exit: (leave: boolean) => void
   manual: () => void
   notify: (s: string) => void
@@ -118,7 +119,7 @@ export default function Battle(props: Props) {
   return <BattleSession key={scope} {...props} side={side} />
 }
 
-function BattleSession({ room, id, side, send, exit, notify, manual, receipt, signal }: Props & { side: Side }) {
+function BattleSession({ room, id, side, send, previewMarch, exit, notify, manual, receipt, signal }: Props & { side: Side }) {
   const { state, speed, players, hostId, solo, code } = room
   const { cells, units, minute, holdSide, holdMinutes, winner } = state
   const isHost = hostId === id
@@ -128,7 +129,7 @@ function BattleSession({ room, id, side, send, exit, notify, manual, receipt, si
   const factions = factionFor(state)
   const ballot = surrenderStatus(room, side, id)
   const voting = receipt?.order.type === 'surrender' && receipt.status === 'awaiting'
-  const orders = useOrders(room, side, send, notify)
+  const orders = useOrders(room, side, send, notify, previewMarch)
   const [replay, setReplay] = useState(false)
   const [alert, setAlert] = useState<{ at: number; text: string } | null>(null)
   const frames = useChronicle(room, side)
@@ -251,6 +252,18 @@ function BattleSession({ room, id, side, send, exit, notify, manual, receipt, si
   const goals = board.cities
   const blue = goals.filter((c) => c.owner === 'blue').length
   const red = goals.filter((c) => c.owner === 'red').length
+  // 按战场快照核对过半与剩余整分钟，暂停不走表，易手立即撤下。
+  const enemy = opposing(side)
+  const holdRemaining = requiredHold - holdMinutes
+  const holdWarning = !winner && holdSide === enemy && (enemy === 'red' ? red : blue) * 2 > goals.length &&
+    holdRemaining > 0 && holdRemaining <= Math.floor(requiredHold / 10)
+    ? '敌方再守过半据点 ' + holdRemaining + ' 战场分钟达标'
+    : ''
+  const holdNotice = holdWarning && (
+    <strong className="hold-warning" title={factions[enemy] + '已连续控制 ' + holdMinutes + ' / ' + requiredHold + ' 分钟'}>
+      {holdWarning}
+    </strong>
+  )
   const events = [...(state.events ?? [])].reverse()
   const reportSubject = orders.own && tab === 'events' ? sel : undefined
   const subjectKey = reportSubject ? JSON.stringify([room.code, id, side, reportSubject.id]) : null
@@ -292,6 +305,7 @@ function BattleSession({ room, id, side, send, exit, notify, manual, receipt, si
   const picking = !!rally.draft && !winner
   const ping = useTeamPing(signal, !!(winner || inAction || picking || modal || replay), focus)
   const mapPicking = picking || ping.active
+  const marchPath = mapPicking || replay || winner ? undefined : orders.march?.path
   const strategyBlocked = !!(hq.draft || f.drawing || mapPicking)
   const recruit = (at: number, kind: Kind = 'infantry') =>
     send({ type: 'tactic', unitId: 'town', action: kind === 'infantry' ? 'recruit' : `recruit-${kind}`, target: at })
@@ -680,7 +694,8 @@ function BattleSession({ room, id, side, send, exit, notify, manual, receipt, si
               onCell={onCell}
               center={center}
               aimMode={mapPicking ? 'move' : orders.mode}
-              plannedAt={mapPicking ? null : orders.target}
+              plannedAt={mapPicking ? null : orders.crossing ? orders.exit?.at ?? null : orders.target}
+              marchPath={marchPath}
               field={winner || mapPicking ? undefined : { ...f.field, proposal: hq.draft }}
             />
             {!clean && expanded && weighted && (
@@ -699,7 +714,7 @@ function BattleSession({ room, id, side, send, exit, notify, manual, receipt, si
               <button
                 type="button"
                 className="wide-score"
-                aria-label="展开据点战况"
+                aria-label={holdWarning ? '展开据点战况，' + holdWarning : '展开据点战况'}
                 title="展开战况 · F8"
                 onClick={() => setWide(false)}
               >
@@ -709,11 +724,11 @@ function BattleSession({ room, id, side, send, exit, notify, manual, receipt, si
                 <span>/ {goals.length} /</span>
                 <b>{red}</b>
                 <span>{deadline}</span>
-                {!!requiredHold && (
+                {holdNotice || (!!requiredHold && (
                   <small>
                     {holdSide ? factions[holdSide] + ' ' + holdMinutes + '/' : '过半守时 '}{requiredHold} 分钟
                   </small>
-                )}
+                ))}
               </button>
             )}
             {hq.draft && (
@@ -802,7 +817,7 @@ function BattleSession({ room, id, side, send, exit, notify, manual, receipt, si
             !expanded && <VictoryPanel state={state} board={board} side={side} open={openStrategy} blocked={strategyBlocked} />
           ) : state.settlement ? (
             <section className="victory vp-panel" aria-label="据点战况">
-              <VictoryScore state={state} board={board} side={side} />
+              <VictoryScore state={state} board={board} side={side} holdNotice={!expanded && holdNotice} />
             </section>
           ) : (
             <section className="victory">
@@ -818,9 +833,9 @@ function BattleSession({ room, id, side, send, exit, notify, manual, receipt, si
                 <i style={{ width: (100 * red) / goals.length + '%' }} />
               </div>
               <div className="hold">
-                {holdSide
+                {(!expanded && holdNotice) || (holdSide
                   ? factions[holdSide] + '已连续控制 ' + holdMinutes + ' / ' + requiredHold + ' 分钟'
-                  : '连续控制 ' + (Math.floor(goals.length / 2) + 1) + ' 处据点 ' + requiredHold + ' 分钟即可获胜'}
+                  : '连续控制 ' + (Math.floor(goals.length / 2) + 1) + ' 处据点 ' + requiredHold + ' 分钟即可获胜')}
                 <div className="vp-settlement">整局不限时 · 全歼取胜</div>
               </div>
             </section>

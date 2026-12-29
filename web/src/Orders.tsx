@@ -1,7 +1,7 @@
 import { OfficerBar, RecruitCheck } from './Staff'
 import { createPortal } from 'react-dom'
 import { Reinforcement } from './Reinforcement'
-import { useContext, useEffect, useRef, useState, type ButtonHTMLAttributes } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes } from 'react'
 import { SupplyConnection, SupplyLabel } from './SupplyLabel'
 import {
   Binoculars,
@@ -92,7 +92,7 @@ function automaticStatus(s: State, gun: Unit) {
     return '自动炮击 · 目标已由友军瞄准'
   return '自动炮击 · 发现可用目标，等待校射'
 }
-export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m: string) => void) {
+export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m: string) => void, previewMarch?: import('./session').MarchPreview) {
   const { state: s } = room
   const [selection, setSelection] = useState<{ token: object; version?: number }>()
   const selectedRevision = selection?.version
@@ -295,6 +295,23 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
       else if (typeof passage === 'string') invalid = passage
     } else if (occupied?.side === side) invalid = occupied.id === sel?.id ? '请选择其他格作为终点' : friendlyEnd
   }
+  // 每次左键选点、换兵、移格和重连都换令牌，旧回包在新帧渲染时立即失效。
+  const connection = useContext(SupplyConnection)
+  const marchId = mode === 'move' && own && !invalid && !crossing && !sel.routed &&
+    (sel.regroupUntil ?? 0) <= s.minute && !s.winner ? sel.id : undefined
+  const from = sel?.at
+  const token = useMemo(() => ({}), [room.code, side, connection, marchId, from, aimed, previewMarch])
+  const [estimate, setEstimate] = useState<{ token: object; path?: number[]; text: string }>()
+  useEffect(() => {
+    if (!previewMarch || !marchId || from === undefined || target === null) return
+    return previewMarch(marchId, from, target, s.cells.length, result => {
+      setEstimate('error' in result ? { token, text: result.error } : {
+        token, path: result.path,
+        text: '按已知情况估算 ' + result.path.length + ' 格 · 整格基础 ' + result.minutes + ' 分钟（未扣进度）',
+      })
+    })
+  }, [token, previewMarch, marchId, from, target, s.cells.length])
+  const march = estimate?.token === token ? estimate : undefined
   const risk = mode === 'barrage' && own && target !== null && !invalid
     ? barrageRisk(s, side, target) : null
   const [review, setReview] = useState<{ aim: typeof aimed; key: string } | null>(null)
@@ -322,7 +339,7 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
     if (k === 'm' && !s.victoryTarget) aim('move')
     if (k === 'enter') confirm()
   }
-  return { sel, selectedRevision, own, choose, mode, aim, reset, confirm, risk, reviewed, special, command, stop, stopSource, target, range, invalid, crossing, exit, onCell, key }
+  return { sel, march, selectedRevision, own, choose, mode, aim, reset, confirm, risk, reviewed, special, command, stop, stopSource, target, range, invalid, crossing, exit, onCell, key }
 }
 type Orders = ReturnType<typeof useOrders>
 
@@ -421,6 +438,12 @@ function marchTime(s: State, duration: number) {
   const arrival = s.minute + duration
   const date = day(arrival, s.theater)
   return (date === day(s.minute, s.theater) ? '' : date + ' ') + clock(arrival)
+}
+
+// 本段包含友军格和落脚格，只提示移动消耗，不预估途中补给恢复或战斗损耗。
+function passageCost(count: number, supply: number) {
+  const cost = count + 1
+  return '落脚扣补给 ' + cost + (supply < cost ? '（不足扣至 0，仍可行军）' : '')
 }
 
 function MarchStops({ s, stops, arrival, estimate, focus }: {
@@ -635,8 +658,9 @@ export function CommandStrip({
         (o.exit
           ? '跨越 ' + o.exit.count + ' 支友军 · 落脚 ' + place(s, o.exit.at) +
             (s.cells[o.exit.at].name ? ' ' + coords(o.exit.at, s.width) : '') +
+            ' · ' + passageCost(o.exit.count, u.supply) +
             (s.visible?.[o.exit.at] === false ? ' · 视野外，按已知敌情预计' : '')
-          : place(s, target) + ' · ' + o.range + ' 格' + (s.visible?.[target] === false ? ' · 视野外' : '') +
+          : place(s, target) + ' · ' + (o.march?.text ?? (o.range + ' 格')) + (s.visible?.[target] === false ? ' · 视野外' : '') +
             (mode === 'withdraw' ? ' · 途中仍会受击' : '') +
             (mode === 'barrage' && u.autoAim ? ' · 改瞄不重复消耗补给' : ''))
     : r?.status === 'rejected' || r?.status === 'awaiting'
@@ -701,7 +725,7 @@ export function CommandStrip({
           <MarchStops key={u.id} s={s} stops={[end, ...(u.waypoints ?? []).slice(0, 6)]}
             focus={focus} arrival={arrival}
             estimate={legHint || (landing?.at !== undefined
-              ? '借道友军 ' + landing.count + ' 格 · 预计 ' + marchTime(s, march.remaining) +
+              ? '借道 ' + landing.count + ' 格 · ' + passageCost(landing.count, u.supply) + ' · 预计 ' + marchTime(s, march.remaining) +
                 ' 落脚 ' + place(s, landing.at) + '（余 ' + march.remaining + ' 分）'
               : kinds[u.kind] + ' · 下一格' + grounds[march.terrain] + (march.road ? '沿路' : '') +
                 ' · ' + march.duration + ' 分钟，余 ' + march.remaining + ' 分')} />
@@ -773,6 +797,7 @@ export function CommandStrip({
         <div
           className={'action-readback ' + (o.invalid || (!mode && r?.status === 'rejected') ? 'rejected' : '')}
           role="status"
+          data-passage={o.exit ? true : undefined}
           data-barrage-risk={!!o.risk}
         >
           <span>

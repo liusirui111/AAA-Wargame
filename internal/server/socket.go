@@ -359,7 +359,15 @@ func (s *Server) readLoop(c *client) (leftID requestID) {
 			continue
 		}
 		var req command
-		if err := json.Unmarshal(data, &req); err != nil {
+		decodeErr := json.Unmarshal(data, &req)
+		// 预览独立应答，不进入军令、回执或广播流程。
+		if req.Type == "march-preview" {
+			if !r.sendMarchPreview(c, data) {
+				return
+			}
+			continue
+		}
+		if decodeErr != nil {
 			c.respond(req.receiptID(), "invalid request")
 			continue
 		}
