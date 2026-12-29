@@ -576,3 +576,15 @@ button.staff-appoint:hover,
     margin: 0;
   }
 }
+
+.readout-name .recruit-check { flex:none; color:#e3cc9c; font-size:12px; white-space:nowrap; padding:3px; border-bottom:1px dotted currentColor }
+.recruit-times { font-size:13px; color:#d6ddcf; line-height:1.5 }
+.recruit-times p { margin:7px 0; font-size:12px }
+.recruit-times > div { max-height:48dvh; overflow:auto }
+.recruit-times table { width:100%; table-layout:fixed; border-spacing:0; font-variant-numeric:tabular-nums }
+.recruit-times :is(th,td) { text-align:right; padding:5px 2px; border-bottom:1px solid #b7a57438; overflow-wrap:anywhere }
+.recruit-times th:first-child { text-align:left; width:32% }
+.recruit-times thead th { position:sticky; top:0; background:#182e26 }
+.recruit-times :is(strong,thead,td:last-child) { color:#efd399 }
+.recruit-times small { display:block; color:#b7bfad }
+@media(max-width:440px) { .recruit-times table { font-size:12px } }

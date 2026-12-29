@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { recruitEstimates } from './map/recruitEstimate'
+import { useRef, useState } from 'react'
 import { Building2, ChevronRight, Flag, Medal, Package, Search, Shield, Swords, X } from 'lucide-react'
 import { coords, grounds, Modal } from './common'
 import type { Army, Cell, Kind, Side, State, Unit } from './types'
@@ -470,5 +472,58 @@ export function TownList({
         </p>
       )}
     </div>
+  )
+}
+
+// 打开时固定目标格，选中部队继续移动时不改变本次比较的目的地。
+export function RecruitCheck({ state, side, at }: { state: State; side: Side; at: number }) {
+  const [target, setTarget] = useState<number | null>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  function close() {
+    setTarget(null)
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body && !document.querySelector('dialog[open]')) {
+        trigger.current?.focus({ preventScroll: true })
+      }
+    })
+  }
+  return <>
+    <button ref={trigger} type="button" className="recruit-check" aria-haspopup="dialog"
+      onKeyDown={e => { if (e.code === 'Space') e.stopPropagation() }}
+      title="以本部当前所在格为目标，比较各城新兵增援耗时" onClick={() => setTarget(at)}>增援试算</button>
+    {target !== null && createPortal(
+      <Modal title="增援试算" close={close}>
+        <RecruitTimes state={state} side={side} target={target} />
+      </Modal>, document.body)}
+  </>
+}
+
+function RecruitTimes({ state, side, target }: { state: State; side: Side; target: number }) {
+  const { status } = musterStatus(state, side)
+  const plan = recruitEstimates(state, side, target, branches, status)
+  const reasons = {
+    'invalid-target': '目标格无效',
+    'water-target': '水域不能作为增援目标',
+    'no-recruits': status(target, false).recruitBlocked || '暂无可立即征兵的己方城镇',
+    unreachable: '可征城镇均无陆路通达目标格',
+  }
+  return (
+    <section className="recruit-times">
+      <strong>目标格 · {state.cells[target]?.name} {coords(target, state.width)}</strong>
+      <p>按现在开训、在城内完成部署估算。仅比较地形行军，不含部署等待、拥堵和交战。不会征兵或修改集结点。</p>
+      {plan.reason ? <p role="status">{reasons[plan.reason]}</p> :
+        <div tabIndex={0} role="region" aria-label="增援用时排名">
+          <table>
+            <thead><tr><th>可征城市</th><th>兵种</th><th>训练</th><th>行军</th><th>总分钟</th></tr></thead>
+            <tbody>{plan.estimates.map(row =>
+              <tr key={row.at + row.kind}>
+                <th scope="row">{cityName(state.cells[row.at], row.at)}<small>{coords(row.at, state.width)}</small></th>
+                <td>{branches.find(b => b.kind === row.kind)!.label}</td>
+                <td>{row.training}</td><td>{row.march}</td><td>{row.total}</td>
+              </tr>)}</tbody>
+          </table>
+        </div>}
+      {!!plan.unreachable.length && <p>无陆路 · {plan.unreachable.map(i => cityName(state.cells[i], i)).join('、')}</p>}
+    </section>
   )
 }

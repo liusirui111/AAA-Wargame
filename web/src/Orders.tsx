@@ -1,4 +1,4 @@
-import { OfficerBar } from './Staff'
+import { OfficerBar, RecruitCheck } from './Staff'
 import { Reinforcement } from './Reinforcement'
 import { useEffect, useState } from 'react'
 import {
@@ -542,6 +542,7 @@ export function CommandStrip({
             o.choose(v)
             focus(v.at)
           }} />
+          {!mode && !s.winner && <RecruitCheck key={u.id} state={s} side={side} at={u.at} />}
           {fold && <button className="fold-orders" onClick={fold} title="保留选择，收起命令" aria-label="收起命令">收起</button>}
           <button className="deselect" aria-label="取消选中" onClick={() => o.choose()}>
             <X size={16} />

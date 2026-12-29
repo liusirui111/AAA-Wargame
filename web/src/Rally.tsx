@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { coords, grounds, kinds } from './common'
 import { currentBatch, rallyOrder, sharedRallyCount, type Batch, type RallyDraft } from './map/rally'
 import type { Command, Receipt } from './session'
@@ -8,10 +8,12 @@ import './rally.css'
 export function useRally(state: State, side: Side, receipt: Receipt | null, blocked: boolean,
   send: (cmd: Command) => void, notify: (message: string) => void, resetPreview: () => void) {
   const [draft, setDraft] = useState<RallyDraft | null>(null)
+  const trigger = useRef<HTMLButtonElement | null>(null)
   const disabled = blocked || !!state.winner || receipt?.status === 'awaiting'
   const valid = !draft || currentBatch(state, side, draft.batch)
   useEffect(() => {
     if (!valid) {
+      trigger.current = null
       setDraft(null)
       if (!state.winner) notify('城镇、批次或集结点已变更，已退出选择')
     }
@@ -20,8 +22,19 @@ export function useRally(state: State, side: Side, receipt: Receipt | null, bloc
     const cell = state.cells[at]
     return (cell.name || grounds[cell.terrain]) + ' ' + coords(at, state.width)
   }
-  function begin(batch: Batch, clear: boolean) {
+  useEffect(() => {
+    if (draft) return
+    const button = trigger.current
+    trigger.current = null
+    // 仅在主动取消后恢复仍可用的原入口，保留玩家已移走的焦点。
+    if (button?.isConnected && !button.disabled && button.getClientRects().length &&
+        document.activeElement === document.body && !document.querySelector('dialog[open]')) {
+      button.focus({ preventScroll: true })
+    }
+  }, [draft])
+  function begin(batch: Batch, clear: boolean, button: HTMLButtonElement) {
     if (!disabled && currentBatch(state, side, batch)) {
+      trigger.current = button
       resetPreview()
       setDraft({ batch: { ...batch }, clear, point: null })
     }
@@ -34,6 +47,7 @@ export function useRally(state: State, side: Side, receipt: Receipt | null, bloc
   const order = draft && rallyOrder(state, side, draft)
   function confirm() {
     if (!disabled && order) {
+      trigger.current = null
       send(order)
       cancel()
     }
@@ -49,12 +63,12 @@ export function RallyActions({ batch, rally }: { batch: Batch; rally: RallyContr
   const matching = order?.type === 'tactic' && (order.action === 'set-rally' || order.action === 'clear-rally') &&
     order.target === batch.at && order.trainingUntil === batch.until
   const assigned = batch.rallyAt !== undefined
-  return <div className="rally-actions">
+  return <div className="rally-actions" onKeyDown={e => { if (e.repeat && e.key === 'Enter') e.preventDefault() }}>
     {batch.rallyAt !== undefined && <span>本批集结 · {label(batch.rallyAt)}</span>}
-    <button type="button" disabled={disabled} onClick={() => begin(batch, false)}>
+    <button type="button" disabled={disabled} onClick={e => begin(batch, false, e.currentTarget)}>
       {assigned ? '修改集结点' : '设置集结点'}
     </button>
-    {assigned && <button type="button" disabled={disabled} onClick={() => begin(batch, true)}>清除集结点</button>}
+    {assigned && <button type="button" disabled={disabled} onClick={e => begin(batch, true, e.currentTarget)}>清除集结点</button>}
     {matching && receipt && <span role="status">{receipt.status === 'accepted' ? '本批集结指令已确认' : receipt.message}</span>}
   </div>
 }
@@ -72,7 +86,7 @@ export function RallyBar({ rally }: { rally: RallyControl }) {
       {rally.shared > 0 && <span className="rally-overlap">另有 {rally.shared} 批己方增援已选此集结点</span>}
       <small>{clear ? '清除后本批部署时原地待命。' : '部署后按普通行军规则出发。目标被占或无路时原地待命。'}右键或 Esc 取消。</small>
     </div>
-    <button type="button" onClick={cancel}>取消</button>
+    <button type="button" autoFocus onKeyDown={e => { if (e.repeat && e.key === 'Enter') e.preventDefault() }} onClick={cancel}>取消</button>
     <button type="button" disabled={!order || disabled} onClick={confirm}>{clear ? '确认清除' : '确认集结点'}</button>
   </section>
 }
