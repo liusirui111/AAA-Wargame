@@ -17,7 +17,7 @@ import {
   Truck,
 } from 'lucide-react'
 import MapView from './map/MapView'
-import { MarchHint } from './MarchHint'
+import { avoidPins, MarchHint } from './MarchHint'
 import { CombatBubbleLayer } from './Engagements'
 import type { CombatPin } from './map/combatSites'
 import MiniMap, { type ViewportBounds } from './MiniMap'
@@ -234,7 +234,7 @@ export function Board({
           locate={at => setFocus(last => ({ action: 'locate', at, closeUp: true, seq: (last?.seq ?? 0) + 1 }))} />
       )}
       {hoveredCell && hovered !== null && (
-        <div className="preview-hover">
+        <div ref={avoidPins} className="preview-hover">
           <span>{hoveredCell.name || `地块 ${coords(hovered, map.width)}`}</span>
           <small>
             {hoveredCell.sea ? '海面' : grounds[hoveredCell.terrain]}

@@ -1,9 +1,10 @@
 import { createPortal } from 'react-dom'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Archive } from 'lucide-react'
 import { Modal } from '../common'
 import type { Scenario } from '../types'
 import { deleteDraft, type Draft, newSlot, readDrafts, saveDraft } from './localDraft'
+import { readiness } from './model'
 import './local-drafts.css'
 
 type Props = { scenario: Scenario; restore: (s: Scenario) => void; notify: (text: string) => void }
@@ -27,6 +28,9 @@ export default function LocalDrafts({ scenario, restore, notify }: Props) {
     try { show(readDrafts(localStorage)) }
     catch { fail('无法刷新草稿列表，请检查存储权限。') }
   }
+  const rows = useMemo(() => list?.drafts.map(d => ({
+    ...d, problem: readiness(d.scenario).problem,
+  })), [list])
   function fail(message: string) {
     setProblem(message)
     notify(message)
@@ -71,8 +75,9 @@ export default function LocalDrafts({ scenario, restore, notify }: Props) {
         <button onClick={() => { if (save()) open() }}>保存当前草稿</button>
         {list.damaged > 0 && <p role="status">已跳过 {list.damaged} 份无效草稿。</p>}
         {!list.drafts.length && <p>本机暂无可恢复草稿。</p>}
-        {list.drafts.map(d => <div key={d.key} className="draft-row">
+        {rows?.map(d => <div key={d.key} className="draft-row">
           <div><strong>{d.scenario.name}</strong>
+            <div>{d.problem ? '未完成 · ' + d.problem : '可玩'}</div>
             <time>{new Date(d.saved).toLocaleString('zh-CN', {hour12:false})} · {d.scenario.width} × {d.scenario.height} · 编号 {d.key.slice(-8)}</time>
           </div>
           <button onClick={() => {

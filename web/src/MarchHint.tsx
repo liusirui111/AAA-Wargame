@@ -43,20 +43,35 @@ function freeEdge(box: DOMRect, frame: DOMRect, obstacles: DOMRect[]) {
 }
 
 // 挂载时订阅尺寸和气泡坐标变化，战场时钟刷新时不重新量取布局。
-function avoidPins(hint: HTMLElement | null) {
-  const card = hint?.closest<HTMLElement>('.preview-hover')
+export function avoidPins(card: HTMLDivElement | null) {
+  let hint: HTMLElement | null = null
   const host = card?.closest('.map-frame')
   const pins = host?.querySelector('.combat-pins')
-  if (!hint || !card || !host || !pins) return
-  const help = host.querySelector<HTMLElement>('.preview-mini-hint')
+  if (!card || !host || !pins) return
+  let help: HTMLElement | null = null
   let dx = 0, dy = 0, hx = 0, hy = 0
   const reset = () => {
     dx = dy = hx = hy = 0
-    card.style.translate = hint.style.translate = ''
-    card.style.visibility = hint.style.visibility = ''
+    card.style.translate = ''
+    card.style.visibility = ''
+    if (hint) hint.style.translate = hint.style.visibility = ''
     if (help) help.style.visibility = ''
   }
   const place = () => {
+    // 地块卡片在取消选兵时可以继续存在，只更新其子元素的订阅。
+    const current = card.querySelector<HTMLElement>('.march-hint')
+    if (current !== hint) {
+      if (hint) resize.unobserve(hint)
+      hint = current
+      hx = hy = 0
+      if (hint) resize.observe(hint)
+    }
+    const labelNode = host.querySelector<HTMLElement>('.preview-mini-hint')
+    if (labelNode !== help) {
+      if (help) resize.unobserve(help)
+      help = labelNode
+      if (help) resize.observe(help)
+    }
     if (!pins.childElementCount) return reset()
     const frame = host.getBoundingClientRect()
     const bubbles = Array.from(pins.querySelectorAll('.combat-pin'), el => el.getBoundingClientRect()).filter(b => b.width && b.height)
@@ -75,7 +90,7 @@ function avoidPins(hint: HTMLElement | null) {
     original.x -= dx
     original.y -= dy
     const next = freeEdge(original, frame, obstacles)
-    const before = getComputedStyle(hint).position === 'absolute' ? hint.getBoundingClientRect() : null
+    const before = hint && getComputedStyle(hint).position === 'absolute' ? hint.getBoundingClientRect() : null
     if (help) help.style.visibility = hideLabel ? 'hidden' : ''
     // 空间不足时隐去提示并保留尺寸，气泡移走后可自动恢复。
     if (!next) {
@@ -93,16 +108,16 @@ function avoidPins(hint: HTMLElement | null) {
     hx = before && after ? after.x - before.x - dx : 0
     hy = before && after ? after.y - before.y - dy : 0
     card.style.translate = dx || dy ? `${dx}px ${dy}px` : ''
-    hint.style.translate = hx || hy ? `${hx}px ${hy}px` : ''
-    hint.style.visibility = before && !after ? 'hidden' : ''
+    if (hint) hint.style.translate = hx || hy ? `${hx}px ${hy}px` : ''
+    if (hint) hint.style.visibility = before && !after ? 'hidden' : ''
     card.style.visibility = ''
   }
   const resize = new ResizeObserver(place)
-  for (const el of [host, card, hint, ...host.querySelectorAll('.preview-tools, .preview-map-dock')]) resize.observe(el)
-  if (help) resize.observe(help)
+  for (const el of [host, card, ...host.querySelectorAll('.preview-tools, .preview-map-dock')]) resize.observe(el)
   const changes = new MutationObserver(place)
   changes.observe(pins, { childList: true, subtree: true, attributeFilter: ['style'] })
   changes.observe(host, { childList: true })
+  changes.observe(card, { childList: true })
   return () => {
     changes.disconnect()
     resize.disconnect()
@@ -120,7 +135,7 @@ export function MarchHint({ state, side, selectedId, at }: Props) {
   const from = state.cells[unit.at]
   const road = from.road && to.road ? '连续道路' : from.road ? '仅起点有路' : to.road ? '仅终点有路' : '无道路'
   return (
-    <small ref={avoidPins} className="march-hint">
+    <small className="march-hint">
       地形参考 · {road}
       <br />
       {(['infantry', 'cavalry', 'artillery'] as const).map((kind) => (
