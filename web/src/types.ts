@@ -111,6 +111,7 @@ export type ArmyOrder = {
     | 'doctrine-careful'
     | 'pause'
     | 'resume'
+    | 'return-unit'
     | 'clear'
   unitIds?: string[]
   line?: number[]

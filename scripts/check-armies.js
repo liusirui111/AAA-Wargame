@@ -115,8 +115,8 @@ async (page) => {
     await member.click()
     await button('停止行军').click()
     await shortcut('1')
-    await click('归队 1')
-    await button('归队 1').waitFor({ state: 'hidden' })
+    await click('全军归队 1')
+    await button('全军归队 1').waitFor({ state: 'hidden' })
     await click('8倍速')
     await shortcut('f')
     await drag([

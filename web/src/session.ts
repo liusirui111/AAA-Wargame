@@ -34,6 +34,7 @@ const messages: Record<string, string> = {
   'focus target unavailable': '集火需要本军射程内的目视敌军',
   'plan is paused': '先恢复计划才能进入下一阶段',
   'unit regrouping': '部队正在重整，目前只能撤往相邻空格',
+  'unit withdrawing': '部队正在撤离，请在撤离结束后再归队',
   'no queued waypoint': '当前没有后续途经点',
   'no passage exit': '沿该方向无法落脚，请换方向或选择其他空格',
   'select adjacent friendly unit': '请选择相邻友军跨越，或直接点选后方空格',

@@ -81,6 +81,21 @@ export function useFormation(
     })
   }
   const isBatch = group.length > 0
+  const member = !active && !isBatch && single.own ? single.sel : undefined
+  const home = member && owner(member.id)
+  const manualMember = member && home?.manual?.includes(member.id) ? member : undefined
+  const returnBlock = receipt?.status === 'awaiting' ? '等待回执'
+    : drawing || box ? '请结束绘制或框选'
+    : home?.mode === 'idle' ? '本军暂无计划'
+    : manualMember?.routed ? '溃退中'
+    : manualMember?.stance === 'withdraw' ? '撤离中'
+    : (manualMember?.regroupUntil ?? 0) > s.minute ? '重整中'
+    : ''
+  function returnMember() {
+    if (!manualMember || !home || returnBlock || s.winner) return
+    single.reset()
+    order({ type: 'army', action: 'return-unit', armyId: home.id, unitIds: [manualMember.id] })
+  }
   const engaged = !!(isBatch || drawing)
   const canIssue = ids.length > 0 && !!(active || available)
   function clear() {
@@ -239,6 +254,11 @@ export function useFormation(
     pending.current = null
     if (receipt.status === 'rejected') return
     const cmd = receipt.order
+    // 单支归队不切换为整军选择，也不影响其他成员的手动命令。
+    if (cmd.action === 'return-unit') {
+      notify('本部归队已确认')
+      return
+    }
     // 战区军令使用战区编号，不按同号集团军查找或切换当前选择。
     if (cmd.action.startsWith('sector-')) return
     if (cmd.action === 'fire-on' || cmd.action === 'fire-off') return
@@ -370,6 +390,9 @@ export function useFormation(
     engaged,
     owner,
     isBatch,
+    manualMember,
+    returnBlock,
+    returnMember,
     canIssue,
     busy,
     available,

@@ -234,6 +234,10 @@ func (r *room) command(c *client, req command) (bool, string) {
 func (r *room) issue(side string, req command) string {
 	var err error
 	if req.Type == "army" {
+		// 单支归队只通过成员列表指定部队，不能混入单兵命令或将领参数。
+		if req.Action == "return-unit" && (req.UnitID != "" || req.Target != nil || req.Speed != nil || req.General != nil) {
+			return "Invalid army order"
+		}
 		order := engine.ArmyOrder{ArmyID: req.ArmyID, Action: req.Action, UnitIDs: req.UnitIDs}
 		if req.General != nil {
 			order.General = *req.General

@@ -808,3 +808,28 @@ body:has(.formation-dock) .toast {
   .formation-dock[data-compact=false] .formation-toggle { position: absolute; right: 8px; top: 4px }
   .formation-dock[data-compact=false]:has(.formation-toggle) .formation-head { padding-right: 54px }
 }
+.formation-bar .return-member {
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-height: 32px;
+  padding: 2px 7px;
+  border-left: 2px solid #d7b875;
+  background: #35473a;
+  color: var(--gold-hi);
+  line-height: 1.2;
+}
+.return-member small { font-size: 10px; color: #dae1d2; }
+.return-member:enabled:hover { background: #495e48; }
+.return-member:disabled { opacity: .75; }
+@media (max-width: 720px) and (max-height: 650px) and (orientation: portrait) {
+  .battle[data-clean=false] .war-table:has(.return-member) { overflow-y: auto; }
+  .battle[data-clean=false] .command-field:has(.return-member) { flex: 1 0 auto; }
+  .battle[data-clean=false] .command-field:has(.return-member) .map-frame { min-height: 158px; }
+}
+@media (max-width: 840px) {
+  .formation-bar:has(.return-member) { flex-wrap: wrap; gap: 4px; }
+  .formation-bar:has(.return-member) .formation-slots { order: 2; flex: 1 1 130px; }
+  .formation-bar:has(.return-member) .fire-switch { order: 3; }
+}

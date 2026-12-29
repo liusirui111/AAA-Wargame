@@ -42,6 +42,7 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
   const [overview, showOverview] = useState(false)
   const pool = f.own
   const unit = f.ids.length === 1 ? f.owner(f.ids[0]) : null
+  const returnHint = '停止本部手动行军，恢复集团军自动指挥。' + (unit?.paused ? '本军仍暂停，恢复计划后执行。' : '其他部队不变。')
   const guns = f.guns.length
   const all = f.autoCount === guns
   const scope = f.fireScope + '自动炮击'
@@ -84,6 +85,14 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
         >
           <ListChecks size={15} />
           一键按战区编组
+        </button>
+      )}
+      {unit && f.manualMember && (
+        <button type="button" className="return-member" aria-label="本部归队"
+          disabled={!!f.returnBlock} onClick={f.returnMember}
+          aria-description={f.returnBlock || returnHint} title={f.returnBlock || returnHint}>
+          本部归队
+          <small>{f.returnBlock || (unit.paused ? '停手动行军 · 全军仍暂停' : '停手动行军 · 恢复自动指挥')}</small>
         </button>
       )}
       <div className="formation-slots">
@@ -521,7 +530,7 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
           {a && (
             <button disabled={!plan || f.busy} title="S" onClick={() => f.issue(a.paused ? 'resume' : 'pause')}>
               {a.paused ? <Play /> : <CirclePause />}
-              {a.paused ? '恢复计划' : '暂停计划'}
+              {a.paused ? (manual ? '恢复并全军归队' : '恢复计划') : '暂停计划'}
             </button>
           )}
           {a && (
@@ -549,7 +558,7 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
           {f.drawing ? (
             <button onClick={f.cancel}>取消</button>
           ) : a && !a.paused && manual > 0 ? (
-            <button onClick={() => f.issue('resume')}>归队 {manual}</button>
+            <button disabled={f.busy} onClick={() => f.issue('resume')}>全军归队 {manual}</button>
           ) : null}
         </div>
       </div>

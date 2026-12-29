@@ -46,6 +46,27 @@ func (s *State) checkArmyOrder(side string, a *Army, cmd ArmyOrder) error {
 		return errors.New("Invalid army order")
 	}
 	switch cmd.Action {
+	case "return-unit":
+		if a == nil {
+			return errors.New("Army not found")
+		}
+		if a.Mode == "idle" {
+			return errors.New("No active plan")
+		}
+		if len(cmd.UnitIDs) != 1 || !slices.Contains(a.Members, cmd.UnitIDs[0]) || !slices.Contains(a.Manual, cmd.UnitIDs[0]) {
+			return errors.New("Invalid army members")
+		}
+		u, err := s.commanded(side, cmd.UnitIDs[0])
+		if err != nil {
+			return err
+		}
+		if u.RegroupUntil > s.Minute {
+			return errors.New("Unit regrouping")
+		}
+		if u.Stance == "withdraw" {
+			return errors.New("Unit withdrawing")
+		}
+		return nil
 	case "focus-fire", "clear-focus":
 		if a == nil || len(cmd.UnitIDs) > 0 {
 			return errors.New("Invalid army order")
@@ -175,6 +196,24 @@ func (s *State) CommandArmy(side string, cmd ArmyOrder) error {
 		a = &s.Armies[len(s.Armies)-1]
 	}
 	switch cmd.Action {
+	case "return-unit":
+		u, _ := s.commanded(side, cmd.UnitIDs[0])
+		u.setPath(nil)
+		a.releaseManual(u.ID)
+		if !a.Paused {
+			// 仅为归队者分配阵位，其余成员的驻地和行军终点仍按友军占位处理。
+			single := *a
+			single.Members, single.Manual, single.Targets = cmd.UnitIDs, nil, nil
+			s.deployArmy(&single)
+			if at, ok := single.Targets[u.ID]; ok {
+				if a.Targets == nil {
+					a.Targets = make(map[string]int)
+				}
+				a.Targets[u.ID] = at
+			}
+			s.refreshObservation()
+		}
+		return nil
 	case "sector-0", "sector-1", "sector-2", "sector-3":
 		// 改隶只改变指挥归属，不重画图线或重排行军路线。
 		a.Sector = int(cmd.Action[len("sector-")] - '0')
@@ -357,13 +396,16 @@ func (s *State) organizeSectors(side string, cmd ArmyOrder) error {
 }
 
 func (a *Army) forget(id string) {
-	match := func(member string) bool { return member == id }
-	a.Members = slices.DeleteFunc(a.Members, match)
-	a.Manual = slices.DeleteFunc(a.Manual, match)
+	a.Members = slices.DeleteFunc(a.Members, func(member string) bool { return member == id })
+	a.releaseManual(id)
+	a.removeTarget(id)
+}
+
+func (a *Army) releaseManual(id string) {
+	a.Manual = slices.DeleteFunc(a.Manual, func(member string) bool { return member == id })
 	if len(a.Manual) == 0 {
 		a.Manual = nil
 	}
-	a.removeTarget(id)
 }
 
 func (a *Army) removeTarget(id string) {
