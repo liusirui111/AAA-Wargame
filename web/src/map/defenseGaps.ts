@@ -13,7 +13,7 @@ export function defenseGaps(state: State, army: Army): DefenseGap[] {
 }
 
 export function defensePatrol(state: State, army: Army) {
-  const relief = new Map<number, { unit: Unit; inbound: boolean }[]>()
+  const relief = new Map<number, { unit: Unit; inbound: boolean; waiting: boolean }[]>()
   if (army.mode !== 'defend') return { gaps: [], relief }
   const members = new Set(army.members)
   const held = new Set<number>()
@@ -35,7 +35,8 @@ export function defensePatrol(state: State, army: Army) {
     const marching = !army.paused && !firing.has(u.id) && !u.stance && !u.regroupUntil && u.path?.at(-1) === target
     // 定位与缺口分类共用当前快照，重名部队也按各自的编号和位置区分。
     const group = relief.get(target) ?? []
-    group.push({ unit: u, inbound: marching })
+    // 前队刚让开时，后队本段耗时已付清但尚未落脚。仅占位仍可接近，不据此推断等待。
+    group.push({ unit: u, inbound: marching, waiting: marching && u.progress === 1 })
     relief.set(target, group)
     if (marching) {
       inbound.add(target)

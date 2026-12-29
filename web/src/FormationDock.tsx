@@ -27,6 +27,7 @@ import BatchStops from './BatchStops'
 import { armyColor } from './armyColors'
 import { armyName, formationStatus, type Formation } from './formation'
 import { defenseGaps, defensePatrol, nextGap, type DefenseGap } from './map/defenseGaps'
+import { marchBlockers } from './map/blockedMarch'
 import { manualPatrol } from './map/manualPatrol'
 import './formation.css'
 import './manual-patrol.css'
@@ -383,11 +384,15 @@ function ArmyOverview({ army, troops, state, f, gapAt, locateGap }: {
   const front = new Set(army.mode === 'defend' ? army.front : [])
   const { gaps, relief } = defensePatrol(state, army)
   const current = gaps.find(gap => gap.at === gapAt)
+  const reliefRows = current && relief.get(current.at)
+  // 只核对当前缺口的落脚提示。占位时仍可能接近，单帧路线不能证明部队正在前进。
+  const occupied = reliefRows?.length && !army.paused ? marchBlockers(state, army.side) : undefined
   const next = nextGap(gaps, gapAt)
   const gapHint = [
     '本军非溃退步骑兵未驻守的可通行防线格，友军代守仍计缺口。',
     '先看未分配或无人赴援的格子。只有当前路线终点与阵位一致且部队可行军，才算赴援。',
     '本部直射时停步。仅受炮击仍可沿原路线赴援。',
+    '已排路线不代表正在前进。落脚格被占时仍可能接近，本段进度已满才标为等待落脚。',
     ...['未分配', '无人赴援', '已分配未抵达', '友军代守'].map(kind => kind + ' ' + gaps.filter(gap => gap.kind === kind).length + ' 格'),
     current && '上次定位 ' + gapDescription(current, state.width),
     next && '下次定位 ' + gapDescription(next, state.width),
@@ -430,13 +435,21 @@ function ArmyOverview({ army, troops, state, f, gapAt, locateGap }: {
             ? ' · ' + coords(current.at, state.width) + ' ' + current.kind
             : next && ' · 先看' + next.kind}</span>
         </button>
-        {current && relief.get(current.at)?.map(({ unit, inbound }) => (
-          <button type="button" data-status="接防" key={unit.id}
-            title={'定位' + unit.name + ' · 现驻 ' + coords(unit.at, state.width) + ' · 只定位，不下令'}
-            onClick={() => focus(unit.at)}>
-            {inbound ? '正在赴援' : '已分配未赴援'} · {unit.name} ↗
-          </button>
-        ))}
+        {reliefRows?.map(({ unit, inbound, waiting }) => {
+          const blocker = unit.path?.at(-1) === current?.at ? occupied?.get(unit) : undefined
+          const label = blocker === 'enemy' ? '前方有敌'
+            : waiting ? '赴援中·等待落脚' : !inbound ? '已分配未赴援'
+            : blocker === 'friendly' ? '已排路线·落脚格被占' : '已排路线'
+          const detail = blocker === 'enemy' ? ' · 下一格或借道出口有目视敌军'
+            : waiting ? ' · 本段行军进度已满，尚未落脚' : ''
+          return (
+            <button type="button" data-status="接防" key={unit.id}
+              title={'定位' + unit.name + ' · 现驻 ' + coords(unit.at, state.width) + detail + ' · 只定位，不下令'}
+              onClick={() => focus(unit.at)}>
+              {label} · {unit.name} ↗
+            </button>
+          )
+        })}
         <button type="button" data-status="预备队" disabled={!reserves.length}
           title="阵位在防线外的自动指挥步骑兵，点击定位其当前位置"
           onClick={() => cycle('预备队', reserves.map(u => u.at))}>预备队 <b>{reserves.length}</b> ↗</button>

@@ -161,3 +161,6 @@
     min-height: 27px;
   }
 }
+
+.order-stages .skip-stage .stage-paused { display: inline }
+.order-stages .skip-stage:has(.stage-paused) svg { display: none }

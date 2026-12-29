@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { ArrowRight, Plus, Undo2 } from 'lucide-react'
 import { coords } from './common'
 import type { Formation } from './formation'
@@ -16,6 +17,12 @@ export function OperationsBar({ f, state }: { f: Formation; state: State }) {
   const mode = a.mode
   const line = mode === 'defend' ? a.front : a.offensive
   const stages: ArmyStage[] = mode !== 'idle' && line ? [{ mode, line }, ...(a.queue ?? [])] : []
+  const paused = a.paused || a.progress?.reason === 'paused'
+  const stageHint = !f.queued || state.winner ? '' : paused
+    ? '计划已暂停，先恢复计划才能进入下一阶段'
+    : a.progress?.reason === 'ready'
+      ? '当前已站稳，再过 ' + (5 - state.minute % 5) + ' 战场分钟复核，仍满足条件才自动换线'
+      : ''
   return (
     <div className="operation-row">
       <div className="battle-posture" role="group" aria-label="集团军战法">
@@ -43,7 +50,8 @@ export function OperationsBar({ f, state }: { f: Formation; state: State }) {
               <button
                 key={i}
                 className={'order-stage ' + mode}
-                title={description + ' · 点击定位'}
+                title={description + (i === 0 && stageHint ? ' · ' + stageHint : '') + ' · 点击定位'}
+                aria-description={i === 0 && stageHint || undefined}
                 aria-label={description}
                 aria-current={i === 0 ? 'step' : undefined}
                 onClick={() => f.focus(goal, line)}
@@ -66,7 +74,8 @@ export function OperationsBar({ f, state }: { f: Formation; state: State }) {
             </button>
           )}
           {f.queued > 0 && (
-            <>
+            // 按下后若换军、同号重建或作战阶段改变，卸载旧按钮，松手不能借用新计划。
+            <Fragment key={JSON.stringify([f.disbandKey(a), paused, stages])}>
               <button
                 className="pop-stage"
                 title="撤回末段 · Ctrl + Z"
@@ -79,15 +88,16 @@ export function OperationsBar({ f, state }: { f: Formation; state: State }) {
               </button>
               <button
                 className="skip-stage"
-                title="提前进入下一阶段 · Shift + Enter"
+                title={paused ? '先恢复计划才能进入下一阶段' : '提前进入下一阶段 · Shift + Enter'}
                 aria-label="提前进入下一阶段"
+                aria-description={stageHint || undefined}
                 disabled={a.paused || f.busy}
                 onClick={() => f.issue('next-stage')}
               >
-                <span>提前执行</span>
+                <span className={paused ? 'stage-paused' : undefined}>{paused ? '已暂停' : '提前执行'}</span>
                 <ArrowRight size={14} />
               </button>
-            </>
+            </Fragment>
           )}
         </div>
       ) : (
