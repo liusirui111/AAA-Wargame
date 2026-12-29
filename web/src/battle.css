@@ -344,6 +344,23 @@
   color: #c8d2c4;
   font-size: 13px;
 }
+.arrival-strip {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  background: #233f35;
+  border-top: 1px solid #bfa465;
+  color: #f2d799;
+}
+.arrival-strip button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+.arrival-strip button:disabled { opacity: .6; }
+.arrival-strip button:enabled:hover { background: #ffffff12; }
 .latest span {
   display: -webkit-box;
   -webkit-line-clamp: 2;

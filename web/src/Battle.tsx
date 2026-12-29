@@ -4,6 +4,7 @@ import { TownList, TownRecruitment } from './Staff'
 import { SpeedInput } from './SpeedInput'
 import { useFormation } from './formation'
 import { conditions, independentIdle, rankings, unitList } from './map/unitList'
+import { arrivals, type Arrivals } from './map/arrivals'
 import { CommandDesk, useMission } from './CommandDesk'
 import { Engagements, sectorsOfFire } from './Engagements'
 import { Casualties } from './Casualties'
@@ -137,6 +138,15 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   }
   const sectorOf = (at: number) => 1 + sectorFor(state, at)
   const army = units.filter((u) => u.side === side)
+  const [reinforcements, setReinforcements] = useState<Arrivals | null>(null)
+  useEffect(() => {
+    setReinforcements(null)
+  }, [code, side])
+  useEffect(() => {
+    setReinforcements(last => arrivals(last, units, side, minute))
+  }, [code, units, side, minute])
+  const waiting = (reinforcements?.pending ?? []).filter(id => army.some(u => u.id === id))
+  const arrival = army.find(u => u.id === waiting[0])
   const large = state.width >= 40
   const [modal, setModal] = useState<'room' | 'exit' | 'surrender' | 'strategy' | 'layout' | null>(null)
   const [review, setReview] = useState(false)
@@ -890,6 +900,22 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                 </button>
               ))}
           </div>
+          {arrival && !winner && (
+            <div className="arrival-strip">
+              <button disabled={inAction} title={inAction ? '请先完成当前操作' : '选中并定位这支部队'}
+                onClick={() => {
+                  setSector(0)
+                  resetList()
+                  choose(arrival)
+                  closeUp(arrival.at)
+                  setReinforcements(last => last && ({ ...last, pending: last.pending.filter(id => id !== arrival.id) }))
+                }}>
+                <Crosshair size={14} />增援到达 {waiting.length} · {arrival.name}
+              </button>
+              <button aria-label="忽略全部增援提醒" title="忽略全部增援提醒"
+                onClick={() => setReinforcements(last => last && ({ ...last, pending: [] }))}>×</button>
+            </div>
+          )}
           {panels.latest && tab !== 'events' && tab !== 'hq' && tab !== 'combat' && events[0] && (
             <button className="latest" onClick={() => setTab('events')}>
               <Radio size={17} />
