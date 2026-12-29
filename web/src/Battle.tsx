@@ -3,6 +3,7 @@ import { gameUrl, WindowControl } from './Desktop'
 import { TownList, TownRecruitment } from './Staff'
 import { SpeedInput } from './SpeedInput'
 import { useFormation } from './formation'
+import { conditions, independentIdle, rankings, unitList } from './map/unitList'
 import { CommandDesk, useMission } from './CommandDesk'
 import { Engagements, sectorsOfFire } from './Engagements'
 import { Casualties } from './Casualties'
@@ -125,6 +126,15 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   }, [speed])
   const expanded = wide && !winner
   const [sector, setSector] = useState(0)
+  const [kindFilter, setKindFilter] = useState('')
+  const [condition, setCondition] = useState(conditions[0])
+  const [rank, setRank] = useState(rankings[0])
+  const filtered = !!kindFilter || condition !== conditions[0]
+  function resetList() {
+    setKindFilter('')
+    setCondition(conditions[0])
+    setRank(rankings[0])
+  }
   const sectorOf = (at: number) => 1 + sectorFor(state, at)
   const army = units.filter((u) => u.side === side)
   const large = state.width >= 40
@@ -193,7 +203,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   }
   function nextIdle() {
     const idle = army.filter(
-      (u) => !u.routed && !u.fighting && !u.path?.length && !u.regroupUntil && !u.stance && !f.owner(u.id),
+      (u) => independentIdle(u, !!f.owner(u.id)),
     )
     const unit = idle[(idle.findIndex((u) => u.id === selected) + 1) % idle.length]
     if (!unit) {
@@ -201,6 +211,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
       return
     }
     setSector(0)
+    resetList()
     choose(unit)
     focus(unit.at)
   }
@@ -219,7 +230,8 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
     else if (!f.ids.length && f.armies.length)
       f.selectArmy(f.armies.find((a) => a.id === 2) ?? f.armies[0], true)
   }
-  const visibleArmy = army.filter((u) => !sector || sectorOf(u.at) === sector)
+  const sectorUnits = army.filter((u) => !sector || sectorOf(u.at) === sector)
+  const visibleArmy = unitList(sectorUnits, kindFilter, condition, rank, f.owner)
   const choose = (unit: Unit) => {
     f.selectSingle(unit)
     setTab('army')
@@ -717,11 +729,26 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               })}
             </div>
           )}
-          {!winner && tab === 'army' && visibleArmy.length > 1 && (
+          {tab === 'army' && (
+            <div className="unit-filters">
+              <select aria-label="筛选兵种" value={kindFilter} onChange={e => setKindFilter(e.target.value)}>
+                <option value="">全兵种</option>
+                {Object.entries(kinds).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+              <select aria-label="筛选部队状态" value={condition} onChange={e => setCondition(e.target.value)}>
+                {conditions.map(label => <option key={label}>{label}</option>)}
+              </select>
+              <select aria-label="部队排序" value={rank} onChange={e => setRank(e.target.value)}>
+                {rankings.map(label => <option key={label}>{label}</option>)}
+              </select>
+              <button onClick={resetList} disabled={!filtered && rank === rankings[0]} title="重置兵种、状态与排序">重置</button>
+            </div>
+          )}
+          {!winner && tab === 'army' && visibleArmy.length > (filtered ? 0 : 1) && (
             <div className="formation-bulk">
               <button onClick={() => f.select(visibleArmy.map((u) => u.id))}>
                 <List size={14} />
-                {sector ? '选中本区' : '全选部队'} · {visibleArmy.length}
+                {filtered ? '选中结果' : sector ? '选中本区' : '全选部队'} · {visibleArmy.length}
               </button>
               <button
                 disabled={!visibleArmy.some((u) => !f.owner(u.id))}
@@ -731,7 +758,10 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               </button>
             </div>
           )}
-          <div className="scroll-area" key={tab === 'army' ? tab + sector : tab}>
+          <div className="scroll-area" key={tab === 'army' ? tab + sector + kindFilter + condition + rank : tab}>
+            {tab === 'army' && !visibleArmy.length && (
+              <p className="unit-empty">{sectorUnits.length ? '没有符合条件的部队，可重置筛选。' : sector ? '本区暂无部队。' : '暂无部队。'}</p>
+            )}
             {tab === 'hq' && (
               <CommandDesk hq={hq} f={f} state={state} focus={focus} exit={() => setTab('army')} />
             )}
@@ -770,6 +800,8 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                     <strong>{u.name}</strong>
                     <small>
                       {kinds[u.kind]} · {status(u, minute, speed)}
+                      {rank === '补给最低' && ' · 补给 ' + u.supply}
+                      {rank === '士气最低' && ' · 士气 ' + u.morale}
                       {u.autoBarrage && !u.autoAim && ' · 自动炮击'}
                       {f.owner(u.id)?.manual?.includes(u.id) && ' · 手动'}
                       {u.cutOff ? ' · 断供' : ''}
