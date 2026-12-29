@@ -107,6 +107,8 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
         patrolTap.current = { button, time: e.timeStamp, x: e.clientX, y: e.clientY }
       } else if (last?.button.isConnected && e.timeStamp - last.time < 350 &&
           Math.hypot(e.clientX - last.x, e.clientY - last.y) < 10) {
+        // 同一串连点沿用首次轮巡的时间，拦住第三击且不延长保护窗口。
+        patrolTap.current = last
         e.stopPropagation()
         last.button.focus({ preventScroll: true })
       }

@@ -25,6 +25,7 @@ import { easternFront } from './east'
 import { playCue } from './sound'
 import Atlas from './Atlas'
 import { loadPublicSettlement, useRoom } from './session'
+import { SupplyConnection } from './SupplyLabel'
 import SavedRooms from './SavedRooms'
 import {
   createSettlementDraft, resolveSettlementDraft, SettlementJoinPreview, SettlementSetup,
@@ -403,15 +404,17 @@ function App() {
     <>
       <Suspense fallback={waiting}>
         {room ? (
-          <Battle
-            room={room}
-            receipt={session.receipt}
-            id={id}
-            send={session.send}
-            exit={session.exit}
-            notify={notify}
-            manual={() => setHow(true)}
-          />
+          <SupplyConnection.Provider value={session.connectionId}>
+            <Battle
+              room={room}
+              receipt={session.receipt}
+              id={id}
+              send={session.send}
+              exit={session.exit}
+              notify={notify}
+              manual={() => setHow(true)}
+            />
+          </SupplyConnection.Provider>
         ) : screen === 'editor' && active ? (
           <Editor initial={active} onClose={back} onUse={useMap} notify={notify} />
         ) : screen === 'preview' && configured ? (

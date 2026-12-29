@@ -1,7 +1,8 @@
 import { OfficerBar, RecruitCheck } from './Staff'
 import { createPortal } from 'react-dom'
 import { Reinforcement } from './Reinforcement'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { SupplyConnection, SupplyLabel } from './SupplyLabel'
 import {
   Binoculars,
   Check,
@@ -261,7 +262,9 @@ type Orders = ReturnType<typeof useOrders>
 function Portrait({ kind }: { kind: Kind }) {
   return <div className={'portrait ' + kind} aria-hidden="true" />
 }
-function SupplyStatus({ unit, troops, select, state, focus }: {
+function SupplyStatus({ unit, roomCode, side, troops, select, state, focus }: {
+  roomCode: string
+  side: Side
   unit: Unit
   troops: Unit[]
   select: (unit: Unit) => void
@@ -270,6 +273,7 @@ function SupplyStatus({ unit, troops, select, state, focus }: {
 }) {
   const [open, setOpen] = useState(false)
   // 只采用己方快照里的断供标记，不根据可见敌军推断封锁位置。
+  const connectionId = useContext(SupplyConnection)
   const isolated = troops.filter(v => v.cutOff)
   const next = isolated.length ? isolated[(isolated.findIndex(v => v.id === unit.id) + 1) % isolated.length] : undefined
   const locate = () => {
@@ -284,7 +288,8 @@ function SupplyStatus({ unit, troops, select, state, focus }: {
     <>
       <div className="supply-status" data-cut={!!unit.cutOff}>
         <button onClick={() => setOpen(true)} aria-haspopup="dialog" title="查看补给影响与救援方法">
-          {unit.cutOff && <TriangleAlert size={13} />}{label}
+          {unit.cutOff && <TriangleAlert size={13} />}
+          <SupplyLabel connectionId={connectionId} roomCode={roomCode} side={side} unit={unit} />
         </button>
         {next && next.id !== unit.id && (
           <button onClick={locate} aria-label="定位下一支断供部队" title={'定位断供部队 · ' + next.name}>
@@ -578,7 +583,7 @@ export function CommandStrip({
           <span>
             {kinds[u.kind]} · {unitStatus}
           </span>
-          <SupplyStatus key={u.id} state={s} focus={focus} unit={u} troops={troops} select={v => {
+          <SupplyStatus key={u.id} roomCode={room.code} side={side} state={s} focus={focus} unit={u} troops={troops} select={v => {
             o.choose(v)
             focus(v.at)
           }} />

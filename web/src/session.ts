@@ -179,6 +179,8 @@ export type Receipt = {
 export function useRoom(notify: (s: string) => void) {
   const blocked = (ticket: Ticket) => seatBlock(ticket, location.href, desktop, window.frontServerId)
   const socket = useRef<WebSocket | null>(null)
+  // 连接代次仅供本地界面区分重连，不写入战局和协议。
+  const [connectionId, setConnectionId] = useState(0)
   const [room, setRoom] = useState<Room | null>(null)
   const [id, setId] = useState('')
   const [connection, setConnection] = useState<'idle' | 'connecting' | 'online' | 'lost'>('idle')
@@ -225,6 +227,7 @@ export function useRoom(notify: (s: string) => void) {
       current.current = hello
     }
     setConnection('connecting')
+    setConnectionId(n => n + 1)
     const localGame = hello.type === 'create' ? hello.solo : hello.type === 'resume' && !!hello.localGame
     const scope = roomScope(location.href, desktop, window.frontServerId, localGame)
     const endpoint = new URL(desktop && !localGame ? './online' : './ws', location.href)
@@ -366,6 +369,7 @@ export function useRoom(notify: (s: string) => void) {
     room,
     id,
     connection,
+    connectionId: connection === 'online' ? connectionId : null,
     connect,
     ticket: latest?.ticket,
     latestKey: latest?.storageKey,
