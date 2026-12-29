@@ -12,9 +12,11 @@ type Cell struct {
 	TownLevel int    `json:"townLevel,omitempty"`
 }
 type Unit struct {
-	Waypoints    []int   `json:"waypoints,omitempty"`
-	Disruption   int     `json:"disruption,omitempty"`
-	Routed       bool    `json:"routed,omitempty"`
+	Waypoints  []int `json:"waypoints,omitempty"`
+	Disruption int   `json:"disruption,omitempty"`
+	Routed     bool  `json:"routed,omitempty"`
+	// 本次跨格已有一次实际转向，到达或停军时清除。只保留在权威存档。
+	RoutTurned   bool    `json:"routTurned,omitempty"`
 	RoutTo       *int    `json:"routTo,omitempty"`
 	RegroupUntil int     `json:"regroupUntil,omitempty"`
 	AutoBarrage  bool    `json:"autoBarrage,omitempty"`

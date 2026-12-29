@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { currentBatch, rallyOrder } from './rally.ts'
+import { currentBatch, rallyOrder, sharedRallyCount } from './rally.ts'
 
 const batch = { side: 'blue', at: 1, until: 45, readyAt: 180 }
 const state = {
@@ -44,4 +44,23 @@ test('No command for invalid terrain, stale batch, changed assignment, lost town
   }
   assert.equal(rallyOrder({ ...state, winner: 'draw' }, 'blue', draft), null)
   assert.equal(currentBatch(state, 'red', batch), false)
+})
+
+test('Shared rally uses only other live friendly training records including blocked deployments', () => {
+  const own = { ...batch, at: 4, rallyAt: 0 }
+  const s = { ...state, cells: [...state.cells, state.cells[1]], musters: [batch, own],
+    get units() { assert.fail('Unexpected unit lookup') },
+    get contacts() { assert.fail('Unexpected intelligence lookup') } }
+  const order = rallyOrder(s, 'blue', draft)
+  assert.equal(sharedRallyCount(s, 'blue', order), 1)
+  assert.equal(sharedRallyCount(s, 'blue', null), 0)
+  assert.equal(sharedRallyCount(s, 'blue', { ...order, action: 'clear-rally' }), 0)
+  assert.equal(sharedRallyCount(s, 'blue', { type: 'army', action: 'preview-waypoints', target: 0 }), 0)
+  for (const patch of [{ side: 'red' }, { at: 1 }, { until: 0 }, { rallyAt: 1 }, { rallyAt: undefined }]) {
+    s.musters = [batch, { ...own, ...patch }]
+    assert.equal(sharedRallyCount(s, 'blue', order), 0)
+  }
+  s.musters = [batch, own]
+  s.cells[4] = { ...s.cells[4], owner: 'red' }
+  assert.equal(sharedRallyCount(s, 'blue', order), 0)
 })

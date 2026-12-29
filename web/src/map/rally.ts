@@ -25,3 +25,10 @@ export function rallyOrder(state: State, side: Side, draft: RallyDraft): Command
   if (!cell || cell.sea || cell.terrain === 'river') return null
   return { type: 'tactic', unitId: 'town', action: 'set-rally', target, trainingUntil, rallyAt: point }
 }
+
+// 只比较已生效的己方训练记录。到期但仍在等待部署的批次也占用集结计划。
+export function sharedRallyCount(state: State, side: Side, order: Command | null) {
+  if (order?.type !== 'tactic' || order.action !== 'set-rally' || order.rallyAt === undefined) return 0
+  return state.musters?.filter(m => m.side === side && m.at !== order.target &&
+    m.rallyAt === order.rallyAt && currentBatch(state, side, m)).length ?? 0
+}

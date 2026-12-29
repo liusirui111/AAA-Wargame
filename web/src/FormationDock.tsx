@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   ArrowUpRight,
   Check,
@@ -27,7 +27,9 @@ import BatchStops from './BatchStops'
 import { armyColor } from './armyColors'
 import { armyName, formationStatus, type Formation } from './formation'
 import { defenseGaps, nextGap, type DefenseGap } from './map/defenseGaps'
+import { manualPatrol } from './map/manualPatrol'
 import './formation.css'
+import './manual-patrol.css'
 
 function accent(id: number): CSSProperties {
   return { '--army': armyColor(id) } as CSSProperties
@@ -38,6 +40,39 @@ export function ArmyBadge({ army }: { army: Army }) {
     <i className="division-badge" style={accent(army.id)} title={armyName(army.id)}>
       {army.id}
     </i>
+  )
+}
+
+function ManualPatrol({ army, f }: { army: Army; f: Formation }) {
+  const [last, setLast] = useState<string>()
+  const current = !f.isBatch && f.ids.length === 1 && army.members.includes(f.ids[0]) ? f.ids[0] : undefined
+  const patrol = manualPatrol(army, f.own, current ?? last)
+  const selected = !!current && f.manualMember?.id === current
+  const button = useRef<HTMLButtonElement>(null)
+  // 选择单支后，归队、编入和炮击按钮会改变栏宽。只滚动军列表，不移动战场页面。
+  useLayoutEffect(() => {
+    const slot = button.current?.parentElement
+    const list = slot?.parentElement
+    if (!selected || !slot || !list) return
+    const bounds = list.getBoundingClientRect()
+    const item = slot.getBoundingClientRect()
+    if (item.right > bounds.right) list.scrollLeft += item.right - bounds.right
+    else if (item.left < bounds.left) list.scrollLeft += item.left - bounds.left
+  }, [selected, current])
+  if (!patrol) return null
+  const { count, next } = patrol
+  const hint = '依次选中并定位手动部队 · 下一支 ' + next.name + (army.paused ? ' · 本军仍暂停' : '')
+  return (
+    <button type="button" ref={button} className="manual-patrol" data-current={selected}
+      aria-label={armyName(army.id) + '手动 ' + count + ' 支，轮巡定位'} title={hint}
+      disabled={!!f.drawing || f.box}
+      onClick={() => {
+        setLast(next.id)
+        f.selectSingle(next)
+        f.focus(next.at)
+      }}>
+      手动 <b>{count}</b>
+    </button>
   )
 }
 
@@ -126,6 +161,7 @@ export function FormationBar({ f, sector }: { f: Formation; sector: number }) {
                 <Shield />
               ) : null}
             </button>
+            {!!a.manual?.length && <ManualPatrol army={a} f={f} />}
             {!f.active && f.ids.some((id) => !a.members.includes(id)) && (
               <button
                 className="transfer"
@@ -196,15 +232,26 @@ function SectorOverview({ f, close }: { f: Formation; close: () => void }) {
             <section key={id} aria-label={names[id]}>
               <header>
                 <strong>{names[id]}</strong>
-                <span>{armies.length} 军 · {count} 支</span>
-                {id > 0 && [true, false].map(paused => (
-                  <button type="button" key={String(paused)}
-                    aria-label={names[id] + (paused ? '暂停计划' : '恢复计划')}
-                    disabled={f.busy || !plans.some(a => a.paused !== paused)}
-                    onClick={() => f.setSectorPaused(id, paused)}>
-                    {paused ? '暂停' : '恢复'}
-                  </button>
-                ))}
+                <span>{armies.length} 军 · {count} 支
+                  {id > 0 && plans.length > 0 && <><br />保留手动接管 {plans.reduce((n, a) => n + (a.manual?.length ?? 0), 0)} 支</>}
+                </span>
+                {id > 0 && [true, false].map(paused => {
+                  const affected = plans.filter(a => a.paused !== paused)
+                  const action = paused ? '暂停' : '恢复'
+                  const manual = affected.reduce((n, a) => n + (a.manual?.length ?? 0), 0)
+                  const summary = affected.length
+                    ? action + ' ' + affected.length + ' 军 · ' + affected.map(a => armyName(a.id)).join('、') +
+                      ' · 保留手动接管 ' + manual + ' 支'
+                    : plans.length ? '无可' + action + '的计划' : '本战区暂无计划'
+                  return (
+                    <button type="button" key={String(paused)}
+                      aria-label={names[id] + action + '计划'} title={summary} aria-description={summary}
+                      disabled={f.busy || !affected.length}
+                      onClick={() => f.setSectorPaused(id, paused)}>
+                      {action} {affected.length} 军
+                    </button>
+                  )
+                })}
               </header>
               {armies.map(a => (
                 <div key={a.id} className="sector-army">

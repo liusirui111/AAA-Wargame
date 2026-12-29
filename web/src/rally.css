@@ -47,3 +47,4 @@
   }
   .battle .war-table.rally-picking .command-field { flex: 1 1 0; }
 }
+.rally-bar .rally-overlap { color: #ffd289; margin-inline-start: 6px; }

@@ -497,3 +497,13 @@
   .replay-map-caption { padding-inline: 8px; }
   .replay-time time { font-size: 17px; }
 }
+
+.replay-lead {
+  display:flex; flex-wrap:wrap; align-items:center; gap:6px;
+  padding:10px 12px; border-top:1px solid var(--archive-line); font-size:12px;
+}
+.replay-lead strong { margin-right:auto; color:var(--archive-gold) }
+.replay-lead button { padding:6px; min-height:32px; font-size:12px }
+.replay-lead div,.replay-lead small { width:100%; line-height:1.6; overflow-wrap:anywhere }
+.replay-lead small { font-size:11px; color:var(--archive-muted) }
+.replay-lead p { margin:3px 0; font-variant-numeric:tabular-nums }

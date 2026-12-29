@@ -9,7 +9,7 @@ type routSearch struct {
 }
 
 // 从当前位置重新比较所有可达空城。只有继续原来首格的路线才抵扣已走时间。
-func (s *State) fastestRout(u *Unit, known []int, r *routSearch) []int {
+func (s *State) fastestRout(u *Unit, known []int, r *routSearch, keepFirst bool) []int {
 	if r.cost == nil {
 		r.cost = make([]int, len(s.Cells))
 		r.prev = make([]int, len(s.Cells))
@@ -33,6 +33,9 @@ func (s *State) fastestRout(u *Unit, known []int, r *routSearch) []int {
 			return path
 		}
 		s.neighbors(v.at, func(next int) {
+			if keepFirst && v.at == u.At && next != u.Path[0] {
+				return
+			}
 			if known[next] != 0 || !s.passable(next) {
 				return
 			}
@@ -56,7 +59,14 @@ func (s *State) planRout(u *Unit, known []int, r *routSearch) {
 	var path []int
 	for at := range s.Cells {
 		if known[at] == 0 && s.ownsMusterTown(u.Side, at) {
-			path = s.fastestRout(u, known, r)
+			// 首次转向仍按全局最短时间计算。已在同格换向且重新行军时，优先完成本段，远端遇阻可即时改走其他后续格。
+			// 失城、城镇或首格被占、沿本段已无法到城时，立即从当前位置重新选择方向。
+			if u.RoutTurned && u.Progress > 0 && s.ownsMusterTown(u.Side, *u.RoutTo) && known[*u.RoutTo] == 0 && known[u.Path[0]] == 0 {
+				path = s.fastestRout(u, known, r, true)
+			}
+			if len(path) == 0 {
+				path = s.fastestRout(u, known, r, false)
+			}
 			break
 		}
 	}
@@ -73,7 +83,11 @@ func (s *State) planRout(u *Unit, known []int, r *routSearch) {
 			return
 		}
 	}
+	turn := u.RoutTo != nil && u.Progress > 0 && len(path) > 0 && path[0] != u.Path[0]
 	u.setPath(path)
+	if turn {
+		u.RoutTurned = true
+	}
 	u.RoutTo = nil
 	if len(path) > 0 {
 		at := path[len(path)-1]
@@ -83,6 +97,9 @@ func (s *State) planRout(u *Unit, known []int, r *routSearch) {
 
 // 路线只在可达友方城镇结束，格号零有效。无目标表示被围或正在等待城镇腾空。
 func (s *State) validRout(u Unit) bool {
+	if u.RoutTurned && (!u.Routed || u.RoutTo == nil) {
+		return false
+	}
 	if !u.Routed {
 		return u.RoutTo == nil && (u.Disruption < 100 || u.RegroupUntil != 0)
 	}

@@ -1,0 +1,42 @@
+.formation-slot .manual-patrol {
+  padding: 0 6px;
+  gap: 4px;
+  color: #f4d28d;
+  border-color: #c79f5c80;
+  background: #b48c3c1c;
+}
+.formation-slot .manual-patrol b { color: inherit; }
+.formation-slot .manual-patrol[data-current=true],
+.formation-slot .manual-patrol:hover:enabled {
+  background: #584425;
+  border-color: #debc71;
+  color: #fff2bf;
+}
+.formation-slot .manual-patrol:focus-visible {
+  outline: 2px solid #fff2bf;
+  outline-offset: -3px;
+}
+
+/* 归队入口靠右，连续点选时保持军号和手动人数相邻。 */
+.formation-bar:has(.manual-patrol) .return-member { order: 4; }
+@media (max-width: 620px) {
+  .formation-bar:has(.manual-patrol) {
+    display: grid;
+    grid-template-columns: auto auto auto 1fr auto;
+    gap: 4px;
+  }
+  .formation-bar:has(.manual-patrol) .formation-slots {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .formation-bar:has(.manual-patrol) .return-member {
+    grid-row: 2;
+    grid-column: 5;
+  }
+  .formation-bar:has(.manual-patrol):has(.return-member) .formation-slots { grid-column-end: 5; }
+  .formation-bar:has(.manual-patrol) .fire-switch {
+    grid-column: 5;
+    grid-row: 1;
+    justify-self: end;
+  }
+}

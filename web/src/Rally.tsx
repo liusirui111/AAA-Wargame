@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { coords, grounds, kinds } from './common'
-import { currentBatch, rallyOrder, type Batch, type RallyDraft } from './map/rally'
+import { currentBatch, rallyOrder, sharedRallyCount, type Batch, type RallyDraft } from './map/rally'
 import type { Command, Receipt } from './session'
 import type { Side, State } from './types'
 import './rally.css'
@@ -38,7 +38,8 @@ export function useRally(state: State, side: Side, receipt: Receipt | null, bloc
       cancel()
     }
   }
-  return { draft, disabled, begin, cancel, pick, label, confirm, order, receipt }
+  const shared = sharedRallyCount(state, side, order)
+  return { draft, disabled, begin, cancel, pick, label, confirm, order, receipt, shared }
 }
 export type RallyControl = ReturnType<typeof useRally>
 
@@ -68,6 +69,7 @@ export function RallyBar({ rally }: { rally: RallyControl }) {
       <span>{clear && batch.rallyAt !== undefined ? '清除集结点 · ' + label(batch.rallyAt)
         : point === null ? '点选地图预选集结点' : label(point) +
           (point === batch.rallyAt ? ' · 当前集结点' : order ? '' : ' · 不可通行')}</span>
+      {rally.shared > 0 && <span className="rally-overlap">另有 {rally.shared} 批己方增援已选此集结点</span>}
       <small>{clear ? '清除后本批部署时原地待命。' : '部署后按普通行军规则出发。目标被占或无路时原地待命。'}右键或 Esc 取消。</small>
     </div>
     <button type="button" onClick={cancel}>取消</button>

@@ -26,7 +26,7 @@ func Validate(m Scenario) error {
 	}
 	for _, u := range m.Units {
 		if u.HP != 100 || u.Morale != 100 || u.Supply != 100 || u.XP != 0 || u.General != 0 || len(u.Path) != 0 || u.Fighting ||
-			u.Disruption != 0 || u.RegroupUntil != 0 || u.Routed || u.RoutTo != nil ||
+			u.Disruption != 0 || u.RegroupUntil != 0 || u.Routed || u.RoutTurned || u.RoutTo != nil ||
 			u.Stance != "" || u.Until != 0 || u.ReadyAt != 0 || u.CutOff || u.AutoBarrage || u.AutoAim ||
 			(u.Aim != 0 && u.Aim != -1) {
 			return errors.New("Invalid unit")

@@ -4,6 +4,7 @@ import { clock, coords, day, grounds } from './common'
 import MapView from './map/MapView'
 import { ReportFilter, type ReportCategory } from './ReportFilter'
 import { recentReports, REPORT_LIMIT } from './map/reportFilter'
+import { leadChanges } from './map/replayLead'
 import { firstDistress } from './map/replayDistress'
 import type { Army, Cell, MapProps, Room, Side, State, Unit } from './types'
 import { cityName, factionFor, pointsFor, resolveSettlement, situation } from './victory'
@@ -522,6 +523,10 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
   const phase = segments.filter((segment) => segment.index <= index).at(-1)
   const [category, setCategory] = useState<ReportCategory>('all')
   const reports = useMemo(() => recentReports(frames, index, category), [frames, index, category])
+  const changes = useMemo(() => leadChanges(frames), [frames])
+  const prior = changes.filter(c => c.index < index).at(-1)
+  const next = changes.find(c => c.index > index)
+  const current = changes.find(c => c.index === index)
   const distress = useMemo(() => firstDistress(frames, index, side), [frames, index, side])
   const final = !!state.winner
   const names = factionFor(state)
@@ -557,6 +562,8 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
   return (
     <main className="replay-archive" aria-label="战役复盘" onKeyDown={(event) => {
       if (event.key === 'Escape') {
+        // 避免同一次按键的浏览器默认行为再关闭刚恢复的结算弹窗。
+        event.preventDefault()
         event.stopPropagation()
         close()
       }
@@ -641,6 +648,17 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
 
         <aside className="replay-dossier" aria-label="战况档案">
           <Forces state={state} first={first} side={side} />
+          <section className="replay-lead" aria-label="比分反超">
+            <strong>比分反超 · {changes.length}</strong>
+            <button type="button" disabled={!prior} onClick={() => prior && seek(prior.index)}>上次反超</button>
+            <button type="button" disabled={!next} onClick={() => next && seek(next.index)}>下次反超</button>
+            {current && <div aria-live="polite">
+              <b>{names[current.side]}反超</b> · {names.blue} / {names.red}
+              <p>第 {current.before.minute} 分 {current.before.blue}∶{current.before.red} → 第 {current.minute} 分 {current.blue}∶{current.red}</p>
+              <button type="button" onClick={() => seek(current.before.index)}>回看反超前比分</button>
+            </div>}
+            <small>按留存帧观察控制分，无法确定实际反超时刻。</small>
+          </section>
           <Headquarters frames={frames} index={index} seekAt={seekAt} />
           <ArmyPlans state={state} side={side} frames={frames} index={index} changes={armyChanges} seek={seek} locate={(at) => {
             setPlaying(false)

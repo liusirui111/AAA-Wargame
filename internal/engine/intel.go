@@ -211,6 +211,7 @@ func (s *State) ViewFor(side string) *State {
 			continue
 		}
 		if u.Side == side || s.Winner != "" {
+			u.RoutTurned = false
 			// 终局开放全图，经验和将领信息仍仅限己方。
 			if u.Side != side {
 				u.XP, u.General = 0, 0
