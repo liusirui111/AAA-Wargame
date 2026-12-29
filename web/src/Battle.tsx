@@ -954,7 +954,9 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               ))}
           </div>
           {arrival && !winner && (
-            <div className="arrival-strip">
+            <div key={arrival.id} className="arrival-strip" onKeyDown={e => {
+              if (e.repeat && e.key === 'Enter') e.preventDefault()
+            }}>
               <button disabled={inAction} title={inAction ? '请先完成当前操作' : '选中并定位这支部队'}
                 onClick={() => {
                   setSector(0)

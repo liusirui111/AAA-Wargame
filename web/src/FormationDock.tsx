@@ -25,6 +25,7 @@ import { OperationsBar } from './OperationsBar'
 import { FrontEditor } from './FrontEditor'
 import { armyColor } from './armyColors'
 import { armyName, formationStatus, type Formation } from './formation'
+import { defenseGaps, nextGap, type DefenseGap } from './map/defenseGaps'
 import './formation.css'
 
 function accent(id: number): CSSProperties {
@@ -306,22 +307,37 @@ function resultLine(a: Army) {
     (a.queue?.length ? ' · 后续 ' + a.queue.length + ' 阶段' : '')
 }
 
-function defenseGaps(front: Set<number>, troops: Unit[], state: State) {
-  return [...front].filter(at => state.cells[at].terrain !== 'river' &&
-    !troops.some(u => !u.routed && u.kind !== 'artillery' && u.at === at))
+function gapDescription(gap: DefenseGap, width: number) {
+  const guard = gap.guard ? '（' + gap.guard + '）' : ''
+  const assigned = gap.assigned ? ' · 本军目标已分配给' + gap.assigned +
+    (gap.kind === '已分配未抵达' ? '，当前路线终点在此' : '，目标不代表正在行军') : ''
+  return coords(gap.at, width) + ' · ' + gap.kind + guard + assigned
 }
 
-function ArmyOverview({ army, troops, state, f }: {
+function ArmyOverview({ army, troops, state, f, gapAt, locateGap }: {
   f: Formation
   army: Army
   troops: Unit[]
   state: State
+  gapAt?: number
+  locateGap: (army: Army, at: number) => void
 }) {
   const { focus } = f
   const [last, setLast] = useState<Record<string, string>>({})
   const { minute } = state
   const front = new Set(army.mode === 'defend' ? army.front : [])
-  const gaps = defenseGaps(front, troops, state)
+  const gaps = defenseGaps(state, army)
+  const current = gaps.find(gap => gap.at === gapAt)
+  const next = nextGap(gaps, gapAt)
+  const gapHint = [
+    '本军非溃退步骑兵未驻守的可通行防线格，友军代守仍计缺口。',
+    '先看未分配或无人赴援的格子。只有当前路线终点与阵位一致且部队可行军，才算赴援。',
+    '本部直射时停步。仅受炮击仍可沿原路线赴援。',
+    ...['未分配', '无人赴援', '已分配未抵达', '友军代守'].map(kind => kind + ' ' + gaps.filter(gap => gap.kind === kind).length + ' 格'),
+    current && '上次定位 ' + gapDescription(current, state.width),
+    next && '下次定位 ' + gapDescription(next, state.width),
+    '只定位，不下令。',
+  ].filter(Boolean).join('\n')
   const reserves = troops.filter(u => {
     const at = army.targets?.[u.id]
     return army.mode === 'defend' && !u.routed && u.kind !== 'artillery' &&
@@ -352,22 +368,25 @@ function ArmyOverview({ army, troops, state, f }: {
   return (
     <div className="army-overview" role="group" aria-label="全军态势">
       {army.mode === 'defend' && <>
-        <button type="button" disabled={!gaps.length} data-status="缺口"
-          title="本军非溃退步骑兵未驻守的可通行防线格，点击逐格定位"
-          onClick={() => cycle('缺口', gaps)}>缺口 <b>{gaps.length}</b> ↗</button>
+        <button type="button" disabled={!next} data-status="缺口" title={gapHint}
+          onClick={() => next && locateGap(army, next.at)}>
+          缺口 <b>{gaps.length}</b> ↗
+          <span aria-live="polite">{current
+            ? ' · ' + coords(current.at, state.width) + ' ' + current.kind
+            : next && ' · 先看' + next.kind}</span>
+        </button>
         <button type="button" data-status="预备队" disabled={!reserves.length}
           title="阵位在防线外的自动指挥步骑兵，点击定位其当前位置"
           onClick={() => cycle('预备队', reserves.map(u => u.at))}>预备队 <b>{reserves.length}</b> ↗</button>
       </>}
       {f.armies.map(other => {
         if (other.id === army.id || other.mode !== 'defend') return null
-        const units = f.own.filter(u => other.members.includes(u.id))
-        const gaps = defenseGaps(new Set(other.front), units, state)
+        const gaps = defenseGaps(state, other)
         if (!gaps.length) return null
         return <button key={other.id} className="other-gap" disabled={f.busy || f.box}
           aria-label={'定位' + armyName(other.id) + '防线缺口'}
-          title={armyName(other.id) + ' · 切换并定位首个缺口'}
-          onClick={() => { f.selectArmy(other); f.focus(gaps[0], gaps) }}>
+          title={armyName(other.id) + ' · 切换并定位首个缺口 ' + gapDescription(gaps[0], state.width)}
+          onClick={() => locateGap(other, gaps[0].at)}>
           {other.id}军缺口 {gaps.length} ↗
         </button>
       })}
@@ -429,6 +448,13 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
   onDetailsOpenChange: (open: boolean) => void
 }) {
   const a = f.active
+  // 切换集团军会重建态势栏，保留刚定位过的缺口，避免下一次点击重复首格。
+  const [gapVisit, setGapVisit] = useState<{ armyId: number; at: number }>()
+  function locateGap(army: Army, at: number) {
+    if (army.id !== a?.id) f.selectArmy(army)
+    setGapVisit({ armyId: army.id, at })
+    f.focus(at)
+  }
   const [manage, setManage] = useState(false)
   const [editing, setEditing] = useState<{ armyId: number; baseLine: number[] } | null>(null)
   const troops = f.own.filter((u) => f.ids.includes(u.id))
@@ -553,7 +579,8 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
         </div>
         {!planning && !f.drawing && <OperationsBar f={f} state={state} />}
         {a && !planning && !f.drawing && (
-          <ArmyOverview key={a.id} army={a} troops={troops} state={state} f={f} />
+          <ArmyOverview key={a.id} army={a} troops={troops} state={state} f={f}
+            gapAt={gapVisit?.armyId === a.id ? gapVisit.at : undefined} locateGap={locateGap} />
         )}
         <div role="status" className="plan-note">
           {planning || f.drawing || f.busy ? (

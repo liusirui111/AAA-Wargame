@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Modal, coords, kinds } from './common'
 import { armyName } from './formation'
@@ -68,6 +68,34 @@ function JoinPicker({ arrival, state, armies, blocked, send }: Pick<Props, 'arri
   armies: Army[]
 }) {
   const [open, setOpen] = useState(false)
+  const list = useRef<HTMLDivElement>(null)
+  const [scrollable, setScrollable] = useState(false)
+  useEffect(() => {
+    const group = list.current
+    if (!open || !group) return
+    const observer = new ResizeObserver(() => setScrollable(group.scrollHeight > group.clientHeight))
+    observer.observe(group)
+    for (const row of group.children) observer.observe(row)
+    return () => observer.disconnect()
+  }, [open, armies.map(a => a.id).join(',')])
+  const trigger = useRef<HTMLButtonElement>(null)
+  const submitted = useRef(false)
+  useEffect(() => {
+    if (!open) return
+    const button = trigger.current!
+    const locate = button.previousElementSibling
+    submitted.current = false
+    return () => {
+      // 等原生弹窗关闭后再恢复焦点。提醒按部队编号挂载，换人时旧入口已脱离文档。
+      queueMicrotask(() => {
+        if (document.querySelector('dialog[open]') || document.activeElement !== document.body) return
+        const next = !submitted.current && button.isConnected && !button.disabled ? button : locate
+        if (next instanceof HTMLButtonElement && next.isConnected && !next.disabled && next.getClientRects().length) {
+          next.focus({ preventScroll: true })
+        }
+      })
+    }
+  }, [open])
   const [choice, setChoice] = useState<string | null>(null)
   const target = armies.find(a => rosterKey(a) === choice)
   useEffect(() => {
@@ -79,24 +107,28 @@ function JoinPicker({ arrival, state, armies, blocked, send }: Pick<Props, 'arri
   }
   function join(event: React.MouseEvent<HTMLButtonElement>) {
     if (!open || !target || blocked || event.detail > 1) return
+    submitted.current = true
     if (event.detail === 1) protectClick(event.clientX, event.clientY)
     close()
     send({ type: 'army', action: 'join-free', armyId: target.id, unitIds: [arrival.id] })
   }
   return <>
-    <button className="arrival-join" onKeyDown={preventRepeat} disabled={blocked} aria-haspopup="dialog"
+    <button ref={trigger} className="arrival-join" onKeyDown={preventRepeat} disabled={blocked} aria-haspopup="dialog"
       onClick={() => setOpen(true)}>编入…</button>
     {open && createPortal(
       <Modal title="增援入编" close={close}>
         <div className="modal-body arrival-picker" onKeyDown={preventRepeat}>
           <strong>{arrival.name} · {kinds[arrival.kind]} · {coords(arrival.at, state.width)}</strong>
           {!!arrival.path?.length && <p>保留当前行军路线。有军团计划时，可选中该部队点「本部归队」。</p>}
-          <div role="group" aria-label="选择集团军">
-            {armies.map(a => <button key={a.id} aria-pressed={a === target}
-              onClick={() => setChoice(rosterKey(a))}>
-              <b>{armyName(a.id)} · {a.members.length} 支</b>
-              <span>{mission(a, state)}</span>
-            </button>)}
+          <div className="arrival-options">
+            <div ref={list} role="group" aria-label="选择集团军">
+              {armies.map(a => <button key={a.id} aria-pressed={a === target}
+                onClick={() => setChoice(rosterKey(a))}>
+                <b>{armyName(a.id)} · {a.members.length} 支</b>
+                <span>{mission(a, state)}</span>
+              </button>)}
+            </div>
+            {scrollable && <span className="arrival-scroll-hint">↕ 可滚动</span>}
           </div>
           <footer>
             <button onClick={close}>取消</button>
