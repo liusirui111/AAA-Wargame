@@ -216,6 +216,10 @@ export function gestures(
     clearPreview()
     hover(e.type === 'pointerup' && e.pointerType === 'mouse' ? p : null)
   }
+  // 画布已在指针抬起时处理触摸，阻止布局变化后浏览器再点击原位置的新按钮。
+  canvas.addEventListener('touchend', e => {
+    if (e.cancelable) e.preventDefault()
+  }, { ...options, passive: false })
   canvas.addEventListener('pointerup', finish, options)
   canvas.addEventListener('pointercancel', finish, options)
   canvas.addEventListener('lostpointercapture', finish, options)
