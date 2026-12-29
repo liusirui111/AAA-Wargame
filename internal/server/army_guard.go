@@ -77,11 +77,12 @@ func (r *room) checkExpectedArmy(side string, req command) string {
 		Members, Manual []string
 		Paused          *bool
 		FireAt          *int
+		FocusRevision   manualRevision
 	}
 	raw := req.ExpectedArmy
 	fields := []string{"mode", "line", "queue", "members", "manual", "paused", "manualRevision"}
 	if req.Action == "clear" {
-		fields = append(fields, "fireAt")
+		fields = append(fields, "fireAt", "focusRevision")
 	}
 	if req.ArmyID < 1 || req.ArmyID > 8 || !validCommandFields(raw, fields...) ||
 		json.Unmarshal(raw, &want) != nil || want.Line == nil || len(want.Line) > 96 || want.Queue == nil || len(want.Queue) > 3 || want.Paused == nil || len(want.Members) == 0 {
@@ -139,6 +140,10 @@ func (r *room) checkExpectedArmy(side string, req command) string {
 			fireAt := -1
 			if a.FireAt != nil {
 				fireAt = *a.FireAt
+			}
+			// 集火切回原格也会换号，旧端未携带版本时仍按格号核对。
+			if want.FocusRevision != 0 && want.FocusRevision != r.focusStamps[side][a.ID].revision {
+				return "Plan changed"
 			}
 			if *want.FireAt != fireAt {
 				return "Plan changed"

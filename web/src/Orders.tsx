@@ -594,7 +594,7 @@ export function CommandStrip({
   let obstacle = ''
   if (enemyAhead) obstacle = landing ? '借道出口有目视敌军' : '下一格有目视敌军'
   else if (landing && exit === undefined) {
-    obstacle = u.progress === 1 ? '友军占满，等待落脚'
+    obstacle = u.progress === 1 ? '友军占满，等待落脚，目标仍保留'
       : readout || planPaused ? '本段友军占满' : '友军占满，仍可能接近'
   } else if (!canBorrow && known.some(v => v.at === exit)) obstacle = '下一格被占，暂不估时'
   const caution = readout ? '主动开火时暂停行军'

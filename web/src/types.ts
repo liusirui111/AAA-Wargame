@@ -86,7 +86,8 @@ export interface Army {
 export type ArmyOrder = {
   expectedRoster?: { army: number; units?: number[] } | { units: number[]; army?: never }
   expectedManualRevision?: number
-  expectedArmy?: { manualRevision?: number; fireAt?: number; mode: ArmyMode; line: number[]; queue: ArmyStage[]; members: string[]; manual: string[]; paused: boolean }
+  expectedFocusRevision?: number
+  expectedArmy?: { manualRevision?: number; fireAt?: number; focusRevision?: number; mode: ArmyMode; line: number[]; queue: ArmyStage[]; members: string[]; manual: string[]; paused: boolean }
   expectedPlan?: ArmyStage & { queue: ArmyStage[] }
   type: 'army'
   armyId: number
@@ -131,6 +132,8 @@ export type ArmyOrder = {
   general?: number
 }
 export interface FieldOrders {
+  focusToken?: object
+  staleFocus?: () => void
   lineToken?: object
   appendToken?: object
   staleLine?: () => void
@@ -217,6 +220,7 @@ export interface Player {
 export interface Room {
   rosterRevisions?: { armyIdentities?: Record<number, number>; armies: Record<number, number>; units: Record<string, number> }
   manualRevisions?: Record<number, number>
+  focusRevisions?: Record<number, number>
   surrenderVotes?: string[]
   rules?: number
   type: 'state'

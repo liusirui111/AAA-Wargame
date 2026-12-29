@@ -29,6 +29,7 @@ type hello struct {
 }
 
 type command struct {
+	ExpectedFocusRevision  json.RawMessage `json:"expectedFocusRevision"`
 	ExpectedBarrage        json.RawMessage `json:"expectedBarrage"`
 	ExpectedAutoUntil      json.RawMessage `json:"expectedAutoUntil"`
 	ExpectedRoster         json.RawMessage `json:"expectedRoster"`
@@ -358,6 +359,10 @@ func (s *Server) readLoop(c *client) (leftID requestID) {
 		}
 		var req command
 		if err := json.Unmarshal(data, &req); err != nil {
+			c.respond(req.receiptID(), "invalid request")
+			continue
+		}
+		if req.ExpectedFocusRevision != nil && !req.focusFields(data) {
 			c.respond(req.receiptID(), "invalid request")
 			continue
 		}

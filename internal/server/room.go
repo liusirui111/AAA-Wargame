@@ -18,6 +18,7 @@ import (
 )
 
 type room struct {
+	focusStamps          map[string]map[int]focusStamp
 	commandReports       map[string][]commandReport
 	rosters              map[string]*rosterRevisions
 	manualRevisions      map[string]map[int]manualRevision
@@ -258,6 +259,11 @@ func (r *room) issue(side string, req command) string {
 	var err error
 	if req.Type == "army" {
 		// 同一把房间锁内核对同方手操修订号，再交给原军令处理归队、恢复或暂停。
+		if req.ExpectedFocusRevision != nil {
+			if msg := r.checkFocus(side, req); msg != "" {
+				return msg
+			}
+		}
 		if req.ExpectedRoster != nil {
 			if msg := r.checkRoster(side, req); msg != "" {
 				return msg
@@ -325,6 +331,10 @@ func (r *room) issue(side string, req command) string {
 			}
 		}
 		err = r.state.CommandArmy(side, order)
+		// 旧客户端也会改令。即使重设相同目标，也要使此前发出的集火版本失效。
+		if err == nil && (req.Action == "focus-fire" || req.Action == "clear-focus") {
+			delete(r.focusStamps[side], req.ArmyID)
+		}
 		// 即使原样重画也会重置路线，旧清除请求不得覆盖这次新令。
 		if err == nil && (added || req.Action == "attack" || req.Action == "defend") {
 			r.bumpManualRevision(side, req.ArmyID)
@@ -444,6 +454,9 @@ func (r *room) sendViews(side string) {
 			"speed": r.speed, "players": players, "state": r.commandView(team), "rules": 5,
 		}
 		view["rosterRevisions"] = r.rosterView(team)
+		if revisions := r.focusRevisionView(team); len(revisions) > 0 {
+			view["focusRevisions"] = revisions
+		}
 		if revisions := r.manualRevisionView(team); len(revisions) > 0 {
 			view["manualRevisions"] = revisions
 		}

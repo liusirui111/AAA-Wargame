@@ -83,6 +83,12 @@ export function useFormation(
   }
   const owner = (id: string) => armies.find((a) => a.members.includes(id))
   const busy = receipt?.order.type === 'army' && receipt.status === 'awaiting'
+  // 只有整张版本表缺省才是旧协议。同军重选、重建、换目标和同值重发都要结束原手势。
+  const focusRevision = room.focusRevisions === undefined ? undefined : (active && room.focusRevisions?.[active.id]) ?? null
+  const focusIdentity = active && room.rosterRevisions?.armyIdentities?.[active.id]
+  const focusToken = useMemo(() => ({ revision: focusRevision, fireAt: active?.fireAt }),
+    [side, room.code, batch, active?.id, active?.fireAt, focusIdentity, focusRevision, busy, stroke, box])
+  const staleFocus = () => notify('集火指令已变化，请重新选择目标')
   // 选中一支、临时选区、整军和未选中时的全军共用一个开关。
   const guns = own.filter((u) => u.kind === 'artillery' && (!ids.length || ids.includes(u.id)))
   const autoCount = guns.filter((u) => u.autoBarrage).length
@@ -120,8 +126,7 @@ export function useFormation(
   // 按下与松开之间可能收到新手令。旧手势不能借用刷新后的版本号覆盖队友。
   const roster = room.rosterRevisions
   // 清除会撤销集火和后续阶段。按住期间即使计划改回原样，也不能沿用旧手势。
-  const identity = active && roster?.armyIdentities?.[active.id]
-  const clearKey = useMemo(() => ({ lineToken, identity, fireAt: active?.fireAt }), [lineToken, identity, active?.fireAt])
+  const clearKey = useMemo(() => ({ lineToken, focusToken }), [lineToken, focusToken])
   const press = useRef<{ button: HTMLButtonElement; key: string | typeof clearKey } | null>(null)
   function rosterKey(army: Army) {
     return JSON.stringify([side, army.id, roster?.armies[army.id], [...army.members].sort()])
@@ -252,7 +257,11 @@ export function useFormation(
       if (!active || active.id !== cmd.armyId || !snapshot || !hasPlan ||
           revision === undefined || !Number.isSafeInteger(revision) || revision < 1)
         return notify('集团军指令已变更，请重新选择')
-      cmd = { ...cmd, expectedArmy: { ...snapshot, manualRevision: revision, fireAt: active.fireAt ?? -1 } }
+      // 旧房间没有集火版本表。新版即使同格重发，也要核对按下时的集火版本。
+      if (focusRevision === null || focusRevision !== undefined && (!Number.isSafeInteger(focusRevision) || focusRevision < 1))
+        return notify('集团军集火已变更，请核对后重试')
+      const guard = focusRevision === undefined ? {} : { focusRevision }
+      cmd = { ...cmd, expectedArmy: { ...snapshot, manualRevision: revision, fireAt: active.fireAt ?? -1, ...guard } }
     }
     if (writesLine(cmd.action) && active) {
       const later = cmd.action === 'queue-defend' || cmd.action === 'queue-attack'
@@ -522,6 +531,7 @@ export function useFormation(
     return false
   }
   const field: FieldOrders = {
+    focusToken, staleFocus,
     lineToken, appendToken, staleLine: () => notify('画线期间选择或计划已变更，请重新画线'),
     appending,
     quickStage: landRules && hasPlan && !box ? 'attack' : undefined,
@@ -535,6 +545,8 @@ export function useFormation(
   }
   return {
     selectionKey,
+    focusToken,
+    staleFocus,
     waypoints: { side, receipt, order, outdated, versions: roster?.units },
     landRules,
     queued,

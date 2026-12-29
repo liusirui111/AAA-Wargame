@@ -8,6 +8,7 @@ export type SelectionBox = { start: Point; end: Point; shift: boolean }
 
 export interface FieldInput {
   orders: () => FieldOrders | undefined
+  focusAt?: (point: Point) => number | null
   friendlyAt: (point: Point) => string | undefined
   boxed: (bounds: SelectionBox) => string[]
   preview: (bounds: SelectionBox | null, draft: number[], quick?: LineMode, append?: boolean) => void

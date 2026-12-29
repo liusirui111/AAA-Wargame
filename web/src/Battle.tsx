@@ -7,10 +7,10 @@ import { RallyBar, useRally } from './Rally'
 import { SpeedInput } from './SpeedInput'
 import { useFormation } from './formation'
 import { conditions, independentIdle, rankings, unitList } from './map/unitList'
-import { blockedMarch } from './map/blockedMarch'
+import { marchBlockers } from './map/blockedMarch'
 import { arrivals, type Arrivals } from './map/arrivals'
 import { CommandDesk, useMission } from './CommandDesk'
-import { Engagements, sectorsOfFire } from './Engagements'
+import { CombatReading, Engagements, sectorsOfFire } from './Engagements'
 import { Casualties } from './Casualties'
 import { ArmyBadge, DrawBanner, FormationBar, FormationDock } from './FormationDock'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
@@ -312,7 +312,8 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt, 
   useEffect(() => {
     if (winner && (tab === 'hq' || tab === 'combat')) setTab('events')
   }, [winner, tab])
-  const blockedUnits = blockedMarch(state, side)
+  const blockers = marchBlockers(state, side)
+  const blockedUnits = [...blockers.keys()]
   const blockInspection = inAction || mapPicking || !!modal || receipt?.status === 'awaiting'
   function inspectBlocked() {
     if (blockInspection || !blockedUnits.length) return
@@ -321,7 +322,9 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt, 
     f.selectSingle(unit)
     closeUp(unit.at)
     const firing = state.battles?.some(b => b.unitId === unit.id)
-    notify(firing ? '本段落脚格被占 · 本部主动开火时暂停行军' : '本段落脚格被占 · 仍可能继续接近')
+    const waiting = blockers.get(unit) === 'friendly' && unit.progress === 1
+    const hint = waiting ? '友军占满，等待落脚，目标仍保留' : '本段落脚格被占'
+    notify(hint + (firing ? ' · 本部主动开火时暂停行军' : waiting ? '' : ' · 仍可能继续接近'))
   }
   const closeUp = (at?: number) => setCenter((c) => ({ at, closeUp: true, seq: (c?.seq ?? 0) + 1 }))
   function nextFight() {
@@ -407,8 +410,11 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt, 
       notify('请先选择集团军，再指定集火目标')
       return
     }
-    if (f.active.fireAt === at) f.issue('clear-focus')
-    else f.issue('focus-fire', { line: [at] })
+    const { revision, fireAt } = f.focusToken
+    if (revision === null || revision !== undefined && (!Number.isSafeInteger(revision) || revision < 1)) return f.staleFocus()
+    const guard = revision === undefined ? {} : { expectedFocusRevision: revision }
+    if (fireAt === at) f.issue('clear-focus', guard)
+    else f.issue('focus-fire', { line: [at], ...guard })
     setWide(false)
     setTab('combat')
   }
@@ -650,6 +656,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt, 
         <VoteBanner ballot={ballot} pending={voting} open={() => setModal('surrender')}
           withdraw={() => submitVote('withdraw')} />
       )}
+      <CombatReading key={JSON.stringify([code, id, side])}>
       <div className={'war-table' + (expanded ? ' wide-map' : '') + (picking ? ' rally-picking' : '') + (ping.active ? ' team-picking' : '')}>
         <div className="command-field">
           <div
@@ -822,7 +829,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt, 
             </span>
             {blockedUnits.length > 0 && (
               <button type="button" className="blocked-march" disabled={blockInspection}
-                title={blockInspection ? '请先完成当前操作' : '轮流定位当前路段落脚格被占的部队，仍可能继续接近。主动开火时暂停行军。'}
+                title={blockInspection ? '请先完成当前操作' : '轮流定位当前路段落脚格被占的部队，友军占满且进度已满时等待落脚。主动开火时暂停行军。'}
                 onClick={inspectBlocked}>前路占用 {blockedUnits.length}</button>
             )}
             {!winner && danger > 0 ? (
@@ -951,6 +958,8 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt, 
                 army={!winner && !f.drawing && !f.box ? f.active : undefined}
                 busy={f.busy}
                 concentrate={concentrateAt}
+                focusToken={f.focusToken}
+                staleFocus={f.staleFocus}
                 inspect={(u) => {
                   f.selectSingle(u)
                   closeUp(u.at)
@@ -1121,6 +1130,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt, 
           )}
         </aside>
       </div>
+      </CombatReading>
       {modal === 'layout' && !winner && (
         <LayoutMenu layout={layout} close={close} locked={!!hq.draft} />
       )}

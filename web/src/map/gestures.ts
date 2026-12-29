@@ -23,6 +23,7 @@ export function gestures(
   let button = 0,
     shift = false
   let draft: number[] = []
+  let focusAtStart: { token: object; at: number | null | undefined } | undefined
   let tokenAtStart: FieldOrders['lineToken']
   let appendAtStart: FieldOrders['appendToken']
   let drawingAtStart: FieldOrders['drawing'] | undefined
@@ -119,6 +120,8 @@ export function gestures(
       button = e.button
       shift = !!e.shiftKey
       drawingAtStart = orders?.drawing
+      focusAtStart = button === 2 && e.ctrlKey && orders?.focusToken
+        ? { token: orders.focusToken, at: field?.focusAt?.(p) } : undefined
       tokenAtStart = orders?.lineToken
       appendAtStart = orders?.appendToken
       dragging = button === 1
@@ -195,7 +198,15 @@ export function gestures(
       // 快速追加与右键集结没有显式画线模式，必须从按下时核对，不能落回普通点击。
       const later = additive || orders?.appending
       const stale = later ? appendAtStart !== orders?.appendToken : tokenAtStart !== orders?.lineToken
-      if ((mode === 'line' || (button === 2 && !moved)) && stale) {
+      // 集火核对原军、版本和按下时命中的格子。中途换 Ctrl 不得改发右键行军或画线。
+      const focusClick = button === 2 && !moved && (focusAtStart || (e.ctrlKey && orders?.focusToken))
+      if (focusClick && (!focusAtStart || !e.ctrlKey || focusAtStart.token !== orders?.focusToken ||
+          focusAtStart.at !== field?.focusAt?.(p))) {
+        clearPreview()
+        orders?.staleFocus?.()
+        return
+      }
+      if (!focusClick && (mode === 'line' || (button === 2 && !moved)) && stale) {
         clearPreview()
         orders?.staleLine?.()
         return

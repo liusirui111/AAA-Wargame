@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Calculator, Crosshair, LocateFixed, ShieldAlert, Swords, TimerReset } from 'lucide-react'
 import { clock, coords, day, grounds, kinds, Modal } from './common'
@@ -12,6 +12,43 @@ import './engagements.css'
 export { sectorsOfFire }
 
 type CombatProps = { s: State; side: Side; locate: (at: number) => void }
+
+// 只在本局本席保存最后查看的位置。本部筛选与全格实算各记一轮，换页签不丢失。
+type Bookmark = { at: number; minute: number; identity: string; unitId?: string }
+type Reading = { site?: Bookmark; unit?: Bookmark }
+const ReadingContext = createContext<{
+  reading: Reading
+  remember: (mark: Bookmark) => void
+} | null>(null)
+
+export function CombatReading({ children }: { children: ReactNode }) {
+  const [reading, setReading] = useState<Reading>({})
+  function remember(mark: Bookmark) {
+    setReading(prev => ({ ...prev, [mark.unitId === undefined ? 'site' : 'unit']: mark }))
+  }
+  return <ReadingContext.Provider value={{ reading, remember }}>{children}</ReadingContext.Provider>
+}
+
+// 分钟和格号只用于分组。同格同分钟若换了射手、实算或仅剩部分战报，不能替代原轮。
+function identity(r: Volley) {
+  return r.reports.map(e => JSON.stringify([e.category, e.unitId, e.from, e.text, e.calc])).sort().join('\n')
+}
+
+function useReading(rounds: Volley[], unitId?: string) {
+  const context = useContext(ReadingContext)
+  const mark = unitId === undefined ? context?.reading.site : context?.reading.unit
+  const last = mark?.unitId === unitId ? mark : undefined
+  const previous = last && rounds.find(r =>
+    r.at === last.at && r.minute === last.minute && identity(r) === last.identity)
+  function remember(round: Volley) {
+    context?.remember({ at: round.at, minute: round.minute, identity: identity(round), unitId })
+  }
+  return { last, previous, remember }
+}
+
+function expiredNotice(mark: Bookmark, s: State) {
+  return <p role="status">上次查看的第 {mark.minute} 分 · {coords(mark.at, s.width)} 实算已移出近期战报。</p>
+}
 
 function place(s: State, at: number) {
   const cell = s.cells[at]
@@ -48,16 +85,21 @@ function actualReports(s: State, round: Volley) {
 function UnitHistory({ s, unit, locate }: { s: State; unit: Unit; locate: (at: number) => void }) {
   // 同格可能同时有友炮、直射和受击。先按明确编号筛选，再按分钟和落点分组。
   const rounds = combatRounds({ ...s, events: unitReports(s.events ?? [], unit.id) })
+  const { last, previous, remember } = useReading(rounds, unit.id)
   const [current, setCurrent] = useState<Volley>()
+  function open(round: Volley) {
+    setCurrent(round)
+    remember(round)
+  }
   // 已打开的历史实算允许读完，不让滚动战报或其他同格部队替换它。
-  const choices = current && !rounds.some(r => r.key === current.key) ? [...rounds, current] : rounds
   const close = () => setCurrent(undefined)
   return <>
     <button type="button" className="report-unit" style={{ width: '100%' }} aria-haspopup="dialog"
-      disabled={!rounds.length} onClick={() => setCurrent(rounds[0])}>
+      disabled={!rounds.length} onClick={() => open(previous ?? rounds[0])}>
       <span>{unit.name}</span>
-      <b>{rounds.length ? '本部近期交战' : '暂无本部实算'}</b>
+      <b>{!rounds.length ? '暂无本部实算' : last && !previous ? '查看本部最新实算' : '本部近期交战'}</b>
     </button>
+    {!current && last && !previous && expiredNotice(last, s)}
     {current && createPortal(
       <Modal title="本部近期交战" close={close}>
         <div className="combat-sheet">
@@ -68,10 +110,12 @@ function UnitHistory({ s, unit, locate }: { s: State; unit: Unit; locate: (at: n
             </button>
           </div>
           <p>{place(s, current.at)}{!s.visible?.[current.at] && ' · 当前无目视情报'}</p>
-          {choices.length > 1 && (
-            <select aria-label="选择本部交战记录" value={current.key}
-              onChange={e => setCurrent(choices.find(r => r.key === e.target.value))}>
-              {choices.map(r => (
+          {last && !previous && expiredNotice(last, s)}
+          {rounds.length > (previous ? 1 : 0) && (
+            <select aria-label="选择本部交战记录" value={previous?.key ?? ''}
+              onChange={e => open(rounds.find(r => r.key === e.target.value)!)}>
+              {!previous && <option value="" disabled>正在阅读已移出的实算</option>}
+              {rounds.map(r => (
                 <option key={r.key} value={r.key}>
                   第 {r.minute} 分 · {place(s, r.at)} · {r.reports.map(report => reportLabels[fireKind(report)]).join('、')}
                 </option>
@@ -87,14 +131,25 @@ function UnitHistory({ s, unit, locate }: { s: State; unit: Unit; locate: (at: n
 
 function useCombatReports({ s, side, locate }: CombatProps) {
   const rounds = combatRounds(s)
+  const { last, previous, remember } = useReading(rounds)
   // 推演继续时保留正在阅读的那一轮，避免滚动战报挤走详情或跳到下一次齐射。
   const [selected, select] = useState<{ at: number; round?: Volley } | null>(null)
-  const open = (at: number, round = rounds.find((r) => r.at === at)) => select({ at, round })
+  function open(at: number, requested?: Volley) {
+    const round = requested ?? (last?.at === at ? previous : rounds.find(r => r.at === at))
+    select({ at, round })
+    if (round) remember(round)
+  }
   const close = () => select(null)
   const at = selected?.at
-  const round = selected && (selected.round ?? rounds.find((r) => r.at === at))
+  const round = selected?.round
+  const expired = last && last.at === at && !previous ? last : undefined
   const forecast = at == null ? [] : sectorsOfFire(s, side).find(([target]) => target === at)?.[1] ?? []
-  const choices = at == null ? [] : roundsAt(rounds, at, selected?.round)
+  const choices = at == null ? [] : roundsAt(rounds, at)
+  const first = choices[0]
+  // 只有预判时打开，首份战报到达后即固定这一轮。
+  useEffect(() => {
+    if (first && !round && !expired) open(first.at, first)
+  }, [first?.key, round, expired])
   const defending = at == null ? undefined : s.units.find(u => u.at === at && u.side === side)
   const own = forecast.map(({ unit }) => unit)
   if (defending) own.push(defending)
@@ -126,12 +181,14 @@ function useCombatReports({ s, side, locate }: CombatProps) {
             {round?.reports.some(r => fireKind(r) === 'hit') && <span>战报未确认来火部队</span>}
           </span></div>
         </section>
-        {choices.length > 1 && (
-          <select aria-label="按战场分钟和坐标查看实算" value={round?.key ?? ''}
+        {expired && expiredNotice(expired, s)}
+        {choices.length > (expired ? 0 : 1) && (
+          <select aria-label="按战场分钟和坐标查看实算" value={expired ? '' : round?.key ?? ''}
             onChange={(e) => {
               const next = choices.find((r) => r.key === e.target.value)!
-              select({ at: next.at, round: next })
+              open(next.at, next)
             }}>
+            {expired && <option value="" disabled>选择其他轮次</option>}
             {choices.map((r) => (
               <option key={r.key} value={r.key}>
                 第 {r.minute} 分 · {clock(r.minute)}　{place(s, r.at)}　{r.reports.length} 条
@@ -141,7 +198,7 @@ function useCombatReports({ s, side, locate }: CombatProps) {
         )}
         {round ? (
           actualReports(s, round)
-        ) : <p>此格暂无实算战报。目视直射每 5 个战场分钟结算一次。</p>}
+        ) : !expired && <p>此格暂无实算战报。目视直射每 5 个战场分钟结算一次。</p>}
         {forecast.length > 0 && (
           <section className="combat-forecast">
             <h3>当前预判 <small>第 {s.minute} 分 · 战术火力修正</small></h3>
@@ -163,14 +220,14 @@ function useCombatReports({ s, side, locate }: CombatProps) {
       </div>
     </Modal>, document.body,
   )
-  return { rounds, open, detail }
+  return { rounds, open, detail, last, previous }
 }
 
 const pinIcons = { active: Swords, direct: Calculator, barrage: Crosshair, hit: ShieldAlert }
 
 export function CombatBubbleLayer({ pins, ...props }: CombatProps & { pins: CombatPin[] }) {
   const { s } = props
-  const { open, detail } = useCombatReports(props)
+  const { open, detail, rounds } = useCombatReports(props)
   const warnings = combatWarnings(s, props.side, pins)
   return (
     <>
@@ -199,7 +256,11 @@ export function CombatBubbleLayer({ pins, ...props }: CombatProps & { pins: Comb
               <button type="button" className="combat-pin" data-at={p.at} data-kind={p.kind}
                 data-organization={alert}
                 style={{ width: p.size, height: p.size }} aria-haspopup="dialog" aria-label={title} title={title}
-                onClick={e => { if (!e.shiftKey && !e.ctrlKey) open(p.at) }}>
+                onClick={e => {
+                  if (e.shiftKey || e.ctrlKey) return
+                  // 带分钟的气泡打开标注的轮次，历史选择仍可从近期实算找回。
+                  open(p.at, rounds.find(r => r.at === p.at && (p.kind === 'active' || r.minute === p.minute)))
+                }}>
                 <Icon size={p.size - 8} strokeWidth={2.4} />
               </button>
             </div>
@@ -219,6 +280,8 @@ export function Engagements({
   locate,
   army,
   concentrate,
+  focusToken,
+  staleFocus,
   busy,
 }: {
   s: State
@@ -228,11 +291,16 @@ export function Engagements({
   locate: (at: number) => void
   army?: Army
   concentrate: (at: number) => void
+  focusToken: object
+  staleFocus: () => void
   busy: boolean
 }) {
   const sectors = sectorsOfFire(s, side)
-  const { rounds, open, detail } = useCombatReports({ s, side, locate })
+  const { rounds, open, detail, last, previous } = useCombatReports({ s, side, locate })
+  const pressed = useRef<{ button: HTMLButtonElement; token: object } | null>(null)
   const [expanded, setExpanded] = useState(false)
+  const recent = expanded ? rounds : rounds.slice(0, 3)
+  if (!expanded && previous && !recent.includes(previous)) recent.push(previous)
   const regroup = s.units.filter((u) => u.side === side && u.regroupUntil)
   const ready = army
     ? s.units.filter(
@@ -260,19 +328,20 @@ export function Engagements({
       {selectedUnit?.id && selectedUnit.side === side && !s.winner && (
         <UnitHistory key={selectedUnit.id} s={s} unit={selectedUnit} locate={locate} />
       )}
-      {rounds.length > 0 && (
+      {(rounds.length > 0 || last) && (
         <div className="combat-history">
           <b>近期实算</b>
-          {(expanded ? rounds : rounds.slice(0, 3)).map((round) => (
+          {last && !previous && expiredNotice(last, s)}
+          {recent.map((round) => (
             <button key={round.key} type="button" aria-haspopup="dialog"
               onClick={() => open(round.at, round)}>
               <span>{clock(round.minute)}</span>
               <strong>{place(s, round.at)}</strong>
-              <small>{round.reports.length} 条</small>
+              <small>{round === previous && '上次查看 · '}{round.reports.length} 条</small>
             </button>
           ))}
-          {rounds.length > 3 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {expanded ? '收起战报' : '查看其余 ' + (rounds.length - 3) + ' 轮'}
+          {(expanded ? rounds.length > 3 : rounds.length > recent.length) && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? '收起战报' : '查看其余 ' + (rounds.length - recent.length) + ' 轮'}
           </button>}
         </div>
       )}
@@ -294,7 +363,25 @@ export function Engagements({
                   aria-pressed={selected}
                   title={selected ? '恢复自动选敌' : '射程内成员优先攻击此格，失去目视后解除'}
                   aria-label={selected ? '取消集火' : '集火 ' + name}
-                  onClick={() => concentrate(u.at)}
+                  onPointerDown={e => {
+                    if (e.button === 0) pressed.current = { button: e.currentTarget, token: focusToken }
+                  }}
+                  onPointerCancel={() => { pressed.current = null }}
+                  onBlur={e => { if (pressed.current?.button === e.currentTarget) pressed.current = null }}
+                  onKeyDown={e => {
+                    if (e.key !== ' ' && e.key !== 'Enter') return
+                    e.stopPropagation()
+                    if (e.repeat) e.preventDefault()
+                    else pressed.current = { button: e.currentTarget, token: focusToken }
+                  }}
+                  onClick={e => {
+                    const start = pressed.current
+                    pressed.current = null
+                    // 鼠标和触摸必须在本按钮上按下。保留辅助技术触发的直接点击。
+                    if (e.detail > 1 || (e.detail && !start)) return
+                    if (start && (start.button !== e.currentTarget || start.token !== focusToken)) return staleFocus()
+                    concentrate(u.at)
+                  }}
                 >
                   <Crosshair size={13} />
                   {name}

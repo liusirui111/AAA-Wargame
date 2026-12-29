@@ -132,6 +132,7 @@ export class MapScene {
       this.invalidate,
       {
         orders: () => this.orders,
+        focusAt: p => this.hit(p),
         friendlyAt: (p) => {
           const at = this.hit(p, true)
           return this.intel.units.find((u) => u.at === at && u.side === this.props.side)?.id
