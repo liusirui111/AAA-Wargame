@@ -8,6 +8,8 @@ interface Props {
   scenario: Scenario
   brush: Tool
   choose: (next: Tool) => void
+  deploying: boolean
+  toggleDeployment: () => void
   locate: (at: number) => void
   rename: () => void
   rules: () => void
@@ -67,7 +69,7 @@ function toolHint(brush: Tool) {
   }
 }
 
-export default function Tools({ scenario, brush, choose, locate, rename, rules }: Props) {
+export default function Tools({ scenario, brush, choose, locate, rename, rules, deploying, toggleDeployment }: Props) {
   const [side, setSide] = useState<Side>('blue')
   const [kind, setKind] = useState<Kind>('infantry')
   const status = useMemo(() => readiness(scenario), [scenario])
@@ -144,6 +146,10 @@ export default function Tools({ scenario, brush, choose, locate, rename, rules }
               <button key={s} data-side={s} aria-pressed={s === side} onClick={() => deploy(s, kind)}>
                 <i />{forces[s]} <b>{s === 'blue' ? blue : red}</b>
               </button>)}
+            <button type="button" aria-pressed={deploying} onClick={() => {
+              if (brush.type !== 'unit') deploy(side, kind)
+              toggleDeployment()
+            }}>沿线部署</button>
           </div>
           <div className="editor-options editor-samples">
             {(Object.keys(kinds) as Kind[]).map(k =>
@@ -155,7 +161,7 @@ export default function Tools({ scenario, brush, choose, locate, rename, rules }
             </button>
           </div>
         </section>
-        <p className="editor-tip"><Info />{toolHint(brush)}</p>
+        <p className="editor-tip"><Info />{deploying ? '两次点格确定起止，金边为部署格，红边为跳过格。拖动平移，Esc 取消。' : toolHint(brush)}</p>
       </div>
       <div className="editor-readiness" role="status" data-bridge={!!bridge}>
         {'isolatedAt' in status ? (

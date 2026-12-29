@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import {
   ArrowLeft, Check, Download, DraftingCompass, FilePlus2, FolderOpen, Grid2X2,
   Maximize, Minus, MousePointerClick, Plus, Redo2, Undo2,
@@ -12,6 +12,8 @@ import EditorDialog, { type DialogMode } from './EditorDialog'
 import './editor.css'
 import type { DraftReceipt } from './localDraft'
 import LocalDrafts from './LocalDrafts'
+import { confirmUnitLine, previewUnitLine } from './unitLine'
+import { DeploymentStatus } from './DeploymentStatus'
 
 interface Props {
   initial: Scenario
@@ -30,7 +32,7 @@ function download(scenario: Scenario) {
 }
 
 export default function Editor({ initial, onClose, onUse, notify }: Props) {
-  const [history, update] = useReducer(change, initial, begin)
+  const [history, dispatch] = useReducer(change, initial, begin)
   const { present: scenario, past, future } = history
   // 只标记成功切换的作品，撤销重做沿用历史快照的身份。
   const replacements = useRef(new WeakSet<Scenario>())
@@ -44,6 +46,42 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
   const [focus, setFocus] = useState<MapProps['focus']>(null)
   const [spacing, setSpacing] = useState(0)
   const [hover, setHover] = useState<number | null>(null)
+  const [line, setLine] = useState<{ start?: number; end?: number } | null>(null)
+  // 只核对点按，拖图和双指缩放仍由画布处理。取消沿线后，旧手势不能落回单格画笔。
+  const press = useRef<{ line: typeof line; brush: Tool; history: typeof history } | null>(null)
+  function release() {
+    press.current = null
+  }
+  const preview = useMemo(() => {
+    if (brush.type === 'unit' && line?.start !== undefined && line.end !== undefined)
+      return previewUnitLine(scenario, [line.start, line.end], brush)
+  }, [scenario, brush, line])
+  const deployment = useMemo(() => {
+    if (line?.start === undefined) return
+    if (!preview) return { line: [line.start], skipped: [] }
+    // 超长时只标起点及未能接通的终点，不能把截断的前段画成可放置预览。
+    if (line.end !== undefined && preview.line.at(-1) !== line.end)
+      return { line: [line.start, line.end], skipped: [{ at: line.end }] }
+    return { line: preview.line, skipped: preview.skipped }
+  }, [line, preview])
+
+  // 预览不进入历史和草稿。换图、撤销、重做或其他编辑都会清除端点。
+  function update(action: Parameters<typeof change>[1]) {
+    setLine(null)
+    dispatch(action)
+  }
+
+  function choose(next: Tool) {
+    if (next.type !== 'unit') setLine(null)
+    setBrush(next)
+  }
+
+  function commitLine() {
+    if (!preview) return
+    const result = confirmUnitLine(scenario, preview)
+    if ('message' in result) notify(result.message)
+    else update(result.scenario)
+  }
 
   function zoom(action: 'in' | 'out' | 'reset') {
     setFocus(prev => ({ action, seq: (prev?.seq ?? 0) + 1 }))
@@ -57,6 +95,10 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
     if (dialog) return
     function onKey(e: KeyboardEvent) {
       if (document.querySelector('dialog[open]')) return
+      if (e.key === 'Escape' && !e.isComposing) {
+        setLine(null)
+        return
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing) return
       const key = e.key.toLowerCase()
       if (key !== 'z' && key !== 'y') return
@@ -68,6 +110,12 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
   }, [dialog])
 
   function onCell(at: number, rightClick: boolean) {
+    const start = press.current
+    if (start && (start.line !== line || start.brush !== brush || start.history !== history)) return
+    if (line && brush.type === 'unit' && !rightClick) {
+      setLine(previous => previous?.start === undefined ? { start: at } : { start: previous.start, end: at })
+      return
+    }
     if (rightClick || brush.type === 'name') {
       setDialog({ mode: 'place', at })
       return
@@ -115,19 +163,29 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
     acceptSwitch(request)
   }, [request, dialog, warning, scenario, receipt])
 
+  const [failure, setFailure] = useState<{ name: string; reason: string } | null>(null)
+  const attempt = useRef(0)
+  function closeFailure() {
+    attempt.current++
+    setFailure(null)
+  }
+
   async function loadMap(source: File) {
+    const serial = ++attempt.current
     let data: unknown
     try {
       data = JSON.parse(await source.text())
     } catch {
-      notify('无法读取地图，请选择格式正确的 JSON 文件。')
+      if (serial === attempt.current) setFailure({ name: source.name, reason: '无法读取地图，请选择格式正确的 JSON 文件。' })
       return
     }
+    if (serial !== attempt.current) return
     const result = checkMap(data)
     if ('message' in result) {
-      notify('导入失败。' + result.message)
+      setFailure({ name: source.name, reason: result.message })
       return
     }
+    setFailure(null)
     requestSwitch({ next: result.scenario, imported: true })
   }
 
@@ -170,10 +228,13 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
         <button type="button" className="editor-use" onClick={() => submit('use')}><Check />使用此地图</button>
       </header>
 
-      <section className="editor-board" aria-label="编辑地图">
+      <section className="editor-board" aria-label="编辑地图" data-deploying={!!line}>
         <div className="editor-stage">
-          <div className="editor-canvas">
+          <div className="editor-canvas"
+            onPointerDownCapture={() => { press.current = { line, brush, history } }}
+            onPointerUp={release} onPointerCancel={release}>
             <MapView scenario={scenario} selectedId={null} side={brush.type === 'unit' ? brush.side : 'blue'}
+              deployment={deployment}
               grid={grid} editing focus={focus} onCell={onCell} onHover={setHover} onZoom={setSpacing} />
           </div>
           <div className="editor-controls editor-history">
@@ -188,15 +249,26 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
           </div>
           {spacing > 0 && <div className="editor-scale">1 格<i style={{ width: spacing }} /></div>}
         </div>
+        {line ? <DeploymentStatus tool={toolName(brush, scenario)} width={scenario.width}
+          start={line.start} end={line.end} preview={preview} confirm={commitLine} cancel={() => setLine(null)} /> :
         <div className="editor-status">
           <strong><MousePointerClick />{toolName(brush, scenario)}</strong>
           {hover !== null && scenario.cells[hover]
             ? <span>{hover % scenario.width + 1} 列 {Math.floor(hover / scenario.width) + 1} 行　{describeCell(scenario, hover)}</span>
             : <span>点按格子编辑 · 拖动平移<span className="editor-pointer-tip"> · 右键改地名</span></span>}
-        </div>
+        </div>}
       </section>
-      <Tools scenario={scenario} brush={brush} choose={setBrush} locate={locate} rename={() => setDialog({ mode: 'rename' })}
+      <Tools scenario={scenario} brush={brush} choose={choose} locate={locate} rename={() => setDialog({ mode: 'rename' })}
+        deploying={!!line} toggleDeployment={() => setLine(line ? null : {})}
         rules={() => setDialog({ mode: 'rules' })} />
+      {failure && <Modal title="地图导入失败" close={closeFailure}>
+        <div className="modal-body" style={{ overflowWrap: 'anywhere' }}>
+          <p><bdi>{failure.name}</bdi></p>
+          <p role="alert">{failure.reason}</p>
+          <p>当前地图未替换。请检查导入文件，提示中的坐标仅指该文件。</p>
+          <button type="button" className="primary" onClick={() => file.current?.click()}>重新选择文件</button>
+        </div>
+      </Modal>}
       {warning && <Modal title="当前作品尚未安全保存" close={() => warn(null)}>
         <div className="modal-body" style={{ overflowWrap: 'anywhere' }}>
           <p role="alert">「{scenario.name}」未保存或无法核实草稿。切换到「{warning.next.name}」可能丢失当前修改。</p>

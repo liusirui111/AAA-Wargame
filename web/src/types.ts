@@ -178,6 +178,7 @@ export interface State extends Scenario {
   }[] | null
 }
 export interface MapProps {
+  deployment?: { line: readonly number[]; skipped: readonly { at: number }[] }
   terrainOnly?: boolean
   miniatures?: boolean
   overlay?: 'normal' | 'supply' | 'frontage'

@@ -1,0 +1,24 @@
+.editor .editor-factions { grid-template-columns: 1fr 1fr auto; }
+.editor .editor-factions button { gap: 4px; padding-inline: 5px; }
+.editor .editor-board[data-deploying=true] { grid-template-rows: minmax(0, 1fr) auto; }
+.deployment-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px var(--space);
+  border-top: 1px solid #ddbe7e60;
+}
+.deployment-status > div { flex: 1; font-size: 13px; line-height: 1.5; }
+.deployment-status strong { display: block; color: var(--brass); }
+.deployment-status span + span::before { content: ' · '; color: #bda575; }
+.deployment-status span:last-child { color: #b7c9bb; }
+.deployment-status .deployment-error { color: #ffb592; }
+.editor .deployment-status button { border-color: #ddbe7e70; padding-inline: 9px; }
+.editor .deployment-status button:last-child { background: #ddbe7e; color: var(--ink); font-weight: 700; }
+@media (max-width: 800px) {
+  .editor .editor-factions button { padding-inline: 3px; gap: 3px; font-size: 12px; }
+  .editor .editor-factions i { display: none; }
+  .deployment-status { padding: 4px 6px; gap: 4px; }
+  .deployment-status > div { font-size: 12px; }
+  .editor .deployment-status button { padding-inline: 6px; font-size: 12px; }
+}

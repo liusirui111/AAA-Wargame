@@ -326,6 +326,7 @@ export class MapScene {
       prev.grid !== next.grid ||
       prev.aimMode !== next.aimMode ||
       prev.plannedAt !== next.plannedAt ||
+      prev.deployment !== next.deployment ||
       prev.side !== next.side ||
       prev.editing !== next.editing
     )
@@ -524,6 +525,11 @@ export class MapScene {
     }
     if (state) for (const contact of contacts) lastContact(c, cam, contact, state.minute)
     if (selected) highlight(c, cam, selected.unit.at, true)
+    if (editing && this.props.deployment) {
+      const { line, skipped } = this.props.deployment
+      const blocked = new Set(skipped.map(item => item.at))
+      for (const at of line) highlight(c, cam, at, !blocked.has(at), blocked.has(at))
+    }
     const planned = this.props.plannedAt
     if (command && aimMode && planned != null) {
       const valid = targetAllowed(aimMode, command, scenario, units, planned)
