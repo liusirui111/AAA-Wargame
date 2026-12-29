@@ -237,6 +237,7 @@ function SectorOverview({ f, close }: { f: Formation; close: () => void }) {
                 </span>
                 {id > 0 && [true, false].map(paused => {
                   const affected = plans.filter(a => a.paused !== paused)
+                  const expectedArmyIds = affected.map(a => a.id)
                   const action = paused ? '暂停' : '恢复'
                   const manual = affected.reduce((n, a) => n + (a.manual?.length ?? 0), 0)
                   const summary = affected.length
@@ -247,12 +248,13 @@ function SectorOverview({ f, close }: { f: Formation; close: () => void }) {
                     <button type="button" key={String(paused)}
                       aria-label={names[id] + action + '计划'} title={summary} aria-description={summary}
                       disabled={f.busy || !affected.length}
-                      onClick={() => f.setSectorPaused(id, paused)}>
+                      onClick={() => f.setSectorPaused(id, paused, expectedArmyIds)}>
                       {action} {affected.length} 军
                     </button>
                   )
                 })}
               </header>
+              {f.sectorFailure?.sector === id && <p role="alert">{f.sectorFailure.message}</p>}
               {armies.map(a => (
                 <div key={a.id} className="sector-army">
                   <button type="button" aria-pressed={a === f.active}

@@ -51,9 +51,9 @@ export function useFormation(
     if ((army.sector ?? 0) === sector) return
     order({ type: 'army', action: `sector-${sector}`, armyId: army.id })
   }
-  function setSectorPaused(sector: number, paused: boolean) {
-    if (!armies.some(a => a.sector === sector && a.mode !== 'idle' && a.paused !== paused)) return
-    order({ type: 'army', action: paused ? 'sector-pause' : 'sector-resume', armyId: sector })
+  function setSectorPaused(sector: number, paused: boolean, expectedArmyIds: number[]) {
+    if (!expectedArmyIds.length) return
+    order({ type: 'army', action: paused ? 'sector-pause' : 'sector-resume', armyId: sector, expectedArmyIds })
   }
   const owner = (id: string) => armies.find((a) => a.members.includes(id))
   const busy = receipt?.order.type === 'army' && receipt.status === 'awaiting'
@@ -419,6 +419,9 @@ export function useFormation(
     organize,
     transferSector,
     setSectorPaused,
+    sectorFailure: receipt?.status === 'rejected' && receipt.order.type === 'army' &&
+      (receipt.order.action === 'sector-pause' || receipt.order.action === 'sector-resume')
+      ? { sector: receipt.order.armyId, message: receipt.message } : null,
     guns,
     autoCount,
     fireScope,

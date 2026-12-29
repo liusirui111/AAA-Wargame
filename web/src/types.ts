@@ -119,6 +119,7 @@ export type ArmyOrder = {
     | 'clear'
   target?: number
   previewId?: number
+  expectedArmyIds?: number[]
   unitIds?: string[]
   baseLine?: number[]
   line?: number[]
@@ -143,6 +144,8 @@ export interface State extends Scenario {
   funds?: Partial<Record<Side, number>>
   casualties?: Partial<Record<Side, { hp: number; units: number }>>
   casualtiesSince?: number
+  sectorLosses?: Partial<Record<Side, { hp: number; units: number }[]>>
+  sectorLossesSince?: number
   surrendered?: Side
   battles?: BattleInfo[]
   armies?: Army[]

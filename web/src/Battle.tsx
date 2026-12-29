@@ -44,6 +44,7 @@ import { StrategyButton, SurrenderDialog, VictoryPanel, VictoryScore, VoteBanner
 import type { Kind, Room, Unit, Side } from './types'
 import { CommandStrip, status, useOrders } from './Orders'
 import { ReportFilter } from './ReportFilter'
+import { ReportStamp } from './ReportStamp'
 import type { ReportCategory } from './map/reportFilter'
 import Replay, { useChronicle } from './Replay'
 import { playCue } from './sound'
@@ -947,9 +948,8 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                     if (e.at != null) focus(e.at)
                   }}
                 >
-                  <time>{clock(e.minute)}</time>
+                  <ReportStamp minute={e.minute} theater={state.theater} locate={e.at != null} />
                   <p>{e.text}</p>
-                  {e.at != null && <Crosshair size={14} />}
                 </button>
               ))}
           </div>
@@ -982,7 +982,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                 <span>{events[0].text}</span>
               </button>
               {latestAt != null && (
-                <button className="latest-focus" aria-label="定位最新战报" title="定位最新战报"
+                <button className="latest-focus" aria-label="定位最新战报" title="在当前地图定位最新战报"
                   onClick={() => focus(latestAt)}>
                   <Crosshair size={16} />
                 </button>

@@ -213,9 +213,12 @@ func ValidateState(s *State) error {
 	elapsed := s.Minute - s.CasualtiesSince
 	for _, c := range []CasualtyCount{s.Casualties.Blue, s.Casualties.Red} {
 		if !c.tracked || c.Units < 0 || c.HP < c.Units || c.HP > math.MaxInt-6400 ||
-			c.HP > 0 && (c.HP-1)/6400 >= elapsed || c.Units > 0 && (c.Units-1)/64 >= elapsed {
+			!lossesFit(c.HP, c.Units, elapsed) {
 			return errors.New("Invalid casualty counts")
 		}
+	}
+	if !s.validSectorLosses() {
+		return errors.New("Invalid sector losses")
 	}
 	if len(s.Events) > 4*eventLimit {
 		return errors.New("Too many events")

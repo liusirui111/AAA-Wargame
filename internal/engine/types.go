@@ -147,8 +147,10 @@ type Casualties struct {
 
 type State struct {
 	Scenario
-	Casualties      Casualties `json:"casualties,omitzero"`
-	CasualtiesSince int        `json:"casualtiesSince,omitempty"`
+	Casualties        Casualties   `json:"casualties,omitzero"`
+	CasualtiesSince   int          `json:"casualtiesSince,omitempty"`
+	SectorLosses      SectorLosses `json:"sectorLosses,omitzero"`
+	SectorLossesSince int          `json:"sectorLossesSince,omitempty"`
 
 	Settlement  *Settlement          `json:"settlement,omitempty"`
 	Funds       map[string]int       `json:"funds,omitempty"`

@@ -187,9 +187,12 @@ export function Board({
   const factions = factionFor(map)
   const hoveredCell = hovered === null ? null : map.cells[hovered]
   const fogged = visible && hovered !== null && !visible[hovered]
-  const contact = fogged
-    ? battle?.contacts?.reduce<NonNullable<State['contacts']>[number] | undefined>((latest, item) => {
-        if (item.at === hovered && (!latest || item.minute > latest.minute)) return item
+  const contact = fogged && battle && !battle.winner && visible[hovered] === false
+    ? battle.contacts?.reduce<NonNullable<State['contacts']>[number] | undefined>((latest, item) => {
+        // 目击按战场累计分钟过期，跨午夜也不按钟表时刻相减。
+        const age = battle.minute - item.minute
+        if (item.at === hovered && item.minute >= 0 && age >= 0 && age < 60 &&
+            (!latest || item.minute > latest.minute)) return item
         return latest
       }, undefined)
     : undefined
@@ -256,9 +259,10 @@ export function Board({
           {landRules && !!frontage[hoveredCell.terrain] && (
             <small>正面容纳 {frontage[hoveredCell.terrain]} 支步骑 · 炮兵另计</small>
           )}
-          {contact && !terrainOnly && (
+          {contact && battle && !friendly && !terrainOnly && (
             <small>
               最后目击 · {kinds[contact.kind]} · {clock(contact.minute)}
+              <br />距今 {battle.minute - contact.minute} 战场分钟<br />当前位置未知
             </small>
           )}
           {hoveredCell.sea ? (

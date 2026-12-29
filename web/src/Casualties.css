@@ -47,3 +47,10 @@ button.loss-trigger:focus-visible { background: #34483a; }
   .loss-report th, .loss-report td { padding: 5px 2px; }
   button.loss-trigger { padding-inline: 4px; }
 }
+
+.loss-report .sector-losses { margin-top: 8px; border-top: 1px solid #b7a57452; }
+.loss-report .sector-losses summary { padding: 9px 0; cursor: pointer; color: #e6cf9e; font-size: 14px; }
+.loss-report .sector-losses p { margin: 0 0 6px; }
+.loss-report .sector-losses th:first-child { width: 30%; }
+.loss-report .sector-losses td span { display: block; }
+.loss-report .sector-losses td span + span { color: #bfcbbe; font-size: 12px; }

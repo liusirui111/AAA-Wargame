@@ -269,11 +269,9 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 		}
 		// 统一计入直接杀伤、友伤和溃退掉队，过量伤害只扣剩余兵力，补员不会冲销历史战损。
 		if u.HP < beforeHP {
-			count := s.Casualties.forSide(u.Side)
-			count.HP += beforeHP - max(0, u.HP)
-			if u.HP <= 0 {
-				count.Units++
-			}
+			actual := beforeHP - max(0, u.HP)
+			s.Casualties.forSide(u.Side).addLoss(actual, u.HP <= 0)
+			s.SectorLosses.forSide(u.Side)[s.lossSector(u.At)].addLoss(actual, u.HP <= 0)
 		}
 		if u.HP <= 0 {
 			s.reportCategoryAt(u.Side, u.At, eventCombat, "%s被歼灭。", u.Name)

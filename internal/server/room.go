@@ -243,6 +243,11 @@ func (r *room) command(c *client, req command) (bool, string) {
 func (r *room) issue(side string, req command) string {
 	var err error
 	if req.Type == "army" {
+		if req.ExpectedArmyIDs != nil {
+			if msg := r.checkSectorSelection(side, req); msg != "" {
+				return msg
+			}
+		}
 		// 单支归队只通过成员列表指定部队，不能混入单兵命令或将领参数。
 		if req.Action == "return-unit" && (req.UnitID != "" || req.Target != nil || req.Speed != nil || req.General != nil) {
 			return "Invalid army order"

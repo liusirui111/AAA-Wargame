@@ -3,6 +3,7 @@ import { ArrowLeft, BookOpen, Castle, Crosshair, Flag, Minus, Pause, Play, Plus,
 import { clock, coords, day, grounds } from './common'
 import MapView from './map/MapView'
 import { ReportFilter, type ReportCategory } from './ReportFilter'
+import { ReportStamp } from './ReportStamp'
 import { recentReports, REPORT_LIMIT } from './map/reportFilter'
 import { leadChanges } from './map/replayLead'
 import { firstDistress } from './map/replayDistress'
@@ -670,6 +671,7 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
             <ReportFilter value={category} onChange={setCategory} />
             {reports.length ? <ol key={category}>
               {reports.map(({ event, frameIndex, key }) => {
+                const frame = frames[frameIndex].state
                 const at = event.at
                 return <li key={key}>
                   <button type="button" onClick={() => {
@@ -677,7 +679,9 @@ function ReplayArchive({ frames, side, close }: { frames: Frame[]; side: Side; c
                       seekAt(frameIndex, at)
                     } else seek(frameIndex)
                   }}>
-                    <time>{clock(event.minute)}</time><span>{event.text}</span>{at !== undefined && <Crosshair size={15} aria-label="定位战报" />}
+                    <ReportStamp minute={event.minute} theater={frame.theater}
+                      locate={at != null && at >= 0 && at < frame.width * frame.height} frameMinute={frame.minute} />
+                    <span>{event.text}</span>
                   </button>
                 </li>
               })}
