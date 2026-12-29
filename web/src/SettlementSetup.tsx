@@ -134,10 +134,10 @@ export function SettlementSetup({
           const error = result.valid ? undefined : result.errors[rule]
           const hint = rule === 'scoreTarget'
             ? range.min <= range.max
-              ? '全图 ' + range.max + ' 分，可设 ' + range.min + '–' + range.max + ' 分。达到即结算。'
+              ? '全图 ' + range.max + ' 分，可设 ' + range.min + '–' + range.max + ' 分。按当分钟占点结束后的控制分判定。'
               : '本图开局没有可用分数线。'
             : rule === 'timeLimit'
-              ? '从开局累计，暂停不计时。到限高分胜，同分平局。'
+              ? '从开局累计，暂停不计时。到时若仍未分胜负，控制分高者胜，同分平局。'
               : '过半后开始累计，失去过半控制时清零。'
           const fieldId = id + '-' + rule
           const current = Number(field.value)
@@ -240,7 +240,7 @@ function PreviewLookup({ code, loadPreview }: { code: string; loadPreview: Settl
           </div>
         ))}
       </dl>
-      {rules.timeLimit > 0 && <p>暂停不计时。到限按控制分，高分胜，同分平局。</p>}
+      {rules.timeLimit > 0 && <p>暂停不计时。到时若仍未分胜负，控制分高者胜，同分平局。</p>}
       <p>全歼{preview.hasHeadquarters ? '、占领敌方全部战略中枢' : ''}
         {(preview.victoryTarget ?? 0) > 0 ? '和主动投降仍可结算。' : '仍可结算。'}
       </p>

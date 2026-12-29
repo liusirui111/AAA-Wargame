@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "node --experimental-strip-types --test src/editor/model.test.mjs src/map/*.test.mjs src/campaigns.test.mjs src/grand.test.mjs"
+    "test": "node --experimental-strip-types --test src/editor/*.test.mjs src/map/*.test.mjs src/campaigns.test.mjs src/grand.test.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",

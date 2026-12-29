@@ -501,6 +501,7 @@ export function CommandStrip({
   const marchLabel = pausedMarch
     ? isHost ? '已接令 · 按空格或点「开始推进」' : '已接令 · 等待房主推进'
     : speed && !planPaused ? '行军中' : '已接令'
+  const touch = window.matchMedia('(pointer: coarse)').matches
   const msg = mode
     ? target === null
       ? mode === 'withdraw'
@@ -509,7 +510,8 @@ export function CommandStrip({
           ? u.autoAim
             ? '手动改瞄将重新校射 8 分钟，不重复消耗补给。注意避开友军。'
             : explain.artillery
-          : '左键相邻友军预览跨越，右键直接跨越'
+          : touch ? '点目标再确认行军 · 点相邻友军预览跨越'
+            : '左键相邻友军预览跨越，右键直接跨越'
       : o.invalid ||
         (o.exit
           ? '跨越 ' + o.exit.count + ' 支友军 · 落脚 ' + place(s, o.exit.at) +
@@ -549,7 +551,8 @@ export function CommandStrip({
                   : planPaused ? '集团军计划已暂停'
                   : u.cutOff
                     ? '补给中断，向己方据点靠拢'
-                    : land ? '右键行军 · Shift + 右键续行' : '右键行军'
+                    : touch ? '点目标格，再点「确认行军」'
+                      : '左键点目标格再确认 · 右键直接行军' + (land ? ' · Shift + 右键续行' : '')
   return (
     <section className="command-dock" data-full={u.hp === 100}>
       <Portrait kind={u.kind} />

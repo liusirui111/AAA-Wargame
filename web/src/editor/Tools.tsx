@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { CircleCheck, Eraser, Flag, Info, MapPin, Pencil, Route, Settings2, Target, TriangleAlert, Waves } from 'lucide-react'
 import type { Kind, Scenario, Side, Terrain } from '../types'
 import { factionNames, kinds, maxUnits, readiness, terrains, type Tool } from './model'
+import { bridgeOptions } from './bridgeCandidates'
 
 interface Props {
   scenario: Scenario
@@ -70,6 +71,8 @@ export default function Tools({ scenario, brush, choose, locate, rename, rules }
   const [side, setSide] = useState<Side>('blue')
   const [kind, setKind] = useState<Kind>('infantry')
   const status = useMemo(() => readiness(scenario), [scenario])
+  const bridge = useMemo(() =>
+    'isolatedAt' in status ? bridgeOptions(scenario, status.isolatedAt)[0] : undefined, [scenario, status])
   const { blue, red, objectives, problem } = status
   const forces = factionNames(scenario)
   const panel = brush.type === 'name' ? 'terrain' : brush.type === 'removeUnit' ? 'unit' :
@@ -154,13 +157,23 @@ export default function Tools({ scenario, brush, choose, locate, rename, rules }
         </section>
         <p className="editor-tip"><Info />{toolHint(brush)}</p>
       </div>
-      <div className="editor-readiness" role="status">
+      <div className="editor-readiness" role="status" data-bridge={!!bridge}>
         {'isolatedAt' in status ? (
           <button type="button" className="editor-locate" onClick={() => locate(status.isolatedAt)}>
             <TriangleAlert /><span>{problem}</span><b>定位</b>
           </button>
         ) : problem ? <><TriangleAlert />{problem}</> :
           <><CircleCheck />可开局 · {objectives} 个据点 · {scenario.units.length} 支部队</>}
+        {bridge && (
+          <button type="button" className="editor-bridge-site" title="仅定位河格，选用桥梁画笔后点按该格架桥"
+            onClick={() => locate(bridge.at)}>
+            <MapPin />
+            <span>
+              定位建议桥位 · {bridge.at % scenario.width + 1} 列 {Math.floor(bridge.at / scenario.width) + 1} 行
+              <small>{bridge.connectsAll ? '可接通全部部队和据点' : '仅保证接通当前目标'}</small>
+            </span>
+          </button>
+        )}
       </div>
     </aside>
   )

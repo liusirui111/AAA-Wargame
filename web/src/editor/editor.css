@@ -209,6 +209,16 @@
 .editor-locate span { white-space: normal; text-align: left; }
 .editor-locate b { text-decoration: underline; text-underline-offset: 3px; }
 .editor .editor-locate:enabled:hover { background: #f2d69f; color: #552b0d; }
+.editor-readiness[data-bridge="true"] { flex-direction: column; flex-shrink: 0; gap: 4px; }
+.editor .editor-bridge-site {
+  padding: 3px 10px;
+  border-color: #79917e;
+  background: #e3eddf;
+  color: #214a37;
+}
+.editor .editor-bridge-site:enabled:hover { background: #ccdfc5; color: #153623; }
+.editor-bridge-site small { display: block; font-size: 12px; font-weight: normal; }
+.editor-bridge-site span { font-weight: 600; }
 .editor-tip {
   display: flex;
   align-items: flex-start;
