@@ -35,7 +35,7 @@ export type BoardProps = {
   side: Side
   selectedId: string | null
   onCell: MapProps['onCell']
-  center: { at?: number; seq: number; overview?: number[]; closeUp?: boolean } | null
+  center: { at?: number; seq: number; overview?: number[]; overviewArmy?: number; closeUp?: boolean } | null
   aimMode?: MapProps['aimMode']
   plannedAt?: number | null
   onInspect?: (at: number | null) => void
@@ -89,6 +89,10 @@ export function Board({
   const [grid, setGrid] = useState(true)
   const [peek, setPeek] = useState(false)
   const camera = useRef<{ returnToView: () => void }>(null)
+  function returnView() {
+    release(center?.seq)
+    camera.current?.returnToView()
+  }
   const [history, setHistory] = useState(false)
   const [combatPins, setCombatPins] = useState<CombatPin[]>([])
   const canReturn = history && !!field && !field.drawing && !field.proposal && !field.box && !peek
@@ -117,7 +121,7 @@ export function Board({
       )
         return
       const k = e.key.toLowerCase()
-      if (k === 'backspace' && !e.shiftKey && canReturn) camera.current?.returnToView()
+      if (k === 'backspace' && !e.shiftKey && canReturn) returnView()
       else if (k === 'd') setPeek(true)
       else if (k === 'v') toggleModels()
       else if (k === 'l') options('supply')
@@ -137,12 +141,22 @@ export function Board({
       window.removeEventListener('keyup', keyUp)
       window.removeEventListener('blur', release)
     }
-  }, [!!field, models, landRules, canReturn])
+  }, [!!field, models, landRules, canReturn, center?.seq])
   const [legend, setLegend] = useState(false)
   // 折叠只影响当前工具栏，战场布局与小地图各自管理原有开关。
-  const [folded, setFolded] = useState(() =>
+  const [toolsFolded, setFolded] = useState(() =>
     !!field && window.matchMedia('(max-width: 360px) and (max-height: 560px)').matches
   )
+  // 全览只临时收起工具。主动展开、离开本军或返回原视角后结束临时布局。
+  const [released, release] = useState<number>()
+  // 从单兵回到本军时不产生新镜头，离军即结束上一轮临时收起。
+  useEffect(() => {
+    if (center?.overviewArmy && center.overviewArmy !== field?.activeId) release(center.seq)
+  }, [center?.overviewArmy, center?.seq, field?.activeId])
+  const compactArmy = !!center?.overviewArmy && center.overviewArmy === field?.activeId &&
+    released !== center.seq && !field.drawing && !field.box && !field.proposal &&
+    window.matchMedia('(max-width: 400px) and (orientation: portrait)').matches
+  const folded = compactArmy || toolsFolded
   const foldLabel = folded ? '展开地图工具' : '收起地图工具'
   const gesture = field?.proposal
     ? '点击据点换目标 · 右键取消预案'
@@ -208,7 +222,7 @@ export function Board({
   const pieces = !!battle && models
 
   return (
-    <div className={'preview-board map-controls-host' + (terrainOnly ? ' terrain-only' : '')}>
+    <div data-army-view={compactArmy || undefined} className={'preview-board map-controls-host' + (terrainOnly ? ' terrain-only' : '')}>
       <MapView
         ref={camera}
         onHistory={battle ? setHistory : undefined}
@@ -286,12 +300,13 @@ export function Board({
           aria-expanded={!folded}
           onClick={() => {
             setLegend(false)
+            release(center?.seq)
             setFolded(!folded)
           }}
         >
           {folded ? (field ? <span style={{ fontSize: 12, whiteSpace: "nowrap" }}>工具</span> : <ChevronsRight size={17} />) : <ChevronsLeft size={17} />}
         </button>
-        {legend && (
+        {legend && !compactArmy && (
           <div className="preview-legend" id={legendId} role="group" aria-label="地图图例" tabIndex={0}>
             <span>
               <i className="preview-key preview-key-objective" />
@@ -352,7 +367,7 @@ export function Board({
         </button>
         {canReturn && (
           <button type="button" className="map-control-return" aria-label="返回上个视角" aria-keyshortcuts="Backspace" title="返回上个视角 · Backspace"
-            onClick={() => camera.current?.returnToView()}>
+            onClick={returnView}>
             <Undo2 size={16} />
           </button>
         )}

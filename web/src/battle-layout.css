@@ -268,3 +268,19 @@
   /* 触屏炮击选格时暂收浮动敌情按钮，避免邻格触点被浏览器吸附。 */
   .command-field:has(.special[aria-pressed="true"]:is([aria-label="手动改瞄"], [aria-label="区域炮击"])) .map-frame > .sighting { visibility: hidden; }
 }
+
+/* 本军全览让出地图中央，敌情定位和关闭仍可分别操作。 */
+.battle .map-frame:has([data-army-view]) > .sighting {
+  left: auto;
+  right: 3px;
+  translate: none;
+  max-width: 28%;
+}
+.battle .map-frame:has([data-army-view]) > .sighting button:first-child {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-inline: 3px;
+}
+.battle .map-frame:has([data-army-view]) > .sighting button:first-child svg { display: none; }
+.battle .map-frame:has([data-army-view]) > .sighting button:last-child { flex: none; }

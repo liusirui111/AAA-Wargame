@@ -468,6 +468,11 @@ function ArmyOverview({ army, troops, state, f, gapAt, locateGap }: {
   }
   return (
     <div className="army-overview" role="group" aria-label="全军态势">
+      <button type="button" disabled={!f.group.length} title="查看本军当前成员分布 · C，按 Backspace 返回上个视角"
+        onClick={() => {
+          const positions = f.group.map(u => u.at)
+          focus(positions[0], positions, army.id)
+        }}>本军全览</button>
       {army.mode === 'defend' && <>
         <button type="button" disabled={!next} data-status="缺口" title={gapHint}
           onClick={() => next && locateGap(army, next.at)}>

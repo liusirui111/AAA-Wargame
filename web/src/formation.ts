@@ -24,7 +24,7 @@ export function useFormation(
   single: ReturnType<typeof useOrders>,
   send: SendCommand,
   receipt: Receipt | null,
-  focus: (at: number, overview?: number[]) => void,
+  focus: (at: number, overview?: number[], overviewArmy?: number) => void,
   notify: (msg: string) => void,
   pointerFocused: (button: HTMLButtonElement) => boolean,
 ) {
@@ -521,7 +521,7 @@ export function useFormation(
     }
     if (k === 'c' && ids.length) {
       const positions = own.filter((u) => ids.includes(u.id)).map((u) => u.at)
-      focus(positions[0], positions)
+      focus(positions[0], positions, active?.id)
       return true
     }
     if (k === 's' && active && active.mode !== 'idle') {

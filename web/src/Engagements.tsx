@@ -50,6 +50,10 @@ function expiredNotice(mark: Bookmark, s: State) {
   return <p role="status">上次查看的第 {mark.minute} 分 · {coords(mark.at, s.width)} 实算已移出近期战报。</p>
 }
 
+function reportTime(s: State, minute: number) {
+  return day(minute, s.theater).slice(5) + ' ' + clock(minute)
+}
+
 function place(s: State, at: number) {
   const cell = s.cells[at]
   return (cell.name || grounds[cell.terrain]) + ' ' + coords(at, s.width)
@@ -117,7 +121,7 @@ function UnitHistory({ s, unit, locate }: { s: State; unit: Unit; locate: (at: n
               {!previous && <option value="" disabled>正在阅读已移出的实算</option>}
               {rounds.map(r => (
                 <option key={r.key} value={r.key}>
-                  第 {r.minute} 分 · {place(s, r.at)} · {r.reports.map(report => reportLabels[fireKind(report)]).join('、')}
+                  {reportTime(s, r.minute)} · 第 {r.minute} 分 · {place(s, r.at)} · {r.reports.map(report => reportLabels[fireKind(report)]).join('、')}
                 </option>
               ))}
             </select>
@@ -191,7 +195,7 @@ function useCombatReports({ s, side, locate }: CombatProps) {
             {expired && <option value="" disabled>选择其他轮次</option>}
             {choices.map((r) => (
               <option key={r.key} value={r.key}>
-                第 {r.minute} 分 · {clock(r.minute)}　{place(s, r.at)}　{r.reports.length} 条
+                {reportTime(s, r.minute)} · 第 {r.minute} 分　{place(s, r.at)}　{r.reports.length} 条
               </option>
             ))}
           </select>
@@ -335,7 +339,7 @@ export function Engagements({
           {recent.map((round) => (
             <button key={round.key} type="button" aria-haspopup="dialog"
               onClick={() => open(round.at, round)}>
-              <span>{clock(round.minute)}</span>
+              <span>{reportTime(s, round.minute)}</span>
               <strong>{place(s, round.at)}</strong>
               <small>{round === previous && '上次查看 · '}{round.reports.length} 条</small>
             </button>

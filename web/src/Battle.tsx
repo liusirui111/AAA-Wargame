@@ -139,6 +139,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt, 
     at?: number
     seq: number
     overview?: number[]
+    overviewArmy?: number
     closeUp?: boolean
   } | null>(() => {
     if (state.theater !== 'east' || winner || minute !== 0) return null
@@ -267,8 +268,8 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt, 
     reportCounts.set(key, count + 1)
     return key + count
   }).reverse() : []
-  const focus = (at: number, overview?: number[]) =>
-    setCenter((c) => ({ at, overview, seq: (c?.seq ?? 0) + 1 }))
+  const focus = (at: number, overview?: number[], overviewArmy?: number) =>
+    setCenter((c) => ({ at, overview, overviewArmy, seq: (c?.seq ?? 0) + 1 }))
   const f = useFormation(room, side, orders, send, receipt, focus, notify, button => pointerButton.current === button)
   const hq = useMission(state, f, tab === 'hq', focus, notify)
   const inAction = !!(orders.mode || f.drawing || f.box || hq.draft)
