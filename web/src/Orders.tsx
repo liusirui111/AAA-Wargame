@@ -1,7 +1,7 @@
 import { OfficerBar, RecruitCheck } from './Staff'
 import { createPortal } from 'react-dom'
 import { Reinforcement } from './Reinforcement'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Binoculars,
   Check,
@@ -383,6 +383,8 @@ export function CommandStrip({
 }) {
   const { state: s, speed } = room
   const { sel: u, target, mode } = o
+  // 确认后推进按钮会出现在原位，只拦截同一部队同位置的快速连点。
+  const confirmed = useRef<{ id: string; time: number; x: number; y: number } | null>(null)
   const troops = s.units.filter((v) => v.side === side)
   const enemies = s.units.length - troops.length
   const goals = s.cells.flatMap((c, at) => (c.objective ? [{ ...c, at }] : []))
@@ -670,7 +672,10 @@ export function CommandStrip({
               )}
               <button key="cancel" onClick={o.reset}>取消</button>
               {target !== null && !o.reviewed && (
-                <button className="confirm-action" disabled={!!o.invalid} onClick={o.confirm}>
+                <button className="confirm-action" disabled={!!o.invalid} onClick={e => {
+                  confirmed.current = e.detail ? { id: u.id, time: e.timeStamp, x: e.clientX, y: e.clientY } : null
+                  o.confirm()
+                }}>
                   <Check size={13} />
                   确认{o.crossing ? '跨越' : labels[mode]}
                 </button>
@@ -681,7 +686,13 @@ export function CommandStrip({
               撤回末站
             </button>
           ) : !speed && isHost && (u.path?.length || u.stance) ? (
-            <button className="start-advance" onClick={() => changeSpeed(1)}>
+            <button className="start-advance" onClick={e => {
+              const last = confirmed.current
+              if (e.detail && last?.id === u.id && e.timeStamp - last.time < 250 &&
+                Math.hypot(e.clientX - last.x, e.clientY - last.y) <= 10) return
+              confirmed.current = null
+              changeSpeed(1)
+            }}>
               推进时间 <ChevronRight size={14} />
             </button>
           ) : null}

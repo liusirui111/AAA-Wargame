@@ -616,3 +616,25 @@
 .desk-defense b { display: block; color: var(--gold-hi); font-size: 15px; }
 .desk-defense [data-gap=true] b { color: #ffad89; }
 .desk-defense small { display: block; color: #c1ccbe; font-size: 11px; margin-top: 3px; }
+
+@media (max-width: 600px) and (orientation: portrait) {
+  /* 军令和回执留在底部，部队资料、行军路线和补员内容在上方独立滚动。 */
+  .battle .command-dock:has(.reinforcement) {
+    width: 100vw;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-items: stretch;
+    padding-inline: 8px;
+  }
+  .battle .command-dock .readout:has(.reinforcement) {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .battle .command-dock .readout:has(.reinforcement) .staff-bar { grid-area: auto; }
+  .battle .command-dock:has(.reinforcement):has(.march-history) { height: min(30dvh, 234px); }
+  .battle .command-dock .march-stops summary span { white-space: normal; overflow-wrap: anywhere; }
+  .battle .command-dock .action-readback > span { overflow-wrap: anywhere; }
+  .battle .command-dock .command-keys button { padding-block: 5px; }
+}

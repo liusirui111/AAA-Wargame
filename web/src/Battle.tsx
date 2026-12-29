@@ -13,7 +13,7 @@ import { CommandDesk, useMission } from './CommandDesk'
 import { Engagements, sectorsOfFire } from './Engagements'
 import { Casualties } from './Casualties'
 import { ArmyBadge, DrawBanner, FormationBar, FormationDock } from './FormationDock'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   BookOpen,
   Compass,
@@ -81,6 +81,32 @@ function Mark({ unit }: { unit: Unit }) {
 function SideTag({ side, name }: { side: Side; name: string }) {
   return <span className={'army-tag ' + side}>{name}</span>
 }
+// 重新接敌时，上一轮气泡可能还停在通知位置。冲突时单独留一行，通知无需等待气泡更新。
+function placeSighting(node: HTMLDivElement | null) {
+  const frame = node?.parentElement
+  if (!node || !frame) return
+  const pins = frame.querySelectorAll('.combat-pin')
+  if (!pins.length) return
+  const box = node.getBoundingClientRect()
+  const overlap = Array.from(pins).some(pin => {
+    const r = pin.getBoundingClientRect()
+    return r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top
+  })
+  if (!overlap) return
+  node.style.top = 'auto'
+  node.style.bottom = '100%'
+  frame.style.marginTop = box.height + 'px'
+  const size = new ResizeObserver(() => {
+    frame.style.marginTop = node.getBoundingClientRect().height + 'px'
+  })
+  size.observe(node)
+  return () => {
+    size.disconnect()
+    frame.style.marginTop = ''
+  }
+}
+
+
 export default function Battle({ room, id, send, exit, notify, manual, receipt }: Props) {
   const { state, speed, players, hostId, solo, code } = room
   const { cells, units, minute, holdSide, holdMinutes, winner } = state
@@ -134,20 +160,41 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   // 指针点过的按钮保留战场空格键。Tab 导航后交还给原生按钮。
   const pointerButton = useRef<HTMLButtonElement | null>(null)
   useEffect(() => {
+    // 空格松开后按钮原生点击会卸载确认键，焦点退回页面时只保护下一次快速按键。
+    let released: { button: HTMLButtonElement; time: number } | null = null
+    const reset = () => { released = null }
+    const release = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && e.target instanceof HTMLButtonElement && e.target !== pointerButton.current &&
+        e.target.matches('.command-dock .confirm-action')) {
+        released = { button: e.target, time: e.timeStamp }
+      }
+    }
     const pointer = (e: PointerEvent) => {
+      reset()
       pointerButton.current = e.target instanceof Element ? e.target.closest('button') : null
     }
     const capture = (e: KeyboardEvent) => {
       if (e.key === 'Tab') pointerButton.current = null
+      if (released && !e.repeat) {
+        if (e.code === 'Space' && e.target === document.body && !released.button.isConnected &&
+          e.timeStamp - released.time < 250) e.preventDefault()
+        reset()
+      }
       if (e.repeat && e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.code === 'Space')) {
         e.preventDefault()
       }
     }
     window.addEventListener('pointerdown', pointer, true)
     window.addEventListener('keydown', capture, true)
+    window.addEventListener('keyup', release, true)
+    window.addEventListener('focusin', reset, true)
+    window.addEventListener('blur', reset)
     return () => {
       window.removeEventListener('pointerdown', pointer, true)
       window.removeEventListener('keydown', capture, true)
+      window.removeEventListener('keyup', release, true)
+      window.removeEventListener('focusin', reset, true)
+      window.removeEventListener('blur', reset)
     }
   }, [])
   const lastSpeed = useRef(1)
@@ -323,7 +370,8 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
       } else playCue('order')
     }
   }, [receipt])
-  useEffect(() => {
+  // 在地图提交下一帧气泡前挂载敌情条，排布时直接避开本次通知。
+  useLayoutEffect(() => {
     const before = lastBattle.current
     if (winner && !before.winner) playCue(winner === side ? 'victory' : 'defeat')
     else if (!winner) {
@@ -483,7 +531,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
       }
       if (e.ctrlKey || (e.key === 'Enter' && e.target instanceof HTMLButtonElement)) return
       if (!f.engaged) orders.key(e.key.toLowerCase())
-      if (e.code === 'Space' && isHost && !winner) {
+      if (e.code === 'Space' && !e.defaultPrevented && isHost && !winner) {
         e.preventDefault()
         changeSpeed(speed ? 0 : lastSpeed.current)
       }
@@ -665,7 +713,7 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
               </button>
             )}
             {alert && !winner && !f.drawing && !f.box && !hq.draft && (
-              <div className="sighting">
+              <div ref={placeSighting} className="sighting">
                 <button
                   onClick={() => {
                     focus(alert.at)

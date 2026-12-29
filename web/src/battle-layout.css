@@ -77,3 +77,45 @@
 }
 .battle .watch .distress-link { font-size:12px; color:#ffb698; border-bottom:1px dotted currentColor; }
 .battle .watch .distress-link:disabled { opacity:1; }
+
+@media (max-width: 319px) and (orientation: portrait), (max-width: 340px) and (max-height: 500px) and (orientation: portrait) {
+  /* 放大后仅让实战页跟随可用宽度，保留大厅、工坊原有的最小宽度。 */
+  body:has(.battle) { min-width: 0; }
+  .battle .command-bar { padding: 3px; }
+  .battle .command-bar .commands { gap: 0; }
+  .battle .commands .icon-btn { width: 20px; height: 30px; }
+  .battle .commands :is(.layout-trigger,.chart-toggle,.loss-trigger) { padding-inline: 1px; }
+  .battle .commands .join-code { padding-inline: 1px; letter-spacing: 0; font-size: 11px; }
+  .battle .command-bar .clock b { font-size: 15px; }
+  .battle .dispatch .tabs { padding-inline: 2px; }
+  .battle .dispatch .tabs button { white-space: nowrap; font-size: 12px; }
+  /* 矮地图的左侧放两排工具，右侧分别留给暂停和小图按钮。 */
+  .battle .map-frame .pause-tag { top: 3px; right: 4px; padding: 4px; font-size: 11px; gap: 2px; letter-spacing: 0; }
+  .battle .map-control-rail, .battle .map-control-dock { --map-inset: 4px; --chart-width: 105px; }
+  .battle .map-control-rail button { width: 22px; height: 25px; }
+  .battle .map-control-dock .preview-mini-toggle { min-height: 25px; }
+}
+@media (max-width: 600px) and (max-height: 540px) and (orientation: portrait) {
+  /* 选中城内驻军时，征兵栏与军令同时出现，给命令确认留出首屏空间。 */
+  .battle .command-field:has(.staff-city-order):has(.command-dock) .map-frame {
+    min-height: clamp(64px, 70dvh - 225px, 150px);
+  }
+  .battle .war-table:has(.command-dock) .dispatch { max-height: max(72px, 70dvh - 180px); }
+}
+@media (max-width: 319px) and (max-height: 420px) and (orientation: portrait) {
+  .battle .command-field:has(.command-dock) .staff-city-order {
+    max-height: max(31px, 100dvh - 298px);
+    overflow-y: auto;
+  }
+  .battle .war-table:has(.command-dock) { overflow-y: auto; }
+  .battle .command-field:has(.command-dock) { flex: 1 0 auto; }
+  .battle .command-field:has(.command-dock) .map-frame { min-height: 64px; }
+}
+@media (max-width: 239px) and (orientation: portrait) {
+  .battle .command-bar .commands { flex-wrap: nowrap; overflow-x: auto; }
+  .battle .time-panel .speed { min-width: 0; overflow-x: auto; }
+  .battle .map-control-rail { flex-wrap: nowrap; overflow-x: auto; }
+  .battle .command-dock .command-keys button { gap: 1px; padding-inline: 1px; }
+  .battle .command-dock .action-readback div { gap: 3px; }
+  .battle .action-readback .confirm-action { padding-inline: 3px; }
+}
