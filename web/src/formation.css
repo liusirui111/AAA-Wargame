@@ -269,6 +269,24 @@
 .formation-head button:hover {
   color: white;
 }
+.army-affiliation {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--paper);
+}
+.army-affiliation bdi { white-space: nowrap; }
+.army-affiliation small {
+  display: block;
+  color: var(--dim);
+  font-size: 11px;
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  /* 展开集团军详情时沿用战场纵向滚动，避免将地图压成一条窄缝。 */
+  .battle .war-table:has(.army-affiliation) { overflow-y: auto; }
+  .battle .command-field:has(.army-affiliation) { flex: 1 0 auto; }
+  .battle .command-field:has(.army-affiliation) .map-frame { min-height: 96px; }
+}
 .formation-stats {
   gap: 9px;
   justify-content: space-between;

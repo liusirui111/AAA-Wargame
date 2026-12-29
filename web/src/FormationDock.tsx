@@ -20,7 +20,7 @@ import {
 } from 'lucide-react'
 import { Modal, coords, kinds } from './common'
 import type { Army, State, Unit } from './types'
-import { ArmyOfficer } from './Staff'
+import { ArmyOfficer, officersFor } from './Staff'
 import { OperationsBar } from './OperationsBar'
 import { FrontEditor } from './FrontEditor'
 import BatchStops from './BatchStops'
@@ -256,7 +256,7 @@ function SectorOverview({ f, close }: { f: Formation; close: () => void }) {
   return (
     <Modal title="战区总览" close={close}>
       <div className="sector-overview">
-        <p>点击军名定位。战区暂停与恢复只影响辖内已有计划的集团军。</p>
+        <p>点击军名定位。暂停战区计划会清除自动行军路线和本段进度。恢复时会重新规划路线，先前单独暂停的集团军也会恢复。手操部队保持原令。</p>
         {[1, 2, 3, 0].map(id => {
           const armies = f.armies.filter(a => (a.sector ?? 0) === id)
           if (!id && !armies.length) return null
@@ -634,6 +634,12 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
             <X size={16} />
           </button>
         </div>
+        {a && detailsOpen && (
+          <div className="army-affiliation">
+            <span>{a.sector ? f.labels[a.sector - 1] : '未分配战区'} · {armyName(a.id)} · <bdi>{officersFor(state)[a.side][a.general - 1]?.name ?? '未任命将领'}</bdi></span>
+            <small>战区分组不改变同方指挥权限。</small>
+          </div>
+        )}
         <div className="formation-stats">
           {(['infantry', 'cavalry', 'artillery'] as const).map((k) => (
             <span key={k}>

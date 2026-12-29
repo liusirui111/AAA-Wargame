@@ -140,7 +140,9 @@ export function Board({
   }, [!!field, models, landRules, canReturn])
   const [legend, setLegend] = useState(false)
   // 折叠只影响当前工具栏，战场布局与小地图各自管理原有开关。
-  const [folded, setFolded] = useState(false)
+  const [folded, setFolded] = useState(() =>
+    !!field && window.matchMedia('(max-width: 360px) and (max-height: 560px)').matches
+  )
   const foldLabel = folded ? '展开地图工具' : '收起地图工具'
   const gesture = field?.proposal
     ? '点击据点换目标 · 右键取消预案'
@@ -287,7 +289,7 @@ export function Board({
             setFolded(!folded)
           }}
         >
-          {folded ? <ChevronsRight size={17} /> : <ChevronsLeft size={17} />}
+          {folded ? (field ? <span style={{ fontSize: 12, whiteSpace: "nowrap" }}>工具</span> : <ChevronsRight size={17} />) : <ChevronsLeft size={17} />}
         </button>
         {legend && (
           <div className="preview-legend" id={legendId} role="group" aria-label="地图图例" tabIndex={0}>
