@@ -254,6 +254,11 @@ export function useFormation(
     pending.current = null
     if (receipt.status === 'rejected') return
     const cmd = receipt.order
+    // 批量续站沿用临时选择，零号不代表集团军。
+    if (cmd.action === 'preview-waypoints' || cmd.action === 'commit-waypoints') {
+      if (cmd.action === 'commit-waypoints') notify('已为本批部队各追加一站')
+      return
+    }
     // 单支归队不切换为整军选择，也不影响其他成员的手动命令。
     if (cmd.action === 'return-unit') {
       notify('本部归队已确认')
@@ -375,6 +380,7 @@ export function useFormation(
     cancel,
   }
   return {
+    waypoints: { side, receipt, order },
     landRules,
     queued,
     appending,

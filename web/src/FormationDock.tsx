@@ -23,6 +23,7 @@ import type { Army, State, Unit } from './types'
 import { ArmyOfficer } from './Staff'
 import { OperationsBar } from './OperationsBar'
 import { FrontEditor } from './FrontEditor'
+import BatchStops from './BatchStops'
 import { armyColor } from './armyColors'
 import { armyName, formationStatus, type Formation } from './formation'
 import { defenseGaps, nextGap, type DefenseGap } from './map/defenseGaps'
@@ -526,6 +527,7 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
       </div>
       <div className="formation-actions">
         <div className="formation-keys">
+          {!a && troops.length >= 2 && <BatchStops f={f} state={state} disabled={planning || !!f.drawing || f.box} />}
           {!a && (
             <button
               disabled={!f.available || f.busy}

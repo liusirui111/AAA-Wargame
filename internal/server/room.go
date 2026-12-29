@@ -208,7 +208,16 @@ func (r *room) command(c *client, req command) (bool, string) {
 		}
 		r.speed = *req.Speed
 	case "order", "tactic", "army":
-		if msg := r.issue(p.Side, req); msg != "" {
+		if req.Action == "preview-waypoints" {
+			return false, r.previewWaypoints(c, p.Side, req)
+		}
+		var msg string
+		if req.Action == "commit-waypoints" {
+			msg = r.commitWaypoints(c, p.Side, req.PreviewID)
+		} else {
+			msg = r.issue(p.Side, req)
+		}
+		if msg != "" {
 			return false, msg
 		}
 		r.dirty = true

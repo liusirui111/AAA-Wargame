@@ -113,8 +113,12 @@ export type ArmyOrder = {
     | 'pause'
     | 'resume'
     | 'return-unit'
+    | 'preview-waypoints'
+    | 'commit-waypoints'
     | 'edit-front'
     | 'clear'
+  target?: number
+  previewId?: number
   unitIds?: string[]
   baseLine?: number[]
   line?: number[]

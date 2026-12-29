@@ -32,6 +32,7 @@ type command struct {
 	Type, UnitID, Action string
 	Target, Speed        *int
 	RequestID            requestID `json:"requestId"`
+	PreviewID            uint64    `json:"previewId"`
 	ArmyID               int       `json:"armyId"`
 	UnitIDs              []string  `json:"unitIds"`
 	General              *int      `json:"general"`
@@ -105,6 +106,7 @@ type client struct {
 	out  chan packet
 	// 补员编号只在这条连接内有效，由房间锁保护。
 	reinforcements map[requestID]reinforcementReceipt
+	waypoints      *pendingWaypoints
 }
 
 // 反向代理可能终止 HTTPS，需保留浏览器访问的原始主机和端口。
@@ -314,6 +316,12 @@ func (s *Server) readLoop(c *client) {
 		if err := json.Unmarshal(data, &req); err != nil {
 			c.respond(req.receiptID(), "invalid request")
 			continue
+		}
+		if req.Action == "preview-waypoints" || req.Action == "commit-waypoints" || req.PreviewID != 0 {
+			if !req.validWaypointFields(data) {
+				c.respond(req.receiptID(), "Invalid batch")
+				continue
+			}
 		}
 		if req.Action == "edit-front" || req.BaseLine != nil {
 			if req.Type != "army" || req.Action != "edit-front" || !validFrontFields(data) {

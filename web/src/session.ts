@@ -3,6 +3,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { Room, Scenario, Settlement, Side, ArmyOrder } from './types'
 
 const messages: Record<string, string> = {
+  'preview changed': '路线或落点已变化，请重新预览',
+  'preview expired': '预览已过期，请重新预览',
+  'invalid preview': '预览失效，请重新预览',
+  'invalid batch': '请检查成员和中心格',
+  'unit unavailable': '有部队无法续站，请重新检查',
+  'insufficient destinations': '附近可用落点不足，请另选中心格',
   'invalid settlement': '结算设置无效，请检查本局规则',
   'invalid score target': '获胜分数线须超过总分一半和双方开局控制分，且不能超过总分',
   'invalid time limit': '整局时限无效，请输入战场分钟数或选择不限时',
@@ -149,6 +155,7 @@ export type Command =
   | { type: 'tactic'; unitId: 'town'; action: 'set-rally'; target: number; trainingUntil: number; rallyAt: number }
   | { type: 'tactic'; unitId: 'town'; action: 'clear-rally'; target: number; trainingUntil: number }
 export type Receipt = {
+  preview?: { previewId: number; stops: { unitId: string; at: number }[] }
   order: Exclude<Command, { type: 'speed' }>
   status: 'awaiting' | 'accepted' | 'rejected'
   message: string
@@ -203,9 +210,27 @@ export function useRoom(notify: (s: string) => void) {
     ws.onmessage = ({ data }) => {
       if (socket.current !== ws) return
       const packet = JSON.parse(data)
-      if (packet.type === 'ack') {
+      if (packet.type === 'waypoint-preview') {
+        setReceipt(prev => {
+          if (!prev || prev.status !== 'awaiting' || prev.requestId !== packet.requestId ||
+              prev.order.type !== 'army' || prev.order.action !== 'preview-waypoints') return prev
+          const ids = new Set(prev.order.unitIds)
+          const places = new Set<number>()
+          const valid = Number.isSafeInteger(packet.previewId) && packet.previewId > 0 &&
+            Array.isArray(packet.stops) && packet.stops.length === ids.size &&
+            packet.stops.every((stop: { unitId: string; at: number }) => {
+              if (!stop || !ids.delete(stop.unitId) || !Number.isInteger(stop.at) || stop.at < 0 || places.has(stop.at)) return false
+              places.add(stop.at)
+              return true
+            })
+          return valid ? { ...prev, status: 'accepted', message: '分散落点已生成',
+            preview: { previewId: packet.previewId, stops: packet.stops } }
+            : { ...prev, status: 'rejected', message: '预览落点无效，请重新预览' }
+        })
+      } else if (packet.type === 'ack') {
         setReceipt((prev) =>
-          prev && prev.requestId === packet.requestId
+          prev && prev.status === 'awaiting' && prev.requestId === packet.requestId &&
+          !(prev.order.type === 'army' && prev.order.action === 'preview-waypoints')
             ? { ...prev, status: 'accepted', message: '已接令' }
             : prev,
         )

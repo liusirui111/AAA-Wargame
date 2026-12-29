@@ -1,0 +1,17 @@
+.batch-stops { display:grid; grid-template-rows:auto minmax(100px, 1.6fr) auto minmax(62px,1fr) auto; gap:8px; height:min(72dvh,680px); font-size:13px }
+.batch-stops p,.batch-stops ul { margin:0; padding:0 }
+.batch-chart { position:relative; overflow:hidden }
+.batch-chart svg { width:100%; height:100%; cursor:crosshair; background:#493a2114 }
+.batch-stops ul { overflow:auto }
+.batch-stops li,.batch-stops footer { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px; border-top:1px solid #98845a66 }
+.batch-stops li span { overflow-wrap:anywhere }
+.batch-stops [data-skip=true] { color:#954528 }
+.batch-stops button { padding:8px 14px }
+.batch-stops .primary { background:#304937; color:#fff1cc }
+.batch-stops button:disabled { opacity:.55 }
+
+.batch-chart[data-zoom=true] { overflow:auto; overscroll-behavior:contain }
+.batch-chart[data-zoom=true] svg { display:block; width:2400px; height:auto }
+.batch-stops p button { background:#344837; color:#fff1cc; padding:5px 8px }
+.batch-stops footer { display:grid; grid-template-columns:1fr .7fr 1fr; gap:4px; padding:4px 0 }
+.batch-stops footer button { padding:8px 0; font-size:12px; white-space:nowrap }
