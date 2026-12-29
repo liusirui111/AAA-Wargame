@@ -28,6 +28,7 @@ import BatchStops from './BatchStops'
 import { armyColor } from './armyColors'
 import { armyName, formationStatus, type Formation } from './formation'
 import { defenseGaps, defensePatrol, nextGap, type DefenseGap } from './map/defenseGaps'
+import { lineCoverage } from './map/fieldInput'
 import { marchBlockers } from './map/blockedMarch'
 import { manualPatrol } from './map/manualPatrol'
 import './formation.css'
@@ -419,12 +420,15 @@ function ArmyOverview({ army, troops, state, f, gapAt, locateGap }: {
   const { minute } = state
   const front = new Set(army.mode === 'defend' ? army.front : [])
   const { gaps, relief } = defensePatrol(state, army)
+  // 复用缺口轮巡的实驻口径，同一格只计算一次。换段到位支数仍由阶段进度提供。
+  const { holdable } = lineCoverage(state.cells, [...front])
   const current = gaps.find(gap => gap.at === gapAt)
   const reliefRows = current && relief.get(current.at)
   // 只核对当前缺口的落脚提示。占位时仍可能接近，单帧路线不能证明部队正在前进。
   const occupied = reliefRows?.length && !army.paused ? marchBlockers(state, army.side) : undefined
   const next = nextGap(gaps, gapAt)
   const gapHint = [
+    '驻守按防线格数统计，换段进度另按到位部队支数统计。',
     '本军非溃退步骑兵未驻守的可通行防线格，友军代守仍计缺口。',
     '先看未分配或无人赴援的格子。只有当前路线终点与阵位一致且部队可行军，才算赴援。',
     '本部直射时停步。仅受炮击仍可沿原路线赴援。',
@@ -476,10 +480,10 @@ function ArmyOverview({ army, troops, state, f, gapAt, locateGap }: {
       {army.mode === 'defend' && <>
         <button type="button" disabled={!next} data-status="缺口" title={gapHint}
           onClick={() => next && locateGap(army, next.at)}>
-          缺口 <b>{gaps.length}</b> ↗
-          <span aria-live="polite">{current
-            ? ' · ' + coords(current.at, state.width) + ' ' + gapLabel(current)
-            : next && ' · 先看' + gapLabel(next)}</span>
+          本军驻守 <b>{holdable - gaps.length}/{holdable}</b> 格 · 缺 <b>{gaps.length}</b>{next && ' ↗'}
+          <span aria-live="polite" style={{ display: 'block' }}>{current
+            ? coords(current.at, state.width) + ' ' + gapLabel(current)
+            : next && '先看' + gapLabel(next)}</span>
         </button>
         {reliefRows?.map(({ unit, inbound, waiting }) => {
           const blocker = unit.path?.at(-1) === current?.at ? occupied?.get(unit) : undefined

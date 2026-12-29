@@ -46,10 +46,11 @@ const labels = {
 }
 const retargetHint = '手动改瞄将重新校射 8 分钟，不重复消耗补给。冷却从改瞄起重计 60 分钟。注意避开友军。'
 const tacticCost = { infantry: 0, cavalry: 15, artillery: 25 }
+const artilleryRange = '直射 1–3 格，区域炮击 2–4 格'
 const explain = {
   infantry: '原地构筑 30 分钟，完成后减少所受伤害。移动会放弃工事。',
   cavalry: '原地侦察 45 分钟，视野扩大 2 格。消耗 15 补给，90 分钟后可再用。',
-  artillery: '选择 2 至 4 格内的目标，8 分钟后落弹。消耗 25 补给，60 分钟后可再用。',
+  artillery: artilleryRange + '，8 分钟落弹，耗 25 补给，冷却 60 分钟。',
 }
 export { status }
 export function distance(a: number, b: number, width: number) {
@@ -84,7 +85,7 @@ function automaticStatus(s: State, gun: Unit) {
     const d = distance(gun.at, u.at, s.width)
     return u.side !== gun.side && d >= 2 && d <= 4
   })
-  if (!enemies.length) return '自动炮击 · 等待 2 至 4 格内的目视目标'
+  if (!enemies.length) return '直射 1–3 格 · 自动炮击等待 2–4 格目视目标'
   const friends = s.units.filter((u) => u.side === gun.side)
   const clear = enemies.filter((v) => !friends.some((u) => distance(u.at, v.at, s.width) <= 1))
   if (!clear.length) return '自动炮击 · 友军过近，暂缓开火'
@@ -549,7 +550,7 @@ export function CommandStrip({
             ? '框选部队，按 F 画防线或 A 画进攻线。按住 Shift 从空地拖画下一阶段。'
             : '框选部队，按 F 画防线或 A 画进攻线。松开执行，房主点播放开始。'
           : contact
-            ? '点选敌军查看估计兵力。可让炮兵在 2–4 格距离提供支援。'
+            ? '点敌军看估计兵力。炮兵' + artilleryRange + '。'
             : '深色区域在观察范围外。派骑兵前出，再点「展开侦察」获取敌情。'
     return (
       <section className="brief-dock">

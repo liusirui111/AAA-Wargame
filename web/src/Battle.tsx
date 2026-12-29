@@ -1,4 +1,5 @@
 import { Fragment } from 'react'
+import { useTownThreat } from './townThreat'
 import { ArrivalJoin } from './ArrivalJoin'
 import { LayoutMenu, useBattleLayout } from './BattleLayout'
 import { gameUrl, WindowControl } from './Desktop'
@@ -304,6 +305,7 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
   const rally = useRally(state, side, receipt, !!(hq.draft || f.drawing || f.box), send, notify, orders.reset)
   const picking = !!rally.draft && !winner
   const ping = useTeamPing(signal, !!(winner || inAction || picking || modal || replay), focus)
+  const townThreat = useTownThreat(state, side, !!(alert || inAction || picking || ping.active || modal || replay))
   const mapPicking = picking || ping.active
   const marchPath = mapPicking || replay || winner ? undefined : orders.march?.path
   const strategyBlocked = !!(hq.draft || f.drawing || mapPicking)
@@ -755,6 +757,22 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
                 )}
               </button>
             )}
+            {townThreat && (
+              <div key={'town-' + townThreat.key} ref={placeSighting} className="sighting" role="status">
+                <button onClick={() => {
+                  setTown(null)
+                  focus(townThreat.at)
+                  townThreat.next()
+                }} title="定位空防城镇，多城逐一查看">
+                  <TriangleAlert size={16} />
+                  空城邻敌{townThreat.count > 1 ? ' ×' + townThreat.count : ''} · {cells[townThreat.at].name || coords(townThreat.at, state.width)}
+                  <ChevronRight size={13} />
+                </button>
+                <button aria-label="关闭空城邻敌提醒" onClick={townThreat.close}>
+                  <X size={14} />
+                </button>
+              </div>
+            )}
             {alert && !winner && !f.drawing && !f.box && !hq.draft && (
               <div ref={placeSighting} className="sighting">
                 <button
@@ -1044,7 +1062,7 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
                 state={state}
                 side={side}
                 rally={rally}
-                focus={focus}
+                focus={at => { setTown(null); focus(at) }}
                 recruit={recruit}
                 receipt={receipt}
               />

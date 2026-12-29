@@ -12,6 +12,7 @@ import { objectiveDefense } from './map/objectiveDefense'
 import { trainingQueue } from './map/trainingQueue'
 import { RallyActions, type RallyControl } from './Rally'
 import './staff.css'
+import './ready-town.css'
 
 const specialties = [
   { icon: Swords, bonus: '攻击 +15%' },
@@ -252,7 +253,7 @@ function musterStatus(state: State, side: Side) {
       theater: state.theater, ended: !!state.winner,
       level: townLevel(state.cells[at]), kind: record?.kind ?? 'infantry' }
   }
-  return { queue, trainingCount, unitCount, status }
+  return { queue, trainingCount, unitCount, status, recruitBlocked }
 }
 
 type RecruitmentProps = {
@@ -262,6 +263,12 @@ type RecruitmentProps = {
   receipt?: Receipt | null
 }
 
+function sentBranch(receipt: Receipt | null | undefined, at: number) {
+  const order = receipt?.order
+  return order?.type === 'tactic' && order.unitId === 'town' && order.target === at
+    ? branches.find(b => b.action === order.action) : undefined
+}
+
 function MusterAction({ at, name, info, recruit, receipt, rally }: RecruitmentProps & {
   name: string
   info: ReturnType<ReturnType<typeof musterStatus>['status']>
@@ -269,9 +276,7 @@ function MusterAction({ at, name, info, recruit, receipt, rally }: RecruitmentPr
   const { training, remaining, cooling, canRecruit, recruitBlocked, level, kind } = info
   const batch = training && !info.ended ? info.record : undefined
   const current = branches.find(b => b.kind === kind)!
-  const order = receipt?.order
-  const sent = order?.type === 'tactic' && order.unitId === 'town' && order.target === at
-    ? branches.find(b => b.action === order.action) : undefined
+  const sent = sentBranch(receipt, at)
   const reply = sent ? receipt : null
   const pending = reply?.status === 'awaiting'
   return (
@@ -366,7 +371,7 @@ export function TownList({
   const factions = factionFor(state)
   const weighted = (state.victoryTarget ?? 0) > 0
   const searchable = weighted || state.width >= 40 || state.height >= 30
-  const { queue, trainingCount, unitCount, status } = musterStatus(state, side)
+  const { queue, trainingCount, unitCount, status, recruitBlocked } = musterStatus(state, side)
   // 沿用队列的待部署优先顺序，展开后由列表展示各城详情。
   const nextBatch = !queueOpen && !state.winner ? queue[0] : undefined
   const nextTown = nextBatch && cityName(state.cells[nextBatch.at], nextBatch.at)
@@ -394,8 +399,11 @@ export function TownList({
   })
 
   // 轮巡跟随据点格号，排序变化只更新序号。离开结果集时清空记录，不自动移动镜头。
-  const patrol = !queueOpen && filter === 'adjacent'
-  const index = patrol ? shown.findIndex(o => o.at === patrolAt) : -1
+  const ready = !queueOpen && filter === 'recruitable'
+  const patrol = ready || (!queueOpen && filter === 'adjacent')
+  // 等回执的城市仍展示发送状态，但不作为可操作的轮巡目标。
+  const route = ready && receipt?.status === 'awaiting' ? shown.filter(o => !sentBranch(receipt, o.at)) : shown
+  const index = patrol ? route.findIndex(o => o.at === patrolAt) : -1
   useEffect(() => {
     if (index < 0 && patrolAt !== null) setPatrolAt(null)
   }, [index, patrolAt])
@@ -403,8 +411,11 @@ export function TownList({
     if (patrol) setPatrolAt(at)
     focus(at)
   }
-  const previous = shown[index <= 0 ? shown.length - 1 : index - 1]
-  const next = shown[index + 1] ?? shown[0]
+  const previous = route[index <= 0 ? route.length - 1 : index - 1]
+  const next = route[index + 1] ?? route[0]
+  // 将当前城镇原有征兵卡提到首位，轮巡顺序仍按筛选结果，不重复创建征兵按钮。
+  const current = ready ? route[index] : undefined
+  const cards = current ? [current, ...shown.filter(o => o !== current)] : shown
   return (
     <div className="staff-towns">
       <div className="staff-town-controls">
@@ -416,22 +427,25 @@ export function TownList({
           <div className="staff-town-filters" role="group" aria-label="据点筛选">
             {(Object.keys(townFilters) as TownFilter[]).map((key) => state.winner && key === 'adjacent' ? null : (
               <button key={key} type="button" aria-pressed={!queueOpen && filter === key}
-                onClick={() => { setQueueOpen(false); setFilter(key) }}>
+                onClick={() => { if (filter !== key) setPatrolAt(null); setQueueOpen(false); setFilter(key) }}>
                 {townFilters[key]}
               </button>
             ))}
           </div>
-          {patrol && shown.length > 0 ? (
-            <div className="staff-patrol" role="group" aria-label="邻敌据点轮巡"
-              onKeyDown={e => { if (e.code === 'Space') e.stopPropagation() }}>
-              {shown.length > 1 && <button type="button" title={'定位' + previous.name}
+          {patrol && route.length > 0 ? (
+            <div className="staff-patrol" role="group" aria-label={ready ? '可征兵城镇轮巡' : '邻敌据点轮巡'}
+              onKeyDown={e => { if (e.code === 'Space' || e.key === 'Enter') e.stopPropagation() }}>
+              {route.length > 1 && <button type="button" title={'定位' + previous.name}
                 onClick={() => locate(previous.at)}>上一处</button>}
-              <span role="status">轮巡 {index + 1} / {shown.length}</span>
+              {ready ? <span className="staff-ready-count" role="status">
+                {current ? <><b title={current.name}>{current.name}</b>{index + 1} / {route.length}</> : '可征兵 ' + route.length + ' 城'}
+              </span> : <span role="status">轮巡 {index + 1} / {route.length}</span>}
               <button type="button" title={'定位' + next.name}
-                onClick={() => locate(next.at)}>{shown.length === 1 ? '定位据点' : '下一处'}</button>
+                onClick={() => locate(next.at)}>{route.length === 1 ? (ready ? '定位城镇' : '定位据点') : '下一处'}</button>
             </div>
           ) : <small className="staff-town-count" role="status">{queueOpen
             ? '待部署优先 · 再点训练队列返回'
+            : ready && shown.length ? '等待征兵回执'
             : shown.length + ' / ' + objectives.length + ' 个据点'}</small>}
       </div>
       {(queueOpen || objectives.some(o => o.cell.terrain === 'town')) && (
@@ -456,7 +470,7 @@ export function TownList({
       )}
       {shown.length ? (
         <ul className="staff-objectives">
-          {shown.map(({ at, cell, name, ownTown, defense }) => {
+          {cards.map(({ at, cell, name, ownTown, defense }) => {
             const occupants = queueOpen ? musterOccupants(state, side, at) : []
             const Icon = cell.terrain === 'town' ? Building2 : Flag
             return (
@@ -519,7 +533,7 @@ export function TownList({
       ) : (
         <p className="staff-empty">
           {queueOpen ? '当前没有训练中或等待部署的部队' : !objectives.length ? '本地图没有据点' : filter === 'recruitable' && !needle
-            ? '当前没有可立即征兵的城镇' : filter === 'adjacent' && !needle
+            ? recruitBlocked || '当前没有可立即征兵的城镇' : filter === 'adjacent' && !needle
               ? '己方据点邻格暂无目视敌军' : '没有符合条件的据点'}
         </p>
       )}

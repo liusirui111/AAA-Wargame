@@ -1,0 +1,18 @@
+.staff-ready-count {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 5px;
+  margin-inline: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.staff-ready-count b {
+  color: var(--gold-hi);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.staff-patrol:has(.staff-ready-count) button { flex: none; }
+
+/* 轮巡栏随侧栏收缩，城镇名称过长时只省略名称，保留序号和两侧按钮。 */
+.staff-patrol:has(.staff-ready-count) { min-width: 0; }

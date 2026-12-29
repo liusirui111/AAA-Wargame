@@ -314,3 +314,18 @@
     & .formation-slots + .field-select { max-width: 39px; white-space: normal; line-height: 1.1; }
   }
 }
+
+@media (max-width: 360px) and (orientation: portrait) {
+  /* 行军取消利用原有水平间距，保持确认按钮和提示文字的可用宽度。 */
+  .command-dock:has([aria-label="行军"][aria-pressed="true"]) .action-readback { gap: 4px; }
+  .command-dock:has([aria-label="行军"][aria-pressed="true"]) .action-readback > div { gap: 6px; }
+  .command-dock:has([aria-label="行军"][aria-pressed="true"]) .action-readback > div > button:only-child { margin-right: -6px; }
+  .command-dock:has([aria-label="行军"][aria-pressed="true"]) .action-readback > div > button:first-child:not(.confirm-action) {
+    min-width: 34px;
+    min-height: 28px;
+    margin-block: -2px;
+    justify-content: center;
+    background: #ffffff0a;
+    border-radius: 2px;
+  }
+}

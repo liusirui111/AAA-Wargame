@@ -255,3 +255,33 @@
   .wide-victory { right: 7px; top: 7px; }
   .weighted-battle .wide-map .pause-tag { top: 45px; }
 }
+
+/* 矮横屏将通知与守时比分并排，给暂停按钮和底部地图工具留出空间。 */
+@media (orientation: landscape) and (min-width: 520px) and (max-width: 720px) and (max-height: 450px) {
+  .battle .map-frame .wide-score:has(.hold-warning) ~ .pause-tag {
+    top: 5px;
+    left: auto;
+    right: 259px;
+    transform: none;
+    translate: none;
+    margin-top: 0;
+    max-width: 140px;
+  }
+  .battle .map-frame .wide-score:has(.hold-warning) ~ .pause-tag + .sighting {
+    max-width: calc(100% - 415px);
+  }
+  .battle .map-frame .wide-score:has(.hold-warning) ~ .sighting {
+    top: 5px;
+    left: 8px;
+    translate: none;
+    margin-top: 0;
+    max-width: calc(100% - 268px);
+  }
+  .battle .wide-score:has(.hold-warning) ~ .sighting button:first-child {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .battle .wide-score:has(.hold-warning) ~ .sighting button:first-child svg { display: none; }
+  .battle .wide-score:has(.hold-warning) ~ .sighting button:last-child { flex: none; }
+}
