@@ -31,5 +31,5 @@
     grid-column: 1 / -1;
     max-width: none;
   }
-  .battle .readout:has(.reinforcement) .staff-bar { grid-area: auto; }
+  .battle .readout:has(.reinforcement) .staff-bar { grid-area: auto / 1 / auto / -1; }
 }

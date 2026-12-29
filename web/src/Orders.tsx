@@ -464,14 +464,22 @@ export function CommandStrip({
   const occupied = end !== undefined && s.units.some(v => v.id !== u.id && v.at === end)
   const enemyAhead = s.units.some(v => v.at === u.path?.[0] && v.side !== side && s.visible?.[v.at])
   const readout = s.battles?.find((b) => b.unitId === u.id)
+  const planPaused = s.armies?.some(a => a.side === side && a.mode !== 'idle' && a.paused &&
+    a.members.includes(u.id) && !a.manual?.includes(u.id))
   const arrival = readout ? '主动开火时暂停行军'
     : blocked || enemyAhead ? '本段落脚格被占，仍可能继续接近'
     : occupied ? '终点被占，暂不估时'
     : u.fighting ? '交战中，暂不估时'
+    : planPaused ? '集团军计划已暂停'
     : '预计 ' + marchTime(s, march.total) + ' 抵达'
   const land = (room.rules ?? 0) >= 5
   const reorg = (u.regroupUntil ?? 0) > s.minute
   const tail = u.waypoints?.length ?? 0
+  const pausedMarch = speed === 0 && end !== undefined && !s.winner && !readout &&
+    !u.fighting && !blocked && !enemyAhead && !occupied && !planPaused
+  const marchLabel = pausedMarch
+    ? isHost ? '已接令 · 按空格或点「开始推进」' : '已接令 · 等待房主推进'
+    : speed && !planPaused ? '行军中' : '已接令'
   const msg = mode
     ? target === null
       ? mode === 'withdraw'
@@ -512,11 +520,12 @@ export function CommandStrip({
               : u.fighting && end === undefined
                 ? '正在交战，若要移动请先选择撤离'
                 : end !== undefined
-                  ? (speed ? '行军中' : '已接令 · 待推进') +
+                  ? marchLabel +
                     ' → ' +
                     place(s, end) +
                     ' · ' + arrival +
-                    (tail ? ' · 后续 ' + tail + ' 站' : land ? ' · Shift + 右键续行' : '')
+                    (tail ? ' · 后续 ' + tail + ' 站' : land && !pausedMarch ? ' · Shift + 右键续行' : '')
+                  : planPaused ? '集团军计划已暂停'
                   : u.cutOff
                     ? '补给中断，向己方据点靠拢'
                     : land ? '右键行军 · Shift + 右键续行' : '右键行军'
