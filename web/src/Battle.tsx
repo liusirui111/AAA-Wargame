@@ -139,12 +139,18 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
   const [sector, setSector] = useState(0)
   const [kindFilter, setKindFilter] = useState('')
   const [condition, setCondition] = useState(conditions[0])
-  const [rank, setRank] = useState(rankings[0])
+  // 未指定排序与主动选择默认顺序分开记录。补员页内的改动仅在本次筛选生效。
+  const [listRank, setListRank] = useState<string | null>(null)
+  const [refillRank, setRefillRank] = useState<string | null>(null)
+  const refill = condition === '可补员'
+  const rank = refill ? refillRank ?? listRank ?? '兵力最低' : listRank ?? rankings[0]
+  const setRank = refill ? setRefillRank : setListRank
   const filtered = !!kindFilter || condition !== conditions[0]
   function resetList() {
     setKindFilter('')
     setCondition(conditions[0])
-    setRank(rankings[0])
+    setListRank(null)
+    setRefillRank(null)
   }
   const sectorOf = (at: number) => 1 + sectorFor(state, at)
   const army = units.filter((u) => u.side === side)
@@ -808,13 +814,16 @@ export default function Battle({ room, id, send, exit, notify, manual, receipt }
                 <option value="">全兵种</option>
                 {Object.entries(kinds).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
               </select>
-              <select aria-label="筛选部队状态" value={condition} onChange={e => setCondition(e.target.value)}>
+              <select aria-label="筛选部队状态" value={condition} onChange={e => {
+                setRefillRank(null)
+                setCondition(e.target.value)
+              }}>
                 {conditions.map(label => <option key={label}>{label}</option>)}
               </select>
               <select aria-label="部队排序" value={rank} onChange={e => setRank(e.target.value)}>
                 {rankings.map(label => <option key={label}>{label}</option>)}
               </select>
-              <button onClick={resetList} disabled={!filtered && rank === rankings[0]} title="重置兵种、状态与排序">重置</button>
+              <button onClick={resetList} disabled={!filtered && listRank === null} title="重置兵种、状态与排序">重置</button>
             </div>
           )}
           {!winner && tab === 'army' && visibleArmy.length > (filtered ? 0 : 1) && (

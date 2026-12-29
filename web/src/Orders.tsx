@@ -1,4 +1,5 @@
 import { OfficerBar, RecruitCheck } from './Staff'
+import { createPortal } from 'react-dom'
 import { Reinforcement } from './Reinforcement'
 import { useEffect, useState } from 'react'
 import {
@@ -18,6 +19,7 @@ import {
 import type { Room, Side, State, Unit, Kind } from './types'
 import type { Command, Receipt, Tactic } from './session'
 import { clock, day, coords, grounds, kinds, Modal } from './common'
+import { estimateSupply } from './map/operations'
 import './supply-status.css'
 import './march-stops.css'
 import './barrage-risk.css'
@@ -258,7 +260,13 @@ type Orders = ReturnType<typeof useOrders>
 function Portrait({ kind }: { kind: Kind }) {
   return <div className={'portrait ' + kind} aria-hidden="true" />
 }
-function SupplyStatus({ unit, troops, select }: { unit: Unit; troops: Unit[]; select: (unit: Unit) => void }) {
+function SupplyStatus({ unit, troops, select, state, focus }: {
+  unit: Unit
+  troops: Unit[]
+  select: (unit: Unit) => void
+  state: State
+  focus: (at: number) => void
+}) {
   const [open, setOpen] = useState(false)
   // 只采用己方快照里的断供标记，不根据可见敌军推断封锁位置。
   const isolated = troops.filter(v => v.cutOff)
@@ -268,6 +276,8 @@ function SupplyStatus({ unit, troops, select }: { unit: Unit; troops: Unit[]; se
     setOpen(false)
     select(next)
   }
+  // 估算路线从己方据点开始。断供时不猜测断点，也不沿用上一帧的来源。
+  const source = open && !unit.cutOff ? estimateSupply(state, unit).route[0] : undefined
   const label = unit.cutOff ? '断供' : '补给畅通'
   return (
     <>
@@ -281,13 +291,24 @@ function SupplyStatus({ unit, troops, select }: { unit: Unit; troops: Unit[]; se
           </button>
         )}
       </div>
-      {open && (
+      {open && createPortal(
         <Modal title="补给与救援" close={() => setOpen(false)}>
           <div className="modal-body supply-brief">
             <strong>{unit.name} · {label} · 库存 {unit.supply}/100</strong>
             <p>{unit.cutOff
               ? '每 5 分钟额外消耗 1 点补给。休整时补给和士气停止恢复，组织每轮只恢复 2 点。'
               : '已接通己方据点。休整时每 5 分钟恢复 2 点补给和士气，在己方据点各恢复 4 点。正常休整每轮恢复 6 点组织。'}</p>
+            {source !== undefined && (
+              <div className="supply-source">
+                <span>估算补给源 · {state.cells[source].name || grounds[state.cells[source].terrain]}（{coords(source, state.width)}）
+                  <small>仅按可见情报估算，实际补给可能来自其他据点。</small>
+                </span>
+                <button type="button" onClick={() => {
+                  setOpen(false)
+                  focus(source)
+                }}>定位据点</button>
+              </div>
+            )}
             <strong>如何保住补给线</strong>
             <p>从己方据点向部队打通连续陆路。河面和敌军驻扎格会断路，过河要走桥。</p>
             <p>两支或更多敌军同时邻接无人驻守的空格时，补给无法通过。己方据点和驻军能保住该格的通路。</p>
@@ -297,7 +318,7 @@ function SupplyStatus({ unit, troops, select }: { unit: Unit; troops: Unit[]; se
               {next.id === unit.id ? '定位本部' : '定位下一支'} · {next.name}
             </button>}
           </div>
-        </Modal>
+        </Modal>, document.body
       )}
     </>
   )
@@ -538,11 +559,11 @@ export function CommandStrip({
           <span>
             {kinds[u.kind]} · {status(u, s.minute, speed)}
           </span>
-          <SupplyStatus key={u.id} unit={u} troops={troops} select={v => {
+          <SupplyStatus key={u.id} state={s} focus={focus} unit={u} troops={troops} select={v => {
             o.choose(v)
             focus(v.at)
           }} />
-          {!mode && !s.winner && <RecruitCheck key={u.id} state={s} side={side} at={u.at} />}
+          {!mode && !s.winner && <RecruitCheck key={'recruit-' + u.id} state={s} side={side} at={u.at} />}
           {fold && <button className="fold-orders" onClick={fold} title="保留选择，收起命令" aria-label="收起命令">收起</button>}
           <button className="deselect" aria-label="取消选中" onClick={() => o.choose()}>
             <X size={16} />

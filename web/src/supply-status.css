@@ -33,3 +33,23 @@
   }
   .battle .readout:has(.reinforcement) .staff-bar { grid-area: auto / 1 / auto / -1; }
 }
+
+.supply-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  margin-bottom: 10px;
+  border-block: 1px solid var(--line);
+}
+.supply-source span { flex: 1; overflow-wrap: anywhere; }
+.supply-source small { display: block; margin-top: 4px; line-height: 1.5; }
+.supply-source button {
+  flex: none;
+  margin: 0;
+  padding: 7px;
+  color: var(--gold-hi);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+.supply-source button:hover { background: #e6c08522; }

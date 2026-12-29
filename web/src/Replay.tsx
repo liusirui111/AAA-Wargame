@@ -272,7 +272,7 @@ function limitFrames(frames: RecordedFrame[]) {
 }
 
 function reportKey(event: Report) {
-  return JSON.stringify([event.text, event.at, event.from, event.category])
+  return JSON.stringify([event.text, event.at, event.from, event.category, event.unitId, event.calc])
 }
 
 function newReports(previous: State | undefined, current: State): Report[] {
