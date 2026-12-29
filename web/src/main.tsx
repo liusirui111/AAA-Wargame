@@ -35,7 +35,7 @@ import './style.css'
 const Battle = lazy(() => import('./Battle'))
 const Preview = lazy(() => import('./Preview'))
 const Editor = lazy(() => import('./editor/Editor'))
-const draftKey = 'front1914.draft'
+import { readPlayable, savePlayable } from './editor/playable'
 const params = new URLSearchParams(location.search)
 const invite = params.get('room')?.toUpperCase() ?? ''
 const customSlot = 3 + campaigns.length
@@ -72,9 +72,10 @@ function revealRuleError(panel: HTMLElement, field: Element | null) {
 function App() {
   const [official, setOfficial] = useState<Scenario | null>(null)
   const [failure, setFailure] = useState(false)
-  const [custom, setCustom] = useState<Scenario | null>(() =>
-    JSON.parse(localStorage.getItem(draftKey) ?? 'null'),
-  )
+  const [playable, setPlayable] = useState(readPlayable)
+  const custom = playable.map
+  const [replace, setReplace] = useState<Scenario | null>(null)
+  const [mapError, setMapError] = useState(playable.error)
   const [scenarioIndex, setScenarioIndex] = useState(() =>
     params.get('theater') === 'east' ? easternSlot : 0,
   )
@@ -82,7 +83,10 @@ function App() {
   // 保留旧剧本和本机地图的槽位，东线追加在末尾。
   const maps = [grandCampaign, official, ...campaigns, bridgehead, custom, easternFront]
   const useCustom = scenarioIndex === customSlot
-  const [name, setName] = useState(localStorage.getItem('front1914.name') ?? '指挥官')
+  const [name, setName] = useState(() => {
+    try { return localStorage.getItem('front1914.name') ?? '指挥官' }
+    catch { return '指挥官' }
+  })
   const [mode, setMode] = useState<'solo' | 'create' | 'join'>(invite ? 'join' : 'solo')
   const [code, setCode] = useState(invite)
   const [draft, setDraft] = useState(createSettlementDraft)
@@ -167,7 +171,8 @@ function App() {
     }
     if (busy || (joining ? !preview : !result?.valid)) return
     playCue('start')
-    localStorage.setItem('front1914.name', who)
+    try { localStorage.setItem('front1914.name', who) }
+    catch { notify('指挥官名称未保存，请检查本机存储。') }
     if (mode === 'join') {
       connect({ type: 'join', code, side, name: who })
     } else if (active && result?.valid)
@@ -188,9 +193,12 @@ function App() {
     playCue('select')
     if (mode === 'join') toggle('create')
   }
-  const useMap = (s: Scenario) => {
-    localStorage.setItem(draftKey, JSON.stringify(s))
-    setCustom(s)
+  const useMap = (s: Scenario, confirmed = false) => {
+    const result = savePlayable(playable, s, confirmed)
+    if (result.confirm) return setReplace(s)
+    setReplace(null)
+    if (!result.saved) return setMapError(result.error)
+    setPlayable(result.saved)
     setDraft(createSettlementDraft())
     setScenarioIndex(customSlot)
     back()
@@ -429,6 +437,20 @@ function App() {
           </div>
         </Modal>
       )}
+      {mapError && <Modal title="本机地图提示" close={() => setMapError('')}>
+        <div className="modal-body">
+          <p role="alert">{mapError}</p>
+          <p>{screen === 'editor' ? '当前编辑仍在，请先导出地图留存。' : '仍可选择内置战役。'}</p>
+          <button className="primary" onClick={() => setMapError('')}>知道了</button>
+        </div>
+      </Modal>}
+      {replace && <Modal title="替换本机地图" close={() => setReplace(null)}>
+        <div className="modal-body">
+          <p>用「{replace.name}」替换「{custom?.name}」？原地图将被覆盖。</p>
+          <button onClick={() => setReplace(null)}>取消</button>
+          <button className="primary" onClick={() => useMap(replace, true)}>确认替换</button>
+        </div>
+      </Modal>}
       {toast && (
         <div role="status" className="toast">
           {toast}

@@ -271,6 +271,14 @@ export function readiness(s: Scenario) {
 
 // 导入、导出和使用地图共用同一份规则。只保留场景字段，不附带对局状态。
 export function checkMap(value: unknown): Result {
+  const result = checkDraft(value)
+  if ('message' in result) return result
+  const { problem } = readiness(result.scenario)
+  return problem ? { message: problem } : result
+}
+
+// 草稿仅放宽最后的玩法校验，仍逐项验证并只保留场景字段。
+export function checkDraft(value: unknown): Result {
   if (!record(value)) return { message: '文件内容应为一张 JSON 地图。' }
   const { name, width, height, cells, units, victoryTarget, theater } = value
   if (!label(name, mapNameLimit)) return { message: '地图名称须为 1 至 ' + mapNameLimit + ' 个可见字符。' }
@@ -346,7 +354,5 @@ export function checkMap(value: unknown): Result {
     occupied.add(at)
     scenario.units.push({ id, name, kind, side, at, hp, morale, supply, path, progress, fighting })
   }
-  const { problem } = readiness(scenario)
-  if (problem) return { message: problem }
   return { scenario }
 }

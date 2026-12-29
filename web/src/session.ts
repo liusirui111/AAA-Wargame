@@ -171,7 +171,10 @@ export function useRoom(notify: (s: string) => void) {
   const [room, setRoom] = useState<Room | null>(null)
   const [id, setId] = useState('')
   const [connection, setConnection] = useState<'idle' | 'connecting' | 'online' | 'lost'>('idle')
-  const [ticket, setTicket] = useState<Ticket | null>(() => JSON.parse(localStorage.getItem(lastKey) ?? 'null'))
+  const [ticket, setTicket] = useState<Ticket | null>(() => {
+    try { return JSON.parse(localStorage.getItem(lastKey) ?? 'null') }
+    catch { return null }
+  })
   const current = useRef<Ticket | null>(null)
   const serial = useRef(0)
   const [receipt, setReceipt] = useState<Receipt | null>(null)
@@ -275,7 +278,9 @@ export function useRoom(notify: (s: string) => void) {
     }
   }
   useEffect(() => {
-    const session = sessionStorage.getItem(currentKey)
+    let session: string | null
+    try { session = sessionStorage.getItem(currentKey) }
+    catch { notify('无法读取本机重连信息，请检查存储权限。'); return }
     if (session && !new URLSearchParams(location.search).has('room')) connect(JSON.parse(session))
     return () => {
       socket.current?.close()

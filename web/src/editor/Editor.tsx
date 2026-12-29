@@ -9,6 +9,7 @@ import { begin, change, checkMap, describeCell, paint, type Tool } from './model
 import Tools, { toolName } from './Tools'
 import EditorDialog, { type DialogMode } from './EditorDialog'
 import './editor.css'
+import LocalDrafts from './LocalDrafts'
 
 interface Props {
   initial: Scenario
@@ -50,6 +51,7 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
   useEffect(() => {
     if (dialog) return
     function onKey(e: KeyboardEvent) {
+      if (document.querySelector('dialog[open]')) return
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing) return
       const key = e.key.toLowerCase()
       if (key !== 'z' && key !== 'y') return
@@ -132,6 +134,7 @@ export default function Editor({ initial, onClose, onUse, notify }: Props) {
           <button type="button" aria-label="导出" title="导出 JSON 地图" onClick={() => submit('export')}>
             <Download /><span>导出</span>
           </button>
+          <LocalDrafts scenario={scenario} restore={replaceMap} notify={notify} />
         </nav>
         <button type="button" className="editor-use" onClick={() => submit('use')}><Check />使用此地图</button>
       </header>

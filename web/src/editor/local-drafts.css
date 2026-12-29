@@ -1,0 +1,14 @@
+.editor-drafts { position:relative }
+.editor-drafts b { position:absolute; top:0; right:0; color:#ff9976 }
+.draft-book .draft-row { display:flex; align-items:center; justify-content:space-between; gap:8px; border-top:1px solid #b69e6840; padding-block:9px }
+.draft-row > div { min-width:0; overflow-wrap:anywhere }
+.draft-row time { display:block; color:#c6c8b2; font-size:12px }
+.draft-row button { flex:none }
+.draft-book [role=alert] { color:#ffb398 }
+@media(max-width:400px) { .editor .editor-header h1 { display:none } }
+
+.draft-book { overflow-wrap:anywhere }
+@media(max-width:450px) {
+  .draft-book .draft-row { display:grid; grid-template-columns:1fr 1fr }
+  .draft-row > div { grid-column:1/-1 }
+}

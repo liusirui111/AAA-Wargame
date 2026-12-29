@@ -398,8 +398,65 @@ export default function StrategyMap({ state, side, focus, close, formation }: Pr
   )
   const city = board.cities.find((c) => c.at === at)!
   const labels = sectorsFor(state)
-  const projected = forecastCapture(state, board, city, side)
-  const swing = projected.ours - projected.theirs - board.score[side] + board.score[other]
+  const result = state.winner === 'draw' ? '平局' : state.winner && forces[state.winner] + '获胜'
+
+  function estimate() {
+    // 战后选城只用于查阅，胜负以服务端结算为准，控制分取终局地图。
+    if (result) {
+      return (
+        <>
+          <b>已结算 · {result}</b>
+          <div>{forces.blue} {board.score.blue}　{forces.red} {board.score.red}</div>
+        </>
+      )
+    }
+    const projected = forecastCapture(state, board, city, side)
+    const swing = projected.ours - projected.theirs - board.score[side] + board.score[other]
+    return (
+      <>
+        <b>
+          {city.owner === side ? '我方已控制' : '仅推演此城易手'}
+          {showPoints && swing > 0 ? ' · 分差改善 +' + swing : ''}
+        </b>
+        <div>
+          {forces[side]} {projected.ours}　{forces[other]} {projected.theirs}
+        </div>
+        {projected.immediate === 'draw' ? (
+          <p>双方同分钟各自达成据点目标，判平局</p>
+        ) : projected.immediate === side && projected.ourHQ ? (
+          <p>占齐敌方中枢，满足迫降条件</p>
+        ) : projected.immediate === other ? (
+          <p>{forces[other]}满足取胜条件</p>
+        ) : scoreTarget > 0 && (
+          <p>{projected.ourTarget ? '满足分数线条件' : '距目标还差 ' + projected.need + ' 分'}</p>
+        )}
+        {projected.remaining > 0 && (
+          <p>
+            迫降{forces[other]}还需占领 {projected.remaining} 座中枢
+          </p>
+        )}
+        {city.hq === side && city.owner === other && (
+          <p>收复本方中枢，失守数降至 {board.bases[side].length - projected.theirRemaining} 座</p>
+        )}
+        {!projected.immediate && holdMinutes > 0 && (
+          <p>
+            {projected.hold.leader
+              ? forces[projected.hold.leader] + '须再连续控制过半据点 ' + projected.hold.remaining + ' 分钟'
+              : '连续控制 ' + projected.hold.threshold + ' 处据点 ' + holdMinutes + ' 分钟可获胜'}
+          </p>
+        )}
+        {!projected.immediate && timeLimit > 0 && (
+          <p>
+            若到时仍未分胜负且比分不变，{projected.deadline === 'draw' ? '同分平局' : forces[projected.deadline] + '按控制分获胜'}
+          </p>
+        )}
+        {!projected.immediate && !scoreTarget && !holdMinutes && !timeLimit && projected.remaining === 0 && (
+          <p>全歼敌军可获胜</p>
+        )}
+      </>
+    )
+  }
+
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'm') {
@@ -433,9 +490,9 @@ export default function StrategyMap({ state, side, focus, close, formation }: Pr
               <i data-side="blue" style={{ width: (board.score.blue * 100) / board.total + '%' }} />
               <i data-side="red" style={{ width: (board.score.red * 100) / board.total + '%' }} />
             </div>
-              {(state.winner || timeLimit > 0) && (
+            {(result || timeLimit > 0) && (
               <p className="strategy-time-limit">
-                {state.winner ? '已结算 · ' + (state.winner === 'draw' ? '平局' : forces[state.winner] + '获胜') : <>距时限 {Math.max(0, timeLimit - state.minute)} / {timeLimit} 战场分钟</>}
+                {result ? '已结算 · ' + result : <>距时限 {Math.max(0, timeLimit - state.minute)} / {timeLimit} 战场分钟</>}
               </p>
             )}
           </div>
@@ -476,45 +533,7 @@ export default function StrategyMap({ state, side, focus, close, formation }: Pr
               {city.hq && <strong> ★ {forces[city.hq]}中枢</strong>}
             </p>
             <div className="strategy-estimate" aria-live="polite">
-              <b>
-                {city.owner === side ? '我方已控制' : '仅推演此城易手'}
-                {showPoints && swing > 0 ? ' · 分差改善 +' + swing : ''}
-              </b>
-              <div>
-                {forces[side]} {projected.ours}　{forces[other]} {projected.theirs}
-              </div>
-              {projected.immediate === 'draw' ? (
-                <p>双方同分钟各自达成据点目标，判平局</p>
-              ) : projected.immediate === side && projected.ourHQ ? (
-                <p>占齐敌方中枢，满足迫降条件</p>
-              ) : projected.immediate === other ? (
-                <p>{forces[other]}满足取胜条件</p>
-              ) : scoreTarget > 0 && (
-                <p>{projected.ourTarget ? '满足分数线条件' : '距目标还差 ' + projected.need + ' 分'}</p>
-              )}
-              {projected.remaining > 0 && (
-                <p>
-                  迫降{forces[other]}还需占领 {projected.remaining} 座中枢
-                </p>
-              )}
-              {city.hq === side && city.owner === other && (
-                <p>收复本方中枢，失守数降至 {board.bases[side].length - projected.theirRemaining} 座</p>
-              )}
-              {!projected.immediate && holdMinutes > 0 && (
-                <p>
-                  {projected.hold.leader
-                    ? forces[projected.hold.leader] + '须再连续控制过半据点 ' + projected.hold.remaining + ' 分钟'
-                    : '连续控制 ' + projected.hold.threshold + ' 处据点 ' + holdMinutes + ' 分钟可获胜'}
-                </p>
-              )}
-              {!state.winner && !projected.immediate && timeLimit > 0 && (
-                <p>
-                  若到时仍未分胜负且比分不变，{projected.deadline === 'draw' ? '同分平局' : forces[projected.deadline] + '按控制分获胜'}
-                </p>
-              )}
-              {!projected.immediate && !scoreTarget && !holdMinutes && !timeLimit && projected.remaining === 0 && (
-                <p>全歼敌军可获胜</p>
-              )}
+              {estimate()}
             </div>
           </div>
           {!state.winner && <Orders formation={formation} at={at} close={close} />}
