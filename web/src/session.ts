@@ -11,7 +11,7 @@ const messages: Record<string, string> = {
   'preview expired': '预览已过期，请重新预览',
   'invalid preview': '预览失效，请重新预览',
   'invalid batch': '请检查成员和中心格',
-  'unit unavailable': '有部队无法续站，请重新检查',
+  'unit unavailable': '有部队无法执行本批命令，请重新检查',
   'insufficient destinations': '附近可用落点不足，请另选中心格',
   'invalid settlement': '结算设置无效，请检查本局规则',
   'invalid score target': '获胜分数线须超过总分一半和双方开局控制分，且不能超过总分',
@@ -350,7 +350,7 @@ export function useRoom(notify: (s: string) => void) {
       } else if (packet.type === 'waypoint-preview') {
         setReceipt(prev => {
           if (!prev || prev.status !== 'awaiting' || prev.requestId !== packet.requestId ||
-              prev.order.type !== 'army' || prev.order.action !== 'preview-waypoints') return prev
+              prev.order.type !== 'army' || (prev.order.action !== 'preview-waypoints' && prev.order.action !== 'preview-march')) return prev
           const ids = new Set(prev.order.unitIds)
           const places = new Set<number>()
           const valid = Number.isSafeInteger(packet.previewId) && packet.previewId > 0 &&
@@ -367,7 +367,7 @@ export function useRoom(notify: (s: string) => void) {
       } else if (packet.type === 'ack') {
         setReceipt((prev) =>
           prev && prev.status === 'awaiting' && prev.requestId === packet.requestId &&
-          !(prev.order.type === 'army' && prev.order.action === 'preview-waypoints')
+          !(prev.order.type === 'army' && (prev.order.action === 'preview-waypoints' || prev.order.action === 'preview-march'))
             ? { ...prev, status: 'accepted', message: '已接令' }
             : prev,
         )

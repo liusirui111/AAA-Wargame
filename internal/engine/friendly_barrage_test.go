@@ -34,23 +34,23 @@ func checkFriendlyNote(t *testing.T, s *State, side string, at int, want bool) {
 }
 
 func TestFriendlyBarrageNotice(t *testing.T) {
-	// 双方炮兵都在第八分钟结算，常规射击不参与。中心与邻格分别为二十九点和十四点。
+	// 双方炮兵都在第八分钟结算，常规射击不参与。中心与邻格分别为九点和四点。
 	for _, tc := range []struct {
 		name, side                              string
 		blueAim, redAim, gunHP, hp, total, loss int
 		marked, routed                          bool
 		detail                                  string
 	}{
-		{"center", "blue", 3, 23, 100, 100, 29, 29, true, false, "组织度 100 → 79"},
-		{"ring", "blue", 2, 23, 100, 100, 14, 14, true, false, "组织度 100 → 94"},
-		{"red", "red", 16, 3, 100, 100, 29, 29, true, false, "组织度 100 → 79"},
-		{"enemy", "blue", 16, 3, 100, 100, 29, 29, false, false, "组织度 100 → 79"},
-		{"mixed", "blue", 2, 3, 100, 100, 43, 43, true, false, "组织度 100 → 65"},
+		{"center", "blue", 3, 23, 100, 100, 9, 9, true, false, "组织度 100 → 98"},
+		{"ring", "blue", 2, 23, 100, 100, 4, 4, true, false, "组织度 100 → 98"},
+		{"red", "red", 16, 3, 100, 100, 9, 9, true, false, "组织度 100 → 98"},
+		{"enemy", "blue", 16, 3, 100, 100, 9, 9, false, false, "组织度 100 → 98"},
+		{"mixed", "blue", 2, 3, 100, 100, 13, 13, true, false, "组织度 100 → 95"},
 		{"minimum", "blue", 3, 23, 1, 100, 1, 1, true, false, "组织度 100 → 98"},
 		{"miss", "blue", 16, 23, 100, 100, 0, 0, false, false, ""},
-		{"collapse", "blue", 3, 3, 100, 100, 58, 50, true, false, "触发溃退保护"},
-		{"routed", "blue", 3, 23, 100, 100, 29, 8, true, true, "撤离途中伤亡按四分之一向上取整"},
-		{"destroyed", "blue", 3, 23, 100, 1, 29, 1, true, false, "部队被歼灭"},
+		{"collapse", "blue", 3, 3, 100, 20, 18, 15, true, false, "触发溃退保护"},
+		{"routed", "blue", 3, 23, 100, 100, 9, 3, true, true, "撤离途中伤亡按四分之一向上取整"},
+		{"destroyed", "blue", 3, 23, 100, 1, 9, 1, true, false, "部队被歼灭"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := suppliedField()
@@ -122,8 +122,8 @@ func TestFriendlyBarrageVolley(t *testing.T) {
 	activate(t, s, "barrage", 3)
 	advance(t, s, 8)
 	checkFriendlyNote(t, s, "blue", 2, true)
-	combatDetail(t, s, "blue", 10, 2, false, "受击合计 24", "转为压制 12", "兵力 88 → 76", "组织度 93 → 50", friendlyBarrageNote)
-	combatDetail(t, s, "red", 10, 3, false, "受击合计 37", "转为压制 18", "兵力 90 → 71", "组织度 95 → 27")
+	combatDetail(t, s, "blue", 10, 2, false, "受击合计 14", "转为压制 7", "兵力 88 → 81", "组织度 93 → 70", friendlyBarrageNote)
+	combatDetail(t, s, "red", 10, 3, false, "受击合计 17", "转为压制 8", "兵力 90 → 81", "组织度 95 → 67")
 	advance(t, s, 5)
 	if strings.Contains(combatDetail(t, s, "blue", 15, 2, false, "受击合计").Calc, friendlyBarrageNote) {
 		t.Fatal("Notice persisted into a later volley")
@@ -162,5 +162,23 @@ func TestFriendlyBarrageMultipleGuns(t *testing.T) {
 	}
 	advance(t, s, 8)
 	checkFriendlyNote(t, s, "blue", 3, true)
-	combatDetail(t, s, "blue", 8, 3, false, "受击合计 87", "兵力 100 → 50", "触发溃退保护", friendlyBarrageNote)
+	combatDetail(t, s, "blue", 8, 3, false, "受击合计 27", "兵力 100 → 73", "组织度 100 → 81", friendlyBarrageNote)
+
+	// 六炮同时命中才能超过满编部队的单轮伤亡上限。
+	for i, at := range []int{1, 5, 6} {
+		gun.ID, gun.At = fmt.Sprintf("extra%d", i), at
+		m.Units = append(m.Units, gun)
+	}
+	s = New(m)
+	disableAutoBarrages(t, s)
+	for _, u := range s.Units {
+		if u.Kind == "artillery" {
+			if err := s.Tactic(u.Side, u.ID, "barrage", 3); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	advance(t, s, 8)
+	checkFriendlyNote(t, s, "blue", 3, true)
+	combatDetail(t, s, "blue", 8, 3, false, "受击合计 54", "兵力 100 → 50", "触发溃退保护", friendlyBarrageNote)
 }

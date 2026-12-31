@@ -303,6 +303,8 @@ func (s *State) move(targets []int) (map[int]bool, []marchClock) {
 		if !retreat {
 			clocks = append(clocks, marchClock{u.ID, leg})
 		}
+		credit := u.TransitCredit
+		u.TransitCredit = 0
 		next := leg.path[len(leg.path)-1]
 		if n := occupied[next]; n != 0 {
 			front := &s.Units[n-1]
@@ -331,6 +333,7 @@ func (s *State) move(targets []int) (map[int]bool, []marchClock) {
 				continue
 			}
 			// 本轮有人已抵达新格，改道仍用本分钟开始时的占位换算旧进度。
+			credit = 0
 			u.follow(path)
 			s.rebaseMarch(u, leg, occupied)
 			leg = s.marchLeg(u, occupied)
@@ -340,7 +343,7 @@ func (s *State) move(targets []int) (map[int]bool, []marchClock) {
 				continue
 			}
 		}
-		elapsed := leg.paid(u.Progress) + 1
+		elapsed := leg.paid(u.Progress) + credit + 1
 		if n := claimed[next]; n != 0 {
 			// 仅保留短时等待的路线。本分钟仍不进入友军占据或刚刚离开的格子。
 			if len(leg.path) == len(u.Path) && s.Units[n-1].Side == u.Side && !s.passingAlly(n-1, targets) && !s.waitForRelief(&s.Units[n-1]) {
@@ -354,6 +357,11 @@ func (s *State) move(targets []int) (map[int]bool, []marchClock) {
 			u.follow(u.Path[len(leg.path):])
 			u.Supply = max(0, u.Supply-len(leg.path))
 			arrivals[i] = true
+			// 让路当分钟不能抢入出发格。下一分钟安全落脚后，只将已走时间用于原路。
+			// 没有余量且下一格仍有驻军时，本分钟只完成落脚，不提前开始下一段借道。
+			if !retreat && elapsed > leg.minutes && len(u.Path) > 0 && (credit > 0 || occupied[u.Path[0]] == 0) {
+				clocks[len(clocks)-1].leg = s.continueTransit(u, i, elapsed-leg.minutes, occupied, claimed)
+			}
 			continue
 		}
 		u.Progress = float64(elapsed) / float64(leg.minutes)

@@ -170,7 +170,7 @@ func TestBarrageFlagsArmyRestore(t *testing.T) {
 	if err := ValidateState(&restored); err != nil {
 		t.Fatal(err)
 	}
-	if gun.AutoBarrage || gun.AutoAim || gun.Stance != "" || gun.ReadyAt != 60 || gun.Supply != 75 ||
+	if gun.AutoBarrage || gun.AutoAim || gun.Stance != "" || gun.ReadyAt != 30 || gun.Supply != 75 ||
 		len(restored.Armies[0].Manual) != 0 || intelJSON(t, restored.ViewFor("red")) != before {
 		t.Fatal("Disabling automatic fire changed unrelated state or leaked the order")
 	}
@@ -188,5 +188,42 @@ func TestBarrageFlagsArmyRestore(t *testing.T) {
 	advance(t, &fog, 7)
 	if fog.Units[1].HP != 100 || fog.Units[0].AutoAim || !fog.Units[0].AutoBarrage {
 		t.Fatal("Restored artillery fired on a stale contact or lost its fire setting")
+	}
+}
+
+func TestBarrageCooldownSaveBoundary(t *testing.T) {
+	for _, auto := range []bool{false, true} {
+		for _, gap := range []int{21, 22, 23, 51, 52, 53} {
+			s := New(batteryField())
+			if auto {
+				activate(t, s, "auto-barrage", 1)
+			} else {
+				activate(t, s, "barrage", 4)
+			}
+			advance(t, s, 7)
+			u := &s.Units[0]
+			if u.AutoAim != auto || u.Until != 8 || u.ReadyAt != 30 || u.Supply != 75 {
+				t.Fatalf("Unexpected new barrage: %+v", u)
+			}
+			u.ReadyAt = 8 + gap
+			var saved State
+			if err := json.Unmarshal([]byte(intelJSON(t, s)), &saved); err != nil {
+				t.Fatal(err)
+			}
+			err := ValidateState(&saved)
+			if gap != 22 && gap != 52 {
+				if err == nil {
+					t.Fatalf("Accepted invalid cooldown gap %d", gap)
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			advance(t, &saved, 1)
+			if gun := saved.Units[0]; gun.ReadyAt != 8+gap || gun.Stance != "" || gun.Supply != 75 || saved.Units[1].HP != 91 {
+				t.Fatalf("Incorrect restored barrage at gap %d: %+v", gap, gun)
+			}
+		}
 	}
 }

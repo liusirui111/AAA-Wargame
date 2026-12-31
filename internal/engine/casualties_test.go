@@ -117,7 +117,7 @@ func TestCasualtiesBarrageAndReinforcement(t *testing.T) {
 	advance(t, s, 2)
 	activate(t, s, "barrage", 3)
 	advance(t, s, 8)
-	checkCasualties(t, s, 24, 0, 29, 0)
+	checkCasualties(t, s, 19, 0, 19, 0)
 
 	// 城镇守军脱战后可以补员。再次受伤时只累加本次损失。
 	m = fundsField()

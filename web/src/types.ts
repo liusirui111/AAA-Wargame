@@ -119,6 +119,8 @@ export type ArmyOrder = {
     | 'pause'
     | 'resume'
     | 'return-unit'
+    | 'preview-march'
+    | 'commit-march'
     | 'preview-waypoints'
     | 'commit-waypoints'
     | 'edit-front'
@@ -184,6 +186,7 @@ export interface State extends Scenario {
     from?: number
     unitId?: string
     calc?: string
+    impact?: { before: number; after: number; organization: number; remaining: number; friendly?: boolean }
     category?: 'combat' | 'recruit' | 'objective' | 'march-stop'
   }[] | null
 }

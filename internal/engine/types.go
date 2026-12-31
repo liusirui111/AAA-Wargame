@@ -12,6 +12,9 @@ type Cell struct {
 	TownLevel int    `json:"townLevel,omitempty"`
 }
 type Unit struct {
+	// 借道中途让路后，暂存超过新落脚格的已走分钟，仅存于权威存档。
+	TransitCredit int `json:"transitCredit,omitempty"`
+
 	Waypoints  []int `json:"waypoints,omitempty"`
 	Disruption int   `json:"disruption,omitempty"`
 	Routed     bool  `json:"routed,omitempty"`
@@ -57,14 +60,24 @@ const (
 	eventObjective = "objective"
 )
 
+// 只向受击方展示结算前后的本部数据，不记录来火方向和射手。
+type Impact struct {
+	Before       int  `json:"before"`
+	After        int  `json:"after"`
+	Organization int  `json:"organization"`
+	Remaining    int  `json:"remaining"`
+	Friendly     bool `json:"friendly,omitempty"`
+}
+
 type Event struct {
-	Audience string `json:"audience,omitempty"`
-	Category string `json:"category,omitempty"`
-	From     *int   `json:"from,omitempty"`
-	At       *int   `json:"at,omitempty"`
-	Minute   int    `json:"minute"`
-	Text     string `json:"text"`
-	Calc     string `json:"calc,omitempty"`
+	Impact   *Impact `json:"impact,omitempty"`
+	Audience string  `json:"audience,omitempty"`
+	Category string  `json:"category,omitempty"`
+	From     *int    `json:"from,omitempty"`
+	At       *int    `json:"at,omitempty"`
+	Minute   int     `json:"minute"`
+	Text     string  `json:"text"`
+	Calc     string  `json:"calc,omitempty"`
 	// 开火取己方射手，受击取己方受击部队。历史战报不按名称或现有位置补编号。
 	// 停军记录关联执行行军的己方部队，位置取停军当时所在格。
 	UnitID string `json:"unitId,omitempty"`

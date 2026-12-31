@@ -37,7 +37,7 @@ func largeArmyCommand(data []byte) bool {
 		return req.armyFields(data)
 	}
 	switch req.Action {
-	case "assign", "form", "defend", "attack", "preview-waypoints":
+	case "assign", "form", "defend", "attack", "preview-waypoints", "preview-march":
 		return req.ExpectedRoster != nil && req.rosterFields(data)
 	}
 	return false

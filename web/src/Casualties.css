@@ -42,6 +42,20 @@ button.loss-trigger:focus-visible { background: #34483a; }
 .loss-report td { color: #f2ebdb; }
 .loss-report .loss-status { color: #b1bdb3; }
 .loss-report .loss-since { color: #e1c489; }
+.loss-report .recent-loss {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+  margin-block: 8px;
+  padding: 7px 8px;
+  border-left: 2px solid #bd9c58;
+  background: #c3ad7212;
+  font-variant-numeric: tabular-nums;
+}
+.recent-loss strong { color: #e6cf9e; }
+.recent-loss span { color: #f2ebdb; }
+.recent-loss div { width: 100%; }
 @media (max-width: 440px) {
   .loss-report table { font-size: 12px; }
   .loss-report th, .loss-report td { padding: 5px 2px; }

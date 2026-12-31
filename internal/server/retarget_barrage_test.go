@@ -83,7 +83,7 @@ func TestRetargetBarrageWithinWindow(t *testing.T) {
 		t.Fatal(msg)
 	}
 	u := r.state.Units[0]
-	if u.Supply != old.Supply || u.AutoAim || u.Aim != 32 || u.Until != 15 || u.ReadyAt != 67 || !slices.Contains(r.state.Armies[0].Manual, "b") {
+	if u.Supply != old.Supply || u.AutoAim || u.Aim != 32 || u.Until != 15 || u.ReadyAt != 37 || !slices.Contains(r.state.Armies[0].Manual, "b") {
 		t.Fatalf("Wrong retarget: %+v", u)
 	}
 	if len(h.out) != 2 || len(a.out) != 1 || len(e.out) != 0 || manual == r.manualRevisions["blue"][1] || rev == r.rosters["blue"].Units["b"] {
@@ -103,19 +103,19 @@ func TestRetargetBarrageWithinWindow(t *testing.T) {
 }
 
 func TestRetargetBarrageExpired(t *testing.T) {
-	for _, minute := range []int{8, 59, 60, 61} {
+	for _, minute := range []int{8, 29, 30, 31} {
 		t.Run(fmt.Sprint(minute), func(t *testing.T) {
 			r, h, _, _ := retargetRoom(t, minute)
 			old := r.state.Units[0]
-			if minute <= 60 && (old.AutoAim || old.ReadyAt != 60) {
+			if minute <= 30 && (old.AutoAim || old.ReadyAt != 30) {
 				t.Fatal("Expected original cooldown")
 			}
-			if minute == 61 && (!old.AutoAim || old.Until != 68 || old.Aim != 4) {
+			if minute == 31 && (!old.AutoAim || old.Until != 38 || old.Aim != 4) {
 				t.Fatal("Expected another automatic shot on the same target")
 			}
 			rejectRetarget(t, r, h, retargetRequest(8, 32), "Barrage changed")
 			switch minute {
-			case 60:
+			case 30:
 				// 同一时刻只有新发出的普通炮击允许重新收取补给。
 				req := retargetRequest(8, 32)
 				req.ExpectedAutoUntil = nil
@@ -126,8 +126,8 @@ func TestRetargetBarrageExpired(t *testing.T) {
 				if r.state.Units[0].Supply != old.Supply-25 {
 					t.Fatal("Legacy barrage no longer charges the normal cost")
 				}
-			case 61:
-				if _, msg := r.command(h, retargetRequest(68, 32)); msg != "" {
+			case 31:
+				if _, msg := r.command(h, retargetRequest(38, 32)); msg != "" {
 					t.Fatal(msg)
 				}
 				if r.state.Units[0].Supply != old.Supply {

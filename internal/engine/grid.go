@@ -182,6 +182,7 @@ func (u *Unit) setPath(path []int) {
 
 // 当前一段因行军或绕路变化时，保留玩家排定的后续目的地。
 func (u *Unit) follow(path []int) {
+	u.clearChangedCredit(path)
 	if len(path) == 0 || len(u.Path) == 0 || path[0] != u.Path[0] {
 		u.RoutTurned = false
 		u.Progress = 0

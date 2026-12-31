@@ -19,13 +19,13 @@ func TestDefenseFactorIncoming(t *testing.T) {
 		aim, general, total int
 	}{
 		{"direct", true, false, 0, 2, 10},
-		{"center", false, true, 3, 2, 28},
-		{"ring", false, true, 4, 2, 13},
-		{"mixed", true, true, 3, 2, 38},
-		{"mixedRing", true, true, 4, 2, 23},
-		{"noGeneral", true, true, 3, 0, 46},
-		{"offense", true, true, 3, 1, 46},
-		{"supply", true, true, 3, 3, 46},
+		{"center", false, true, 3, 2, 9},
+		{"ring", false, true, 4, 2, 4},
+		{"mixed", true, true, 3, 2, 19},
+		{"mixedRing", true, true, 4, 2, 14},
+		{"noGeneral", true, true, 3, 0, 23},
+		{"offense", true, true, 3, 1, 23},
+		{"supply", true, true, 3, 3, 23},
 		{"minimum", false, true, 3, 2, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

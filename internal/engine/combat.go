@@ -17,6 +17,7 @@ func (s *State) contacts() []int {
 		if best >= 0 {
 			// 接敌时回到实际占领格列阵，避免未走完的路段让军标叠到对手身上。
 			u.Progress = 0
+			u.TransitCredit = 0
 			u.Fighting = true
 			if v := &s.Units[best]; vision[v.Side][u.At] {
 				v.Fighting = true
@@ -43,9 +44,9 @@ func (s *State) directShot(u, v *Unit, efficiency int) shotResult {
 	case "cavalry":
 		power = 10
 	case "artillery":
-		power = 15
+		power = 5
 		if s.distance(u.At, v.At) == 1 {
-			power = 6
+			power = 2
 		}
 	}
 	base := power
@@ -62,8 +63,8 @@ func (s *State) strike(power int, u, v *Unit) int {
 }
 
 const (
-	barrageCenterPower = 34
-	barrageRingPower   = 16
+	barrageCenterPower = 11
+	barrageRingPower   = 5
 )
 
 func (s *State) reportBarrage(u *Unit) {
@@ -287,6 +288,8 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 			at, actual := u.At, min(loss, u.HP)
 			s.addEvent(Event{Minute: s.Minute, Audience: u.Side, Category: eventCombat, UnitID: u.ID, At: &at,
 				Text: fmt.Sprintf("%s遭受火力打击，损失%d点兵力。", u.Name, actual),
+				Impact: &Impact{Before: u.HP, After: u.HP - actual, Organization: 100 - u.Disruption,
+					Remaining: max(0, 100-u.Disruption-order.fatigue), Friendly: report.friendlyBarrage},
 				Calc: report.calculation(&u, actual, order.fatigue)})
 			u.HP -= loss
 			u.Morale = max(0, u.Morale-(loss+1)/2)

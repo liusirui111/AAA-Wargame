@@ -50,7 +50,7 @@ func TestFocusFireChangesTargetWithoutMoving(t *testing.T) {
 		t.Fatal(err)
 	}
 	advance(t, &restored, 5)
-	if restored.Units[1].HP != 100 || restored.Units[2].HP != 85 {
+	if restored.Units[1].HP != 100 || restored.Units[2].HP != 95 {
 		t.Fatalf("Wrong defender lost strength: %+v", restored.Units)
 	}
 	stageOrder(t, s, "clear-focus")

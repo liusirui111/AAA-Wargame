@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import { Modal, clock, day, kinds } from './common'
 import { factionFor, sectorsFor } from './victory'
+import { appendLossSample, recentLoss, type LossWindow } from './map/replayLoss'
 import type { Side, State } from './types'
 import './Casualties.css'
 
@@ -12,7 +13,29 @@ type Props = {
   result?: boolean
 }
 
+function RecentLoss({ state, side, frames }: Props & { frames: LossWindow }) {
+  const loss = recentLoss(frames, state, side)
+  if (!loss) return <div className="recent-loss">我方近 60 战场分钟内记录不足，暂无法计算战损。</div>
+  const start = state.minute - loss.elapsed
+  const from = day(start, state.theater)
+  const to = day(state.minute, state.theater)
+  return (
+    <section className="recent-loss" aria-label="我方近期战损">
+      <strong>我方近 {loss.elapsed} 战场分钟</strong>
+      <span>损失 {loss.hp} 点 · 被歼 {loss.units} 支</span>
+      <div>
+        {from} {clock(start)} → {from !== to && to + ' '}{clock(state.minute)}
+        {loss.elapsed < 60 && ' · 仅计近 60 分钟内可核算的时段'}
+      </div>
+    </section>
+  )
+}
+
 export function Casualties({ state, side, result = false }: Props) {
+  // 战场按房间、席位与阵营重建。详情关闭时仍采样，结算副本不另记。
+  const [history, setHistory] = useState<LossWindow>([])
+  const frames = result ? history : appendLossSample(history, state, side)
+  if (frames !== history) setHistory(frames)
   const [open, setOpen] = useState(false)
   const names = factionFor(state)
   const since = state.casualtiesSince
@@ -63,6 +86,7 @@ export function Casualties({ state, side, result = false }: Props) {
           })}
         </tbody>
       </table>
+      {open && !result && <RecentLoss state={state} side={side} frames={frames} />}
       <div>兵力按实际损失点数累计，补员不冲销。被歼只计整支覆没的部队，溃退不算被歼。</div>
       {since !== undefined && (
         <div className="loss-since">旧档自 {day(since, state.theater)} {clock(since)} 载入时起统计。</div>

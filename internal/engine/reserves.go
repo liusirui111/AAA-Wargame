@@ -135,7 +135,7 @@ func (d *deployment) fastestRelief(units []*Unit, at int, minimum map[string]int
 			}
 			minimum[u.Kind] = step
 		}
-		paid := d.marchLeg(u, d.known).paid(u.Progress)
+		paid := d.marchLeg(u, d.known).paid(u.Progress) + u.TransitCredit
 		order = append(order, candidate{i, d.distance(u.At, at)*minimum[u.Kind] - paid})
 	}
 	slices.SortFunc(order, func(a, b candidate) int {

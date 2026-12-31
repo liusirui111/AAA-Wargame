@@ -20,6 +20,7 @@ import {
 import type { Room, Side, State, Unit, Kind } from './types'
 import { appliedVersion, type SendCommand, type Receipt, type Tactic, type ExpectedBarrage } from './session'
 import { clock, day, coords, grounds, kinds, Modal } from './common'
+import { supplyObstacle } from './map/supplyObstacle'
 import { estimateSupply } from './map/operations'
 import './supply-status.css'
 import './march-stops.css'
@@ -28,6 +29,7 @@ import { barrageRisk } from './map/barrageRisk'
 import { playCue } from './sound'
 import { marchEstimate, marchLanding } from './march'
 import { inspectPassage } from './passThrough'
+import { distantPassage } from './map/distantPassage'
 import { status } from './map/unitStatus'
 import { recentMarchStop } from './map/marchHistory'
 
@@ -44,13 +46,13 @@ const labels = {
   cancel: '解除姿态',
   move: '行军',
 }
-const retargetHint = '手动改瞄将重新校射 8 分钟，不重复消耗补给。冷却从改瞄起重计 60 分钟。注意避开友军。'
+const retargetHint = '手动改瞄将重新校射 8 分钟，不重复消耗补给。冷却从改瞄起重计 30 分钟。注意避开友军。'
 const tacticCost = { infantry: 0, cavalry: 15, artillery: 25 }
 const artilleryRange = '直射 1–3 格，区域炮击 2–4 格'
 const explain = {
   infantry: '原地构筑 30 分钟，完成后减少所受伤害。移动会放弃工事。',
   cavalry: '原地侦察 45 分钟，视野扩大 2 格。消耗 15 补给，90 分钟后可再用。',
-  artillery: artilleryRange + '，8 分钟落弹，耗 25 补给，冷却 60 分钟。',
+  artillery: artilleryRange + '，8 分钟落弹，耗 25 补给，冷却 30 分钟。',
 }
 export { status }
 export function distance(a: number, b: number, width: number) {
@@ -154,7 +156,10 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
       playCue('select')
     }
   }
-  const friendlyEnd = '友军格不能停驻，请点相邻友军跨越或选后方空格'
+  const friendlyEnd = '友军格不能停驻，请重新点选友军借道'
+  function passageTo(unit: Unit, at: number): ReturnType<typeof inspectPassage> | ReturnType<typeof distantPassage> {
+    return distance(unit.at, at, s.width) > 1 ? distantPassage(s, unit, at) : inspectPassage(s, unit, at)
+  }
   function command(action: Tactic | 'move' | ExpectedBarrage, at = -1) {
     if (!sel || !own || s.winner || routed()) return
     if ((sel.regroupUntil ?? 0) > s.minute && action !== 'withdraw' && action !== 'appoint') {
@@ -162,11 +167,11 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
       return
     }
     if ((action === 'move' || action === 'waypoint') && s.units.some(u => u.side === side && u.at === at && u.id !== sel.id)) {
-      if (action === 'waypoint' || distance(sel.at, at, s.width) !== 1) {
-        notify(action === 'waypoint' ? '追加途经点请选友军后方空格' : friendlyEnd)
+      if (action === 'waypoint') {
+        notify('追加途经点请选友军后方空格')
         return
       }
-      const passage = inspectPassage(s, sel, at)
+      const passage = passageTo(sel, at)
       if (sel.fighting) {
         notify('交战中，请使用撤离指令')
         return
@@ -174,6 +179,10 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
       if (typeof passage === 'string') {
         notify(passage)
         return
+      }
+      if ('command' in passage) {
+        at = passage.command
+        notify('借道预计落脚 ' + coords(passage.at, s.width))
       }
       action = 'pass-through'
     }
@@ -281,8 +290,9 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
   const range = target !== null && sel ? distance(sel.at, target, s.width) : 0
   const occupied = target !== null ? s.units.find((u) => u.at === target) : null
   const crossing = !!aimed?.crossing
-  const passage = crossing && sel && target !== null ? inspectPassage(s, sel, target) : null
-  const exit = typeof passage === 'string' ? null : passage
+  const passage = useMemo(() => crossing && sel && target !== null ? passageTo(sel, target) : null,
+    [s, crossing, sel, target])
+  const exit: { at: number; count: number; path?: number[] } | null = typeof passage === 'string' ? null : passage
   let invalid = ''
   if (target !== null && mode) {
     if (mode === 'barrage') {
@@ -292,8 +302,7 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
     else if (mode === 'withdraw' && (range !== 1 || occupied)) invalid = '请选择相邻的空格撤离'
     else if (mode === 'move' && sel?.fighting) invalid = '交战中，请使用撤离指令'
     else if (crossing) {
-      if (range !== 1) invalid = friendlyEnd
-      else if (typeof passage === 'string') invalid = passage
+      if (typeof passage === 'string') invalid = passage
     } else if (occupied?.side === side) invalid = occupied.id === sel?.id ? '请选择其他格作为终点' : friendlyEnd
   }
   // 每次左键选点、换兵、移格和重连都换令牌，旧回包在新帧渲染时立即失效。
@@ -312,7 +321,9 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
       })
     })
   }, [token, previewMarch, marchId, from, target, s.cells.length])
-  const march = estimate?.token === token ? estimate : undefined
+  const march = exit?.path && !invalid
+    ? { path: exit.path, text: '借道 ' + exit.path.length + ' 格' }
+    : estimate?.token === token ? estimate : undefined
   const risk = mode === 'barrage' && own && target !== null && !invalid
     ? barrageRisk(s, side, target) : null
   const [review, setReview] = useState<{ aim: typeof aimed; key: string } | null>(null)
@@ -386,6 +397,8 @@ function SupplyStatus({ unit, roomCode, side, troops, select, state, focus }: {
   }
   // 估算路线从己方据点开始。断供时不猜测断点，也不沿用上一帧的来源。
   const source = open && !unit.cutOff ? estimateSupply(state, unit).route[0] : undefined
+  const obstacle = useMemo(() => open ? supplyObstacle(state, side, unit) : null, [open, state, side, unit])
+  const obstacleAt = obstacle?.at
   const label = unit.cutOff ? '断供' : '补给畅通'
   return (
     <>
@@ -407,6 +420,17 @@ function SupplyStatus({ unit, roomCode, side, troops, select, state, focus }: {
             <p>{unit.cutOff
               ? '每 5 分钟额外消耗 1 点补给。休整时补给和士气停止恢复，组织每轮只恢复 2 点。'
               : '已接通己方据点。休整时每 5 分钟恢复 2 点补给和士气，在己方据点各恢复 4 点。正常休整每轮恢复 6 点组织。'}</p>
+            {obstacleAt !== undefined ? (
+              <div className="supply-source" key={obstacleAt}>
+                <span>{obstacle?.text} · {state.cells[obstacleAt].name || grounds[state.cells[obstacleAt].terrain]}（{coords(obstacleAt, state.width)}）
+                  <small>已知障碍阻断所有通路。仅标出其中一处，清除后仍可能断供。</small>
+                </span>
+                <button type="button" onClick={() => {
+                  setOpen(false)
+                  focus(obstacleAt)
+                }}>定位障碍</button>
+              </div>
+            ) : obstacle && <p>{obstacle.text}</p>}
             {source !== undefined && (
               <div className="supply-source">
                 <span>估算补给源 · {state.cells[source].name || grounds[state.cells[source].terrain]}（{coords(source, state.width)}）
@@ -477,30 +501,31 @@ function MarchStops({ s, stops, arrival, estimate, focus }: {
 }
 
 export function CommandStrip({
+  firstMove,
+  compactTip,
   orders: o,
   room,
   side,
   receipt,
   focus,
   isHost,
-  changeSpeed,
   fold,
   showReplay,
 }: {
+  firstMove: boolean
+  compactTip: boolean
   orders: Orders
   room: Room
   side: Side
   receipt: Receipt | null
   focus: (at: number) => void
   isHost: boolean
-  changeSpeed: (n: number) => void
   fold?: () => void
   showReplay: () => void
 }) {
   const { state: s, speed } = room
   const { sel: u, target, mode } = o
   // 确认后推进按钮会出现在原位，只拦截同一部队同位置的快速连点。
-  const confirmed = useRef<{ id: string; time: number; x: number; y: number } | null>(null)
   const stopPress = useOrderPress(o.stopSource, o.stop)
   const specialPress = useOrderPress(o.stopSource, o.special)
   const troops = s.units.filter((v) => v.side === side)
@@ -553,11 +578,11 @@ export function CommandStrip({
             ? '点敌军看估计兵力。炮兵' + artilleryRange + '。'
             : '深色区域在观察范围外。派骑兵前出，再点「展开侦察」获取敌情。'
     return (
-      <section className="brief-dock">
+      <section className="brief-dock" data-opening={firstMove ? compactTip ? 'compact' : 'full' : undefined}>
         <Portrait kind={pick.kind} />
         <div>
           <h3>{headline}</h3>
-          <p>{text}</p>
+          <p>{firstMove ? '点己方军标，再点空地确认行军' : text}</p>
         </div>
         {open && (
           <button className="pin-goal" onClick={() => focus(open.at)}>
@@ -630,9 +655,10 @@ export function CommandStrip({
     obstacle = u.progress === 1 ? '友军占满，等待落脚，目标仍保留'
       : readout || planPaused ? '本段友军占满' : '友军占满，仍可能接近'
   } else if (!canBorrow && known.some(v => v.at === exit)) obstacle = '下一格被占，暂不估时'
+  const halt = '主动开火时停步，本段进度清零，路线保留'
   const caution = readout ? '主动开火时暂停行军'
     : planPaused ? '集团军计划已暂停'
-    : u.fighting ? '交战中，暂不估时'
+    : u.fighting ? '仅受击不强制停步，暂不估时'
     : exit !== undefined && s.visible?.[exit] === false ? '落脚格在视野外，暂不估时'
     : ''
   const legHint = [obstacle, caution].filter(Boolean).join(' · ')
@@ -642,7 +668,7 @@ export function CommandStrip({
   const tail = u.waypoints?.length ?? 0
   const pausedMarch = speed === 0 && end !== undefined && !s.winner && !legHint && !occupied
   const marchLabel = pausedMarch
-    ? isHost ? '已接令 · 按空格或点「开始推进」' : '已接令 · 等待房主推进'
+    ? isHost ? '已接令 · 点「恢复」或按空格' : '已接令 · 等待房主推进'
     : speed && !legHint ? '行军中' : '已接令'
   const touch = window.matchMedia('(pointer: coarse)').matches
   const msg = mode
@@ -653,13 +679,13 @@ export function CommandStrip({
           ? u.autoAim
             ? retargetHint
             : explain.artillery
-          : touch ? '点目标再确认行军 · 点相邻友军预览跨越'
-            : '左键相邻友军预览跨越，右键直接跨越'
+          : touch ? '点目标再确认行军 · 点友军预览借道'
+            : '左键友军预览借道，右键直接借道'
       : o.invalid ||
         (o.exit
-          ? '跨越 ' + o.exit.count + ' 支友军 · 落脚 ' + place(s, o.exit.at) +
+          ? (o.exit.path ? '借道 ' + o.exit.path.length + ' 格' : '跨越 ' + o.exit.count + ' 支友军') + ' · 落脚 ' + place(s, o.exit.at) +
             (s.cells[o.exit.at].name ? ' ' + coords(o.exit.at, s.width) : '') +
-            ' · ' + passageCost(o.exit.count, u.supply) +
+            (o.exit.path ? '' : ' · ' + passageCost(o.exit.count, u.supply)) +
             (s.visible?.[o.exit.at] === false ? ' · 视野外，按已知敌情预计' : '')
           : place(s, target) + ' · ' + (o.march?.text ?? (o.range + ' 格')) + (s.visible?.[target] === false ? ' · 视野外' : '') +
             (mode === 'withdraw' ? ' · 途中仍会受击' : '') +
@@ -685,7 +711,7 @@ export function CommandStrip({
                   '战术与组织效率 ' + readout.power + '%（未计兵力）',
                 ]
                   .filter(Boolean)
-                  .join(' · ') + fireHold
+                  .join(' · ') + (end !== undefined ? ' · ' + halt : '') + fireHold
               : u.fighting && end === undefined
                 ? '正在交战，若要移动请先选择撤离'
                 : end !== undefined
@@ -827,9 +853,8 @@ export function CommandStrip({
               )}
               <button key="cancel" onClick={o.reset}>取消</button>
               {target !== null && !o.reviewed && (
-                <button className="confirm-action" disabled={!!o.invalid} onClick={e => {
-                  confirmed.current = e.detail ? { id: u.id, time: e.timeStamp, x: e.clientX, y: e.clientY } : null
-                  o.confirm()
+                <button key={o.exit?.at} className="confirm-action" disabled={!!o.invalid} onClick={e => {
+                  if (e.detail <= 1) o.confirm()
                 }}>
                   <Check size={13} />
                   确认{o.crossing ? '跨越' : labels[mode]}
@@ -840,22 +865,12 @@ export function CommandStrip({
             <button title="撤回最后一个途经点 · Ctrl + Z" onClick={() => o.command('undo-waypoint')}>
               撤回末站
             </button>
-          ) : !speed && isHost && (u.path?.length || u.stance) ? (
-            <button className="start-advance" onClick={e => {
-              const last = confirmed.current
-              if (e.detail && last?.id === u.id && e.timeStamp - last.time < 250 &&
-                Math.hypot(e.clientX - last.x, e.clientY - last.y) <= 10) return
-              confirmed.current = null
-              changeSpeed(1)
-            }}>
-              推进时间 <ChevronRight size={14} />
-            </button>
           ) : null}
         </div>
         {stop && (
           <small className="march-history">
             <time>停军历史 · {day(stop.minute, s.theater).slice(5)} {clock(stop.minute)}</time>
-            {stop.text}
+            {stop.text}{!armyPlan && end === undefined && ' 继续前往原目标需重新下令。'}
           </small>
         )}
       </div>

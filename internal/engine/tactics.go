@@ -62,6 +62,9 @@ func (s *State) Tactic(side, unitID, action string, target int) error {
 		return errors.New("Unit regrouping")
 	}
 	if action == "pass-through" {
+		if target >= passageStride {
+			return s.distantPassage(u, target)
+		}
 		return s.passThrough(u, target)
 	}
 	if action == "waypoint" || action == "undo-waypoint" {

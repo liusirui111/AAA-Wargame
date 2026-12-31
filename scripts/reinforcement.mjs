@@ -79,14 +79,15 @@ async function frozen(battle, final, id, winner, surrendered) {
 
 async function retreat() {
   setStage('Concentrated fire and retreat to town zero')
-  const map = board(8, 3)
+  const map = board(12, 3)
   map.cells[0] = town('blue')
-  map.cells[at(1, 7)] = town('blue')
-  map.cells[at(10, 6)] = town('red', 2)
+  map.cells[at(1, 11)] = town('blue')
+  map.cells[at(10, 10)] = town('red', 2)
   const start = at(3, 0)
-  map.units.push(unit('horse', 'blue', 'cavalry', start), unit('field', 'blue', 'infantry', at(3, 5)),
-    unit('observer', 'red', 'cavalry', at(4, 2)), unit('fieldgun', 'red', 'artillery', at(7, 5)))
-  const guns = [at(7, 0), at(6, 1), at(6, 2), at(5, 3)]
+  map.units.push(unit('horse', 'blue', 'cavalry', start), unit('field', 'blue', 'infantry', at(3, 9)),
+    unit('observer', 'red', 'cavalry', at(4, 2)), unit('fieldgun', 'red', 'artillery', at(7, 9)))
+  // 七门炮均距骑兵四格，首轮集中火力触发溃退，野外对照组另置南侧。
+  const guns = [at(7, 0), at(6, 1), at(6, 2), at(5, 3), at(3, 4), at(4, 4), at(5, 4)]
   guns.forEach((pos, i) => map.units.push(unit('gun' + i, 'red', 'artillery', pos)))
   const battle = await openBattle(map)
   const { blue, red, opening, enemy } = battle
@@ -94,8 +95,10 @@ async function retreat() {
   funds(enemy, 'red', 100)
   const healthy = troop(opening, 'horse')
   check(healthy.hp === 100 && !healthy.disruption && !healthy.routed, 'Invalid starting strength')
+  // 禁止冷却结束后自动补射，单独核验撤退和重整期间的兵力。
+  await red.command({ type: 'army', action: 'fire-off', armyId: 0, unitIds: guns.map((_, i) => 'gun' + i) })
   for (const i of guns.keys()) await red.command(barrage('gun' + i, start))
-  await red.command(barrage('fieldgun', at(3, 5)))
+  await red.command(barrage('fieldgun', at(3, 9)))
   const hit = await advance(battle, r => r.state.minute >= 8)
   const routed = troop(hit.room, 'horse')
   check(hit.room.state.minute === 8 && routed.at === start && routed.hp > 0 && routed.hp < 100 &&
@@ -200,10 +203,16 @@ async function economy() {
     const y = 2 + 3 * i
     map.cells[at(2, y)] = town('blue')
     map.units.push(unit('blue' + i, 'blue', 'artillery', at(2, y)), unit('red' + i, 'red', 'artillery', at(6, y)))
+    // 同距增设两门炮，使城镇减伤后仍有足够缺额验收军费耗尽和并发补员。
+    for (const dy of [-1, 1]) map.units.push(unit('aux' + i + '_' + (dy + 1), 'red', 'artillery', at(5 + y % 2, y + dy)))
   }
   const battle = await openBattle(map, { teammate: true })
   const { blue, ally, red } = battle
-  for (let i = 0; i < 10; i++) await red.command(barrage('red' + i, at(2, 2 + i * 3)))
+  for (let i = 0; i < 10; i++) {
+    // 暂停状态分两批下令，给每秒恢复十条的连接限额留出时间。
+    if (i === 5) await sleep(1000)
+    for (const id of ['red' + i, 'aux' + i + '_0', 'aux' + i + '_2']) await red.command(barrage(id, at(2, 2 + i * 3)))
+  }
   let { room } = await advance(battle, r => r.state.minute >= 8)
   funds(room, 'blue', 100)
   const deficit = 100 - troop(room, 'blue0').hp

@@ -231,8 +231,7 @@
   white-space: nowrap;
   gap: 4px;
 }
-.action-readback .confirm-action,
-.action-readback .start-advance {
+.action-readback .confirm-action {
   color: var(--gold-hi);
   background: #e5c98016;
   border: 1px solid #dac38766;

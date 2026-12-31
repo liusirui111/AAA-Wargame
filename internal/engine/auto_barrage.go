@@ -5,7 +5,7 @@ import "slices"
 const (
 	barrageCost     = 25
 	barrageDelay    = 8
-	barrageCooldown = 60
+	barrageCooldown = 30
 )
 
 func (u *Unit) setAutoBarrage(enabled bool) {

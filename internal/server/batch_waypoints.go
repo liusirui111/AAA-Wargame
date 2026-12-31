@@ -10,7 +10,9 @@ import (
 
 type pendingWaypoints struct {
 	id       uint64
-	plan     *engine.WaypointPreview
+	action   string
+	stops    []engine.WaypointStop
+	commit   func(*engine.State, string) error
 	versions []manualRevision
 }
 
@@ -26,9 +28,9 @@ func (req command) validWaypointFields(data []byte) bool {
 		return false
 	}
 	switch req.Action {
-	case "preview-waypoints":
+	case "preview-waypoints", "preview-march":
 		return req.Target != nil && validCommandFields(data, "type", "action", "armyId", "unitIds", "target", "requestId", "expectedRoster")
-	case "commit-waypoints":
+	case "commit-waypoints", "commit-march":
 		return req.PreviewID > 0 && req.PreviewID <= 1<<53-1 && validCommandFields(data, "type", "action", "armyId", "previewId", "requestId")
 	}
 	return false
@@ -42,20 +44,35 @@ func (r *room) previewWaypoints(c *client, side string, req command) string {
 			return msg
 		}
 	}
-	plan, err := r.state.PreviewWaypoints(side, req.UnitIDs, *req.Target)
-	if err != nil {
-		return err.Error()
+	pending := &pendingWaypoints{}
+	if req.Action == "preview-march" {
+		plan, err := r.state.PreviewGroupMarch(side, req.UnitIDs, *req.Target)
+		if err != nil {
+			return err.Error()
+		}
+		pending.action = "commit-march"
+		pending.stops = plan.Stops()
+		pending.commit = func(s *engine.State, side string) error { return s.CommitGroupMarch(side, plan) }
+	} else {
+		plan, err := r.state.PreviewWaypoints(side, req.UnitIDs, *req.Target)
+		if err != nil {
+			return err.Error()
+		}
+		pending.action = "commit-waypoints"
+		pending.stops = plan.Stops()
+		pending.commit = func(s *engine.State, side string) error { return s.CommitWaypoints(side, plan) }
 	}
 	var raw [8]byte
 	rand.Read(raw[:])
 	id := 1 + (binary.LittleEndian.Uint64(raw[:]) >> 12)
 	// 引擎按编号排序，版本也按实际落点顺序保存。同目标重发即使路径相同也应重新确认。
-	stops := plan.Stops()
+	stops := pending.stops
 	versions := make([]manualRevision, len(stops))
 	for i, stop := range stops {
 		versions[i] = r.rosters[side].Units[stop.UnitID]
 	}
-	c.waypoints = &pendingWaypoints{id: id, plan: plan, versions: versions}
+	pending.id, pending.versions = id, versions
+	c.waypoints = pending
 	data, _ := json.Marshal(struct {
 		Type      string                `json:"type"`
 		RequestID requestID             `json:"requestId"`
@@ -66,20 +83,20 @@ func (r *room) previewWaypoints(c *client, side string, req command) string {
 	return ""
 }
 
-func (r *room) commitWaypoints(c *client, side string, id uint64) string {
+func (r *room) commitWaypoints(c *client, side string, req command) string {
 	pending := c.waypoints
-	if pending == nil || pending.id != id {
+	if pending == nil || pending.id != req.PreviewID || pending.action != req.Action {
 		return "Preview changed"
 	}
 	// 匹配的编号只消费一次；过期编号不会冲掉更新的预览。
 	c.waypoints = nil
-	stops := pending.plan.Stops()
+	stops := pending.stops
 	for i, stop := range stops {
 		if r.rosters[side].Units[stop.UnitID] != pending.versions[i] {
 			return "Preview changed"
 		}
 	}
-	if err := r.state.CommitWaypoints(side, pending.plan); err != nil {
+	if err := pending.commit(r.state, side); err != nil {
 		return err.Error()
 	}
 	for _, stop := range stops {

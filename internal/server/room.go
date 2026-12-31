@@ -217,7 +217,7 @@ func (r *room) command(c *client, req command) (bool, string) {
 		}
 		r.speed = *req.Speed
 	case "order", "tactic", "army":
-		if req.Action == "preview-waypoints" {
+		if req.Action == "preview-waypoints" || req.Action == "preview-march" {
 			return false, r.previewWaypoints(c, p.Side, req)
 		}
 		// 单兵和续站会原地撤销旧版本。先在锁内复制本方版本，成功广播后只回传本次变化。
@@ -226,8 +226,8 @@ func (r *room) command(c *client, req command) (bool, string) {
 			before = maps.Clone(r.rosters[p.Side].Units)
 		}
 		var msg string
-		if req.Action == "commit-waypoints" {
-			msg = r.commitWaypoints(c, p.Side, req.PreviewID)
+		if req.Action == "commit-waypoints" || req.Action == "commit-march" {
+			msg = r.commitWaypoints(c, p.Side, req)
 		} else {
 			msg = r.issue(p.Side, req)
 		}

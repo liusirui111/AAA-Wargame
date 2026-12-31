@@ -287,7 +287,7 @@ export function useFormation(
       cmd = { ...cmd, expectedArmy: !later && expectedArmy && revision !== undefined
         ? { ...expectedArmy, manualRevision: revision } : expectedArmy }
     }
-    if (roster && cmd.unitIds && !active && (cmd.action === 'preview-waypoints' ||
+    if (roster && cmd.unitIds && !active && (cmd.action === 'preview-waypoints' || cmd.action === 'preview-march' ||
         cmd.action === 'form' || cmd.action === 'attack' || cmd.action === 'defend')) {
       if (outdated(cmd.unitIds) || batch.length && ids.length !== batch.length)
         return notify('所选部队或命令已变化，请重新选兵')
@@ -295,7 +295,7 @@ export function useFormation(
       cmd = { ...cmd, expectedRoster: { units: cmd.unitIds.map(id => roster.units[id]) } }
     }
     pending.current = cmd
-    if (cmd.action === 'commit-waypoints' && receipt?.preview && receipt.preview.previewId === cmd.previewId) {
+    if ((cmd.action === 'commit-waypoints' || cmd.action === 'commit-march') && receipt?.preview && receipt.preview.previewId === cmd.previewId) {
       // 只接续本次预览实际参与的成员。重新框选同一批编号也属于新选区。
       const members = receipt.preview.stops.map(stop => stop.unitId)
       send(cmd, changes => setSelection(current => {
@@ -431,6 +431,10 @@ export function useFormation(
     if (receipt.status === 'rejected') return
     const cmd = receipt.order
     // 批量续站沿用临时选择，零号不代表集团军。
+    if (cmd.action === 'preview-march' || cmd.action === 'commit-march') {
+      if (cmd.action === 'commit-march') notify('已下达分散行军令')
+      return
+    }
     if (cmd.action === 'preview-waypoints' || cmd.action === 'commit-waypoints') {
       if (cmd.action === 'commit-waypoints') notify('已为本批部队各追加一站')
       return

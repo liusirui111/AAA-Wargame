@@ -128,7 +128,7 @@ func TestArtilleryRangeAndAdvanceUnderFire(t *testing.T) {
 	disableAutoBarrages(t, s)
 	issue(t, s, 1, 2)
 	advance(t, s, 5)
-	if u := s.Units[1]; u.HP != 85 || u.Fighting || u.Morale != 92 || u.Supply != 100 || u.Progress == 0 {
+	if u := s.Units[1]; u.HP != 95 || u.Fighting || u.Morale != 97 || u.Supply != 100 || u.Progress == 0 {
 		t.Fatalf("Unexpected bombardment result: %+v", u)
 	}
 	if u := s.Units[0]; u.HP != 100 || u.Supply != 97 {
@@ -290,14 +290,14 @@ func TestArtillerySelectsOneTarget(t *testing.T) {
 	s := New(m)
 	disableAutoBarrages(t, s)
 	advance(t, s, 5)
-	if s.Units[2].HP != 75 || s.Units[1].HP != 100 {
+	if s.Units[2].HP != 85 || s.Units[1].HP != 100 {
 		t.Fatal("Expected one shot at the weaker equidistant target")
 	}
 	m.Units[1].At = 1
 	s = New(m)
 	disableAutoBarrages(t, s)
 	advance(t, s, 5)
-	if s.Units[1].HP != 94 || s.Units[2].HP != 90 {
+	if s.Units[1].HP != 98 || s.Units[2].HP != 90 {
 		t.Fatal("Artillery should prioritize an adjacent opponent at reduced power")
 	}
 }

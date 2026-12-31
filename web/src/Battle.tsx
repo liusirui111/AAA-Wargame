@@ -294,6 +294,12 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
   const hq = useMission(state, f, tab === 'hq', focus, notify)
   const inAction = !!(orders.mode || f.drawing || f.box || hq.draft)
   const dockVisible = panels.orders || inAction
+  // 本席第一次选中己方单兵或编组后，取消选择也不再重复开局引导。
+  const [pickedTroops, setPickedTroops] = useState(false)
+  const hasTroops = f.ids.length > 0
+  useEffect(() => {
+    if (hasTroops) setPickedTroops(true)
+  }, [hasTroops])
   const distressed = army.filter(u => u.cutOff || u.routed)
   const danger = distressed.length
   function inspectDistress() {
@@ -307,6 +313,8 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
   const ping = useTeamPing(signal, !!(winner || inAction || picking || modal || replay), focus)
   const townThreat = useTownThreat(state, side, !!(alert || inAction || picking || ping.active || modal || replay))
   const mapPicking = picking || ping.active
+  const firstMove = layout.openingTips && minute === 0 && !pickedTroops && !sel && !inAction &&
+    !mapPicking && !winner && army.length > 0 && goals.some(goal => goal.owner !== side)
   const marchPath = mapPicking || replay || winner ? undefined : orders.march?.path
   const strategyBlocked = !!(hq.draft || f.drawing || mapPicking)
   const recruit = (at: number, kind: Kind = 'infantry') =>
@@ -393,6 +401,7 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
   }
   const sectorUnits = army.filter((u) => !sector || sectorOf(u.at) === sector)
   const visibleArmy = unitList(sectorUnits, kindFilter, condition, rank, f.owner, state, side)
+  const readyTroops = visibleArmy.filter(u => independentIdle(u, !!f.owner(u.id)))
   const choose = (unit: Unit) => {
     f.selectSingle(unit)
     setTab('army')
@@ -813,18 +822,19 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
               close={() => setTown(null)} />
           )}
           {!winner && panels.armies && <FormationBar f={f} sector={sector} />}
-          {(winner || (dockVisible && (f.engaged || sel || panels.tips))) && (!winner && f.engaged ? (
+          {(winner || (dockVisible && (f.engaged || sel || panels.tips || firstMove))) && (!winner && f.engaged ? (
             <FormationDock f={f} state={state} planning={!!hq.draft}
               detailsOpen={panels.details} onDetailsOpenChange={(open: boolean) => change('details', open)} />
           ) : (
             <CommandStrip
+              firstMove={firstMove}
+              compactTip={!panels.tips}
               orders={orders}
               room={room}
               side={side}
               receipt={receipt}
               focus={focus}
               isHost={isHost}
-              changeSpeed={changeSpeed}
               fold={!inAction ? () => change('orders', false) : undefined}
               showReplay={showReplay}
             />
@@ -974,6 +984,10 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
               >
                 选未编组
               </button>
+              {readyTroops.length > 0 && <button title="只选列表中未编组、未接令的待命部队"
+                onClick={() => f.select(readyTroops.map(u => u.id))}>
+                选待命 {readyTroops.length}
+              </button>}
             </div>
           )}
           {reportSubject && <button type="button" className="report-unit" aria-pressed={scoped}

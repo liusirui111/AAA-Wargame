@@ -14,7 +14,7 @@ func TestBarrageCalcVisible(t *testing.T) {
 		at, loss int
 		fort     bool
 	}{
-		{4, 30, false}, {4, 15, true}, {5, 17, false}, {6, 0, false},
+		{4, 9, false}, {4, 4, true}, {5, 5, false}, {6, 0, false},
 	} {
 		m := batteryField()
 		m.Cells[4].Terrain = "hill"
@@ -30,12 +30,12 @@ func TestBarrageCalcVisible(t *testing.T) {
 		}
 		activate(t, s, "barrage", 4)
 		advance(t, s, 8)
-		// 中心按 34 × 175/200 × 80% × 110% × 115% 取整，工事与防御将领另乘 60% 和 85%。
+		// 中心按 11 × 175/200 × 80% × 110% × 115% 取整，工事与防御将领另乘 60% 和 85%。
 		if got := 100 - s.Units[1].HP; got != tc.loss {
 			t.Fatalf("Unexpected loss for %+v: %d", tc, got)
 		}
-		e := combatDetail(t, s, "blue", 38, 4, true, "中心基础 34", "邻格基础 16", "补给 ×175/200",
-			"经验加成 +10%", "将领 ×115%", "中心地形 ×80%", "中心原始火力 30")
+		e := combatDetail(t, s, "blue", 38, 4, true, "中心基础 11", "邻格基础 5", "补给 ×175/200",
+			"经验加成 +10%", "将领 ×115%", "中心地形 ×80%", "中心原始火力 9")
 		if e.Text != "蓝军完成区域炮击。" || !strings.HasPrefix(e.Calc, "区域炮击") || *e.From != 0 {
 			t.Fatalf("Unexpected barrage event: %+v", e)
 		}
@@ -95,11 +95,11 @@ func TestBarrageCalcImpactVision(t *testing.T) {
 				}
 				return
 			}
-			if completed != 1 || s.Units[1].HP != 71 {
+			if completed != 1 || s.Units[1].HP != 91 {
 				t.Fatal("Expected a single resolved barrage")
 			}
 			if tc.after == 1 {
-				e := combatDetail(t, s, "blue", 8, 4, true, "中心原始火力 29")
+				e := combatDetail(t, s, "blue", 8, 4, true, "中心原始火力 9")
 				if *e.From != 0 || !strings.HasPrefix(e.Calc, "区域炮击") {
 					t.Fatalf("Missing visible gun position or calculation: %+v", e)
 				}

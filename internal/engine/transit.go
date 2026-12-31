@@ -104,8 +104,18 @@ func (s *State) redirect(u *Unit, path []int) {
 	}
 	occupied := s.occupancy()
 	old := s.marchLeg(u, occupied)
+	// 延长原路线时保留已经走过的部分，转弯后的新路段从零开始。
+	credit := 0
+	if u.TransitCredit > 0 {
+		common := 0
+		for common < min(len(u.Path), len(path)) && u.Path[common] == path[common] {
+			common++
+		}
+		credit = min(u.TransitCredit, max(0, s.marchTime(u, path[:common])-old.minutes))
+	}
 	u.follow(path)
 	s.rebaseMarch(u, old, occupied)
+	u.TransitCredit = credit
 }
 
 // 改令只沿用公共路段的时间。出口被占时不得按原百分比凭空多走数格。
@@ -147,7 +157,9 @@ func (s *State) reconcileMarch(clocks []marchClock) {
 				}
 			}
 		}
-		s.rebaseMarch(u, c.leg, occupied)
+		if !s.keepTransitCredit(u, c.leg, occupied) {
+			s.rebaseMarch(u, c.leg, occupied)
+		}
 	}
 }
 

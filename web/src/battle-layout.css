@@ -329,3 +329,63 @@
     border-radius: 2px;
   }
 }
+
+/* 开局提示占用原简报栏，不覆盖地图或接管点击。 */
+.battle .brief-dock[data-opening] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px 10px;
+  min-height: 0;
+  padding: 5px 8px;
+}
+.battle .brief-dock[data-opening="compact"] > button { display: none; }
+.battle .brief-dock[data-opening] > div:not(.portrait) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 14px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.battle .brief-dock[data-opening] :is(h3, p) {
+  font-size: 13px;
+  line-height: 1.35;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .battle .brief-dock[data-opening="full"] > div:not(.portrait) { flex-basis: 100%; }
+}
+
+@media (max-width: 690px) and (max-height: 520px) and (orientation: landscape) {
+  /* 试算分两行，给取消键留出独立点击区，避免越界触发行军。 */
+  .battle .command-dock .readout-name { gap: 2px; }
+  .battle .command-dock .readout-name h3 { font-size: 12px; }
+  .battle .command-dock .readout-name :is(.supply-status button, .recruit-check, .fold-orders) {
+    font-size: 11px;
+    padding-inline: 0;
+  }
+  .battle .command-dock .readout-name .recruit-check {
+    width: 2em;
+    white-space: normal;
+    line-height: 1;
+    padding-block: 0;
+  }
+  .battle .command-dock .deselect { flex: none; width: 23px; height: 23px; justify-content: center; align-items: center; }
+  /* 矮地图工具横向滚动，避免第二排盖住开局军标。 */
+  @container preview-map (max-height: 240px) {
+    .battle .map-control-rail:not(:has(.preview-legend)) {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+  }
+}
+
+@media (min-width: 320px) and (max-width: 360px) and (orientation: portrait) {
+  /* 合并军名与操作行，让补员入口完整留在军令键上方。 */
+  .battle .command-dock .readout:has(.reinforcement) { row-gap: 1px; }
+  .battle .command-dock .readout:has(.reinforcement) .readout-name h3 { flex-basis: 0; }
+  .battle.weighted-battle .command-field .command-dock:has(.reinforcement) { padding-block: 1px; }
+}

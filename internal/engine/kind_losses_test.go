@@ -90,7 +90,7 @@ func TestKindLossFriendlyFireAndReinforce(t *testing.T) {
 	activate(t, s, "barrage", 3)
 	advance(t, s, 8)
 	want := newSectorLosses()
-	want.Blue[1].HP, want.Red[0].HP = 24, 29
+	want.Blue[1].HP, want.Red[0].HP = 19, 19
 	if s.KindLosses != want {
 		t.Fatalf("Friendly fire mismatch: %+v", s.KindLosses)
 	}

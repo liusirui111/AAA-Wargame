@@ -203,16 +203,20 @@ func TestAIBridgeResponse(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New(DefaultScenario())
 			disableAutoBarrages(t, s)
-			counterMinute := 50
-			if tc.name == "north" {
-				counterMinute = 60
-				for _, town := range []int{111, 100} {
-					if err := s.Recruit("red", town); err != nil {
+			// 炮火减弱后，原来南岸第 50 分钟、北岸第 60 分钟的反攻窗口仍在交战。
+			// 两岸都调入预备队并任命炮、骑、步指挥官，再等桥头火力解除。
+			if tc.name != "unsupported" {
+				towns, leaders := []int{111, 100}, []string{"r6", "r4", "r2"}
+				if tc.player == "blue" {
+					towns, leaders = []int{172, 202}, []string{"b6", "b5", "b2"}
+				}
+				for _, town := range towns {
+					if err := s.Recruit(tc.player, town); err != nil {
 						t.Fatal(err)
 					}
 				}
-				for i, id := range []string{"r6", "r4", "r2"} {
-					if err := s.Appoint("red", id, i+1); err != nil {
+				for i, id := range leaders {
+					if err := s.Appoint(tc.player, id, i+1); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -226,7 +230,12 @@ func TestAIBridgeResponse(t *testing.T) {
 			}
 			for s.Winner == "" && s.Minute < 720 {
 				s.Step(tc.computer)
-				if s.Minute == counterMinute && tc.opening[tc.cavalry] != bridge {
+				if (tc.name == "south" && s.Minute == 50) || (tc.name == "north" && s.Minute == 60) {
+					if err := s.Order(tc.player, tc.cavalry, bridge); err == nil || err.Error() != "Use withdrawal" {
+						t.Fatalf("Expected cavalry to still be engaged: %v", err)
+					}
+				}
+				if s.Minute == 75 && tc.opening[tc.cavalry] != bridge {
 					if err := s.Order(tc.player, tc.cavalry, bridge); err != nil {
 						t.Fatal(err)
 					}

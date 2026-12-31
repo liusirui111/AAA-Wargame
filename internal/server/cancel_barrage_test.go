@@ -30,7 +30,7 @@ func TestCancelBarrageStaleAndFresh(t *testing.T) {
 		t.Fatal(msg)
 	}
 	gun := r.state.Units[0]
-	if gun.Stance != "" || gun.Until != 0 || !gun.AutoBarrage || gun.Supply != 75 || gun.ReadyAt != 64 ||
+	if gun.Stance != "" || gun.Until != 0 || !gun.AutoBarrage || gun.Supply != 75 || gun.ReadyAt != 34 ||
 		r.manualRevisions["blue"][1] != manual+1 || r.rosters["blue"].Units["b"] == rev || len(e.out) != 0 {
 		t.Fatal("Fresh manual stop changed cooldown, supply, revisions or delivery")
 	}
@@ -57,10 +57,10 @@ func TestCancelBarrageOriginalSnapshot(t *testing.T) {
 	}
 	// 下一轮仍瞄准同一格，部队版本未变，旧停止不得影响本轮。
 	old := stopBarrageRequest(t, r)
-	for r.state.Minute < 61 && r.state.Winner == "" {
+	for r.state.Minute < 31 && r.state.Winner == "" {
 		r.state.Step("")
 	}
-	if u := r.state.Units[0]; !u.AutoAim || u.Aim != 4 || u.Until != 68 {
+	if u := r.state.Units[0]; !u.AutoAim || u.Aim != 4 || u.Until != 38 {
 		t.Fatal("Expected another automatic calibration")
 	}
 	rejectRetarget(t, r, h, old, "Barrage changed")
@@ -76,7 +76,7 @@ func TestCancelBarrageAutoNoID(t *testing.T) {
 		t.Fatal(msg)
 	}
 	gun := r.state.Units[0]
-	if gun.AutoAim || gun.AutoBarrage || gun.Stance != "" || gun.Supply != 75 || gun.ReadyAt != 60 ||
+	if gun.AutoAim || gun.AutoBarrage || gun.Stance != "" || gun.Supply != 75 || gun.ReadyAt != 30 ||
 		len(r.state.Armies[0].Manual) != 0 || r.manualRevisions["blue"][1] != manual || r.rosters["blue"].Units["b"] != rev ||
 		len(h.out) != 1 || len(a.out) != 1 || len(e.out) != 0 {
 		t.Fatal("Automatic stop changed manual control, resources or delivery")

@@ -421,7 +421,8 @@ func (s *Server) readLoop(c *client) (leftID requestID) {
 			c.respond(req.receiptID(), "Invalid army order")
 			continue
 		}
-		if req.Action == "preview-waypoints" || req.Action == "commit-waypoints" || req.PreviewID != 0 {
+		if req.Action == "preview-waypoints" || req.Action == "commit-waypoints" ||
+			req.Action == "preview-march" || req.Action == "commit-march" || req.PreviewID != 0 {
 			if !req.validWaypointFields(data) {
 				c.respond(req.receiptID(), "Invalid batch")
 				continue

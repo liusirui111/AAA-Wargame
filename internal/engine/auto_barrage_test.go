@@ -126,7 +126,7 @@ func TestAutoBarrageSelection(t *testing.T) {
 		t.Fatal("Cancelled target remained reserved")
 	}
 	send(ArmyOrder{Action: "fire-off", UnitIDs: []string{"b", "gun"}})
-	if s.Units[3].AutoAim || s.Units[3].AutoBarrage || s.Units[3].ReadyAt != 61 {
+	if s.Units[3].AutoAim || s.Units[3].AutoBarrage || s.Units[3].ReadyAt != 31 {
 		t.Fatal("Bulk disable did not preserve cooldown")
 	}
 }
@@ -136,13 +136,13 @@ func TestAutoBarrageImpact(t *testing.T) {
 		name             string
 		watch, enemy, hp int
 	}{
-		{"hit", 1, 4, 71}, {"fog", 16, 4, 100}, {"friendly", 3, 4, 100}, {"vacated", 1, 5, 100}, {"occupied", 4, 5, 100},
+		{"hit", 1, 4, 91}, {"fog", 16, 4, 100}, {"friendly", 3, 4, 100}, {"vacated", 1, 5, 100}, {"occupied", 4, 5, 100},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New(batteryField())
 			activate(t, s, "auto-barrage", 1)
 			advance(t, s, 7)
-			if u := s.Units[0]; !u.AutoAim || u.Aim != 4 || u.Until != 8 || u.ReadyAt != 60 || u.Supply != 75 || s.Units[1].HP != 100 {
+			if u := s.Units[0]; !u.AutoAim || u.Aim != 4 || u.Until != 8 || u.ReadyAt != 30 || u.Supply != 75 || s.Units[1].HP != 100 {
 				t.Fatalf("Invalid automatic preparation: %+v", u)
 			}
 			s.Units[2].At, s.Units[1].At = tc.watch, tc.enemy
@@ -165,7 +165,7 @@ func TestAutoBarrageManualPriority(t *testing.T) {
 	}
 	activate(t, s, "barrage", 32)
 	activate(t, s, "auto-barrage", 0)
-	if u := s.Units[0]; u.AutoAim || u.Aim != 32 || u.Until != 11 || u.ReadyAt != 63 || u.Supply != 75 {
+	if u := s.Units[0]; u.AutoAim || u.Aim != 32 || u.Until != 11 || u.ReadyAt != 33 || u.Supply != 75 {
 		t.Fatalf("Manual override charged twice or lost its aim: %+v", u)
 	}
 	advance(t, s, 8)
@@ -176,7 +176,7 @@ func TestAutoBarrageManualPriority(t *testing.T) {
 	activate(t, s, "auto-barrage", 1)
 	advance(t, s, 1)
 	activate(t, s, "cancel", -1)
-	if u := s.Units[0]; u.AutoBarrage || u.AutoAim || u.Stance != "" || u.Supply != 75 || u.ReadyAt != 60 {
+	if u := s.Units[0]; u.AutoBarrage || u.AutoAim || u.Stance != "" || u.Supply != 75 || u.ReadyAt != 30 {
 		t.Fatal("Manual cancellation failed to disable automatic fire")
 	}
 }
@@ -279,12 +279,12 @@ func TestAutoBarrageCooldownAndPlan(t *testing.T) {
 	s := New(batteryField())
 	sendArmyOrder(t, s, "blue", ArmyOrder{ArmyID: 1, Action: "defend", UnitIDs: []string{"b"}, Line: []int{0}})
 	activate(t, s, "auto-barrage", 1)
-	advance(t, s, 60)
-	if u := s.Units[0]; u.AutoAim || u.ReadyAt != 60 || len(s.Armies[0].Manual) != 0 || s.Armies[0].Mode != "defend" {
+	advance(t, s, 30)
+	if u := s.Units[0]; u.AutoAim || u.ReadyAt != 30 || len(s.Armies[0].Manual) != 0 || s.Armies[0].Mode != "defend" {
 		t.Fatal("Automatic fire restarted early or interrupted army control")
 	}
 	advance(t, s, 1)
-	if u := s.Units[0]; !u.AutoAim || u.ReadyAt != 120 || u.Until != 68 {
+	if u := s.Units[0]; !u.AutoAim || u.ReadyAt != 60 || u.Until != 38 {
 		t.Fatalf("Automatic fire did not restart after cooldown: %+v", u)
 	}
 }

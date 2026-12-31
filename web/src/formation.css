@@ -198,6 +198,7 @@
 .unit-empty { margin: 14px; font-size: 13px; color: #d6cbac; }
 .formation-bulk {
   padding: 6px 14px;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 4px;
   flex-shrink: 0;

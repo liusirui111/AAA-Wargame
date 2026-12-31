@@ -168,6 +168,10 @@ func (s *State) ViewFor(side string) *State {
 			e.UnitID = ""
 		}
 		e.Audience = ""
+		if e.Impact != nil {
+			hit := *e.Impact
+			e.Impact = &hit
+		}
 		if e.From != nil {
 			from := *e.From
 			e.From = &from
@@ -233,6 +237,7 @@ func (s *State) ViewFor(side string) *State {
 		}
 		if u.Side == side || s.Winner != "" {
 			u.RoutTurned = false
+			u.TransitCredit = 0
 			// 终局开放全图，经验和将领信息仍仅限己方。
 			if u.Side != side {
 				u.XP, u.General = 0, 0

@@ -56,6 +56,9 @@ func TestCombatCalcPrivateFire(t *testing.T) {
 		}
 		first = e
 		hit := combatDetail(t, s, "red", 30, 19, false, "受击合计", "实际损失")
+		if e.Impact != nil || hit.Impact == nil || hit.Impact.Before != 100 || hit.Impact.After != 100-want {
+			t.Fatal("Incorrect private casualty summary")
+		}
 		if strings.Contains(hit.Calc, "将领") || strings.Contains(hit.Calc, "蓝军") || strings.Contains(hit.Calc, "经验") {
 			t.Fatal("Incoming report exposed the attacker")
 		}
@@ -123,8 +126,8 @@ func TestCombatCalcBarrage(t *testing.T) {
 			t.Fatal("Blind barrage returned a calculation to the gun")
 		}
 	}
-	event := combatDetail(t, hit, "red", 8, 4, false, "受击合计 29", "兵力 100 → 71", "组织度 100 → 79")
-	if event.Text != "红军遭受火力打击，损失29点兵力。" || strings.Contains(event.Calc, "炮") {
+	event := combatDetail(t, hit, "red", 8, 4, false, "受击合计 9", "兵力 100 → 91", "组织度 100 → 98")
+	if event.Text != "红军遭受火力打击，损失9点兵力。" || strings.Contains(event.Calc, "炮") {
 		t.Fatalf("Unexpected incoming fire report: %+v", event)
 	}
 	m.Units[1].At = 3
@@ -133,8 +136,8 @@ func TestCombatCalcBarrage(t *testing.T) {
 	advance(t, s, 2)
 	activate(t, s, "barrage", 3)
 	advance(t, s, 8)
-	combatDetail(t, s, "red", 10, 3, false, "受击合计 37", "转为压制 18", "兵力 90 → 71", "组织度 95 → 27")
-	combatDetail(t, s, "blue", 10, 2, false, "受击合计 24", "转为压制 12", "兵力 88 → 76", "组织度 93 → 50")
+	combatDetail(t, s, "red", 10, 3, false, "受击合计 17", "转为压制 8", "兵力 90 → 81", "组织度 95 → 67")
+	combatDetail(t, s, "blue", 10, 2, false, "受击合计 14", "转为压制 7", "兵力 88 → 81", "组织度 93 → 70")
 }
 
 func TestCombatCalcStorage(t *testing.T) {
@@ -156,8 +159,20 @@ func TestCombatCalcStorage(t *testing.T) {
 			t.Fatalf("Changed report visibility for %s", side)
 		}
 	}
+	impacts := 0
 	for i := range restored.Events {
+		// 模拟旧档时同时移除后来新增的战果摘要。
+		if hit := restored.Events[i].Impact; hit != nil {
+			impacts++
+			if hit.Before <= hit.After || hit.Remaining > hit.Organization {
+				t.Fatal("Incorrect impact summary")
+			}
+			restored.Events[i].Impact = nil
+		}
 		restored.Events[i].Calc = ""
+	}
+	if impacts == 0 {
+		t.Fatal("Missing impact summary")
 	}
 	raw, err = json.Marshal(restored.Events)
 	if err != nil || strings.Contains(string(raw), `"calc":`) || ValidateState(&restored) != nil {
@@ -165,6 +180,7 @@ func TestCombatCalcStorage(t *testing.T) {
 	}
 	at := 19
 	for _, event := range []Event{
+		{At: &at, Category: eventCombat, Audience: "blue", Calc: "受击", Impact: &Impact{Before: 1, After: 2}},
 		{At: &at, Calc: "明细"},
 		{At: &at, Audience: "private", Calc: "明细"},
 		{Audience: "blue", Calc: "明细"},

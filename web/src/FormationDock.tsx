@@ -637,7 +637,7 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
             ? '集团军已满，点集团军编号旁的「+」编入现有集团军。'
             : different
               ? '选中部队中有 ' + different + ' 支已有编制。新建或画线将把它们转入新军。'
-              : '直接画线可自动编组，或右键点一格集结布防。'
+              : '分散行军不编组。右键点格布防，自动建军。'
   return (
     <section className="formation-dock" data-compact={!!a && !detailsOpen} style={a ? accent(a.id) : {}}>
       {a && <button className="formation-toggle" aria-expanded={detailsOpen}
@@ -694,6 +694,7 @@ export function FormationDock({ f, state, planning, detailsOpen, onDetailsOpenCh
       </div>
       <div className="formation-actions">
         <div className="formation-keys">
+          {!a && troops.length >= 2 && <BatchStops march f={f} state={state} disabled={planning || !!f.drawing || f.box} />}
           {!a && troops.length >= 2 && <BatchStops f={f} state={state} disabled={planning || !!f.drawing || f.box} />}
           {!a && (
             <button

@@ -6,6 +6,7 @@ import type { Army, Side, State, Unit } from './types'
 import { distance } from './map/observation'
 import { combatRounds, fireKind, roundsAt, sectorsOfFire, type CombatPin, type Volley } from './map/combatSites'
 import { combatWarnings } from './map/combatWarnings'
+import { localBalance } from './map/localBalance'
 import { unitReports } from './map/reportFilter'
 import './engagements.css'
 
@@ -31,7 +32,7 @@ export function CombatReading({ children }: { children: ReactNode }) {
 
 // 分钟和格号只用于分组。同格同分钟若换了射手、实算或仅剩部分战报，不能替代原轮。
 function identity(r: Volley) {
-  return r.reports.map(e => JSON.stringify([e.category, e.unitId, e.from, e.text, e.calc])).sort().join('\n')
+  return r.reports.map(e => JSON.stringify([e.category, e.unitId, e.from, e.text, e.calc, e.impact])).sort().join('\n')
 }
 
 function useReading(rounds: Volley[], unitId?: string) {
@@ -71,9 +72,25 @@ function knownEnemy(s: State, side: Side, at: number) {
 
 function actualReports(s: State, round: Volley) {
   const at = round.at
+  const hit = round.reports.find(e => e.impact)?.impact
+  const shots = round.reports.filter(e => e.from != null)
+  const guns = shots.filter(e => fireKind(e) === 'barrage').length
   return (
-    <section className="combat-actual">
-      <h3>战报实算 <small>{day(round.minute, s.theater)} {clock(round.minute)} · 第 {round.minute} 分</small></h3>
+    <section className="combat-actual" key={identity(round)}>
+      <h3>本轮战果 <small>{day(round.minute, s.theater)} {clock(round.minute)} · 第 {round.minute} 分</small></h3>
+      {hit && <div className="impact-line">
+        <strong>我方损失 {hit.before - hit.after} 点{!hit.after && ' · 被歼灭'}</strong>
+        <span>兵力 {hit.before} → {hit.after}</span>
+        {hit.after > 0 && <span>组织度 {hit.organization} → {hit.remaining}</span>}
+        {hit.friendly && <span>含己方炮火波及</span>}
+      </div>}
+      {shots.length > 0 && <div className="shot-line">
+        <strong>{[shots.length > guns && '我方直射 ' + (shots.length - guns) + ' 次', guns > 0 && '区域炮击 ' + guns + ' 次'].filter(Boolean).join(' · ')}</strong>
+        <span>敌军损失未确认</span>
+      </div>}
+      {!hit && round.reports.filter(e => e.from == null).map((e,i) => <p key={i}>{e.text}</p>)}
+      <details>
+      <summary>查看伤害计算 · {round.reports.length} 条</summary>
       {round.reports.map((event, i) => (
         <article key={i}>
           <b>{reportLabels[fireKind(event)]}{event.from != null && ' · ' + coords(event.from, s.width) + ' → ' + coords(at, s.width)}</b>
@@ -82,6 +99,7 @@ function actualReports(s: State, round: Volley) {
         </article>
       ))}
       {round.reports.some((r) => r.from != null) && <p>射击火力不等于敌军实际伤亡。敌军损失未获确认。</p>}
+      </details>
     </section>
   )
 }
@@ -164,8 +182,11 @@ function useCombatReports({ s, side, locate }: CombatProps) {
     const source = s.units.find(u => u.side === side && u.id === event.unitId && u.at === event.from)
     if (source && !own.includes(source)) own.push(source)
   }
+  const balance = at == null ? undefined : localBalance(s, side).get(at)
+  const strained = forecast.map(({unit}) => unit).filter(u => (u.disruption ?? 0) >= 60)
+    .sort((a, b) => (b.disruption ?? 0) - (a.disruption ?? 0))[0]
   const detail = at != null && createPortal(
-    <Modal title="交战计算" close={close}>
+    <Modal title="交战详情" close={close}>
       <div className="combat-sheet">
         <div className="combat-place">
           <strong>{place(s, at)}</strong>
@@ -173,7 +194,19 @@ function useCombatReports({ s, side, locate }: CombatProps) {
             <LocateFixed size={15} /> 定位此格
           </button>
         </div>
-        <section className="combat-intel">
+        {balance && <section className="strength-duel" data-tone={balance.tone}>
+          <div><span>我方直射 · {forecast.length} 支</span><span>目标格敌军</span></div>
+          <div><b>{balance.own}</b><strong>{balance.label}</strong><b>{balance.low}–{balance.high}</b></div>
+          <div className="strength-track" aria-hidden="true">
+            <i style={{width: 100 * balance.own / (balance.own + balance.high) + '%'}} />
+            <em style={{width: 100 * balance.own / (balance.own + balance.low) + '%'}} />
+          </div>
+          <small>局部兵力 · 斜纹为估计范围，不代表胜率</small>
+          {strained && <p className="combat-strain">{strained.name} 组织度仅剩 {100 - (strained.disruption ?? 0)}，注意轮换。</p>}
+        </section>}
+        {round ? actualReports(s, round) : !expired && <p>尚无战果。直射每 5 个战场分钟结算一次。</p>}
+        <details className="combat-intel" open={!balance && !round}>
+          <summary>当前参战部队{own.length > 0 && ' · 我方 ' + own.length + ' 支'}</summary>
           <h3>当前兵力 <small>第 {s.minute} 分 · 目视情报</small></h3>
           <div>
             <b>我方</b>
@@ -184,7 +217,7 @@ function useCombatReports({ s, side, locate }: CombatProps) {
           <div><b>敌方</b><span>{knownEnemy(s, side, at)}
             {round?.reports.some(r => fireKind(r) === 'hit') && <span>战报未确认来火部队</span>}
           </span></div>
-        </section>
+        </details>
         {expired && expiredNotice(expired, s)}
         {choices.length > (expired ? 0 : 1) && (
           <select aria-label="按战场分钟和坐标查看实算" value={expired ? '' : round?.key ?? ''}
@@ -200,11 +233,9 @@ function useCombatReports({ s, side, locate }: CombatProps) {
             ))}
           </select>
         )}
-        {round ? (
-          actualReports(s, round)
-        ) : !expired && <p>此格暂无实算战报。目视直射每 5 个战场分钟结算一次。</p>}
         {forecast.length > 0 && (
-          <section className="combat-forecast">
+          <details className="combat-forecast">
+            <summary>火力修正 · 组织与协同</summary>
             <h3>当前预判 <small>第 {s.minute} 分 · 战术火力修正</small></h3>
             {forecast.map(({ unit, fire }) => (
               <div key={unit.id}>
@@ -219,7 +250,7 @@ function useCombatReports({ s, side, locate }: CombatProps) {
               </div>
             ))}
             <p>百分比只表示当前射击效率。实际战损以结算时的兵力、士气、补给和防护等条件为准。</p>
-          </section>
+          </details>
         )}
       </div>
     </Modal>, document.body,
@@ -233,6 +264,7 @@ export function CombatBubbleLayer({ pins, ...props }: CombatProps & { pins: Comb
   const { s } = props
   const { open, detail, rounds } = useCombatReports(props)
   const warnings = combatWarnings(s, props.side, pins)
+  const balances = localBalance(s, props.side)
   return (
     <>
       <div className="combat-pins" onContextMenu={e => e.preventDefault()}
@@ -249,23 +281,25 @@ export function CombatBubbleLayer({ pins, ...props }: CombatProps & { pins: Comb
         {pins.map(p => {
           if (!s.visible?.[p.at]) return null
           const Icon = pinIcons[p.kind]
+          const balance = p.kind === 'active' ? balances.get(p.at) : undefined
           const lowest = warnings.get(p.at)
           const alert = lowest === undefined ? undefined : lowest <= 20 ? 'critical' : 'low'
           const status = p.kind === 'active' ? p.count + ' 支部队交战中' : reportLabels[p.kind] + ' · 第 ' + p.minute + ' 分'
-          const title = place(s, p.at) + ' · ' + status +
-            (alert ? ' · 己方参战部队最低组织度 ' + lowest : '') + ' · 查看交战计算'
+          const title = place(s, p.at) + ' · ' + status + (balance ? ' · ' + balance.label : '') +
+            (alert ? ' · 己方参战部队最低组织度 ' + lowest : '') + ' · 查看交战详情'
           return (
             <div key={p.at} className="combat-anchor" style={{ left: p.x, top: p.y }}>
               <i aria-hidden="true" style={{ width: Math.hypot(p.dx, p.dy), transform: 'rotate(' + Math.atan2(p.dy, p.dx) + 'rad)' }} />
               <button type="button" className="combat-pin" data-at={p.at} data-kind={p.kind}
-                data-organization={alert}
+                data-organization={alert} data-tone={balance?.tone}
                 style={{ width: p.size, height: p.size }} aria-haspopup="dialog" aria-label={title} title={title}
                 onClick={e => {
                   if (e.shiftKey || e.ctrlKey) return
                   // 带分钟的气泡打开标注的轮次，历史选择仍可从近期实算找回。
                   open(p.at, rounds.find(r => r.at === p.at && (p.kind === 'active' || r.minute === p.minute)))
                 }}>
-                <Icon size={p.size - 8} strokeWidth={2.4} />
+                {balance ? <b aria-hidden="true">{balance.tone === 'more' ? '↑' : balance.tone === 'less' ? '↓' : '≈'}</b>
+                  : <Icon size={p.size - 8} strokeWidth={2.4} />}
               </button>
             </div>
           )

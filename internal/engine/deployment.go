@@ -191,7 +191,7 @@ func (d *deployment) send(u *Unit, at int) bool {
 // 行军进度对应下一处能落脚的空格，连穿数格时不能只扣掉第一格的已走时间。
 func (d *deployment) remainingMarch(u *Unit) int {
 	leg := d.marchLeg(u, d.known)
-	return d.marchTime(u, u.Path) - leg.paid(u.Progress)
+	return d.marchTime(u, u.Path) - leg.paid(u.Progress) - u.TransitCredit
 }
 
 func (s *State) marchTime(u *Unit, path []int) int {
@@ -238,6 +238,7 @@ func (d *deployment) shortenColumns() {
 		d.redirect(&candidate, path)
 		if d.remainingMarch(&candidate)*3 <= d.remainingMarch(u)*2 {
 			u.Path, u.Progress = candidate.Path, candidate.Progress
+			u.TransitCredit = candidate.TransitCredit
 		}
 	}
 }

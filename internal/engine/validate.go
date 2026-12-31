@@ -150,7 +150,7 @@ func (m *Scenario) validateBoard() error {
 
 func (m *Scenario) validPath(u Unit, seen []byte, mark byte) bool {
 	if len(u.Path) == 0 {
-		return u.Progress == 0
+		return u.Progress == 0 && u.TransitCredit == 0
 	}
 	if len(u.Path) >= len(m.Cells) || math.IsNaN(u.Progress) || u.Progress < 0 || u.Progress > 1 {
 		return false
@@ -195,6 +195,9 @@ func ValidateState(s *State) error {
 			u.RegroupUntil != 0 && (u.RegroupUntil <= s.Minute || u.RegroupUntil-s.Minute > 60 ||
 				u.Stance != "withdraw" && (u.Stance != "" || len(u.Path) != 0)) {
 			return errors.New("Invalid organization")
+		}
+		if u.TransitCredit != 0 && !s.validTransitCredit(&u) {
+			return errors.New("Invalid transit credit")
 		}
 		if !s.validRout(u) {
 			return errors.New("Invalid rout")
@@ -260,6 +263,12 @@ func ValidateState(s *State) error {
 			reportedSides[e.UnitID] = e.Audience
 		}
 		counts[e.Audience]++
+		if hit := e.Impact; hit != nil {
+			if e.Category != eventCombat || e.From != nil || e.Calc == "" || hit.Before < 1 || hit.Before > 100 ||
+				hit.After < 0 || hit.After > hit.Before || hit.Remaining < 0 || hit.Remaining > hit.Organization || hit.Organization > 100 {
+				return errors.New("Invalid impact report")
+			}
+		}
 		if e.From != nil && ((e.Audience != "blue" && e.Audience != "red") || e.At == nil || *e.From < 0 || *e.From >= len(s.Cells) || *e.From == *e.At) {
 			return errors.New("Invalid fire event")
 		}
@@ -469,8 +478,10 @@ func (s *State) validStance(u Unit) bool {
 	case "scout":
 		return u.Kind == "cavalry" && left > 0 && left <= 45 && u.ReadyAt-u.Until == 45 && u.Aim == 0
 	case "barrage":
+		// 旧档仍按原定时刻冷却，校射结束到可用时刻只允许新旧两种间隔。
+		gap := u.ReadyAt - u.Until
 		if u.Kind != "artillery" || left <= 0 || left > barrageDelay ||
-			u.ReadyAt-u.Until != barrageCooldown-barrageDelay || u.Aim < 0 || u.Aim >= len(s.Cells) {
+			(gap != barrageCooldown-barrageDelay && gap != 60-barrageDelay) || u.Aim < 0 || u.Aim >= len(s.Cells) {
 			return false
 		}
 		// 自动选点时必须有驻军，故不可能是河面。准备期间目标可能已经离开视野。

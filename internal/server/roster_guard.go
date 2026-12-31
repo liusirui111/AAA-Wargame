@@ -91,7 +91,7 @@ func (req command) rosterFields(data []byte) bool {
 	switch req.Action {
 	case "defend", "attack":
 		fields = append(fields, "unitIds", "line")
-	case "preview-waypoints":
+	case "preview-waypoints", "preview-march":
 		return req.validWaypointFields(data)
 	case "assign", "join-free", "form":
 		fields = append(fields, "unitIds")
@@ -177,7 +177,7 @@ func (r *room) joinWouldDeploy(side string, armyID int, id string) bool {
 // 临时选区没有既有军号。先按报文原序检查所有部队的版本，再交给引擎排站或部署。
 func (r *room) checkSelection(side string, req command) string {
 	invalid, changed := "Invalid army order", "Plan changed"
-	if req.Action == "preview-waypoints" {
+	if req.Action == "preview-waypoints" || req.Action == "preview-march" {
 		invalid, changed = "Invalid batch", "Preview changed"
 	} else if req.ArmyID < 1 || req.ArmyID > 8 {
 		return invalid

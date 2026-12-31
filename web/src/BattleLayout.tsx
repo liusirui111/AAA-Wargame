@@ -16,6 +16,8 @@ const prefix = 'front1914.panels.'
 export function useBattleLayout() {
   // 只保存各区开关，净地图临时覆盖显示，不写入房间或军情。
   const [clean, setClean] = useState(false)
+  // 默认只给开局短提示，主动关闭教学时一起隐藏。
+  const [openingTips, setOpeningTips] = useState(() => localStorage.getItem(prefix + 'tips') !== '0')
   const [panels, setPanels] = useState(() => {
     const result = { ...defaults }
     for (const [key] of sections) {
@@ -26,14 +28,16 @@ export function useBattleLayout() {
   })
   function change(key: Panel, next: boolean) {
     localStorage.setItem(prefix + key, next ? '1' : '0')
+    if (key === 'tips') setOpeningTips(next)
     setPanels(prev => ({ ...prev, [key]: next }))
   }
   function reset() {
     for (const [key] of sections) localStorage.removeItem(prefix + key)
+    setOpeningTips(true)
     setPanels(defaults)
     setClean(false)
   }
-  return { clean, setClean, panels, change, reset }
+  return { clean, setClean, panels, openingTips, change, reset }
 }
 
 export function LayoutMenu({ layout, close, locked }: {

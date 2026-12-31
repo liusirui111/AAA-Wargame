@@ -98,7 +98,7 @@ func TestBlindBarrageAndIsolation(t *testing.T) {
 	miss := New(m)
 	for _, s := range []*State{hit, miss} {
 		activate(t, s, "barrage", 4)
-		if u := s.Units[0]; u.Until != 8 || u.ReadyAt != 60 || u.Supply != 75 || u.Aim != 4 {
+		if u := s.Units[0]; u.Until != 8 || u.ReadyAt != 30 || u.Supply != 75 || u.Aim != 4 {
 			t.Fatal("Incorrect barrage preparation")
 		}
 		advance(t, s, 7)
@@ -106,11 +106,11 @@ func TestBlindBarrageAndIsolation(t *testing.T) {
 			t.Fatal("Barrage landed early")
 		}
 		advance(t, s, 1)
-		if u := s.Units[0]; u.Stance != "" || u.ReadyAt != 60 || u.Supply != 75 {
+		if u := s.Units[0]; u.Stance != "" || u.ReadyAt != 30 || u.Supply != 75 {
 			t.Fatal("Incorrect barrage completion")
 		}
 	}
-	if hit.Units[1].HP != 71 || hit.Units[2].HP != 86 || miss.Units[1].HP != 100 || miss.Units[2].HP != 100 {
+	if hit.Units[1].HP != 91 || hit.Units[2].HP != 96 || miss.Units[1].HP != 100 || miss.Units[2].HP != 100 {
 		t.Fatal("Incorrect blast radius or damage")
 	}
 	if !reflect.DeepEqual(hit.ViewFor("blue"), miss.ViewFor("blue")) {
@@ -128,7 +128,7 @@ func TestBlindBarrageAndIsolation(t *testing.T) {
 	activate(t, s, "barrage", 4)
 	activate(t, s, "cancel", -1)
 	advance(t, s, 8)
-	if u := s.Units[0]; u.Stance != "" || u.Supply != 77 || u.ReadyAt != 60 {
+	if u := s.Units[0]; u.Stance != "" || u.Supply != 77 || u.ReadyAt != 30 {
 		t.Fatal("Cancellation refunded the barrage")
 	}
 }
@@ -324,14 +324,14 @@ func TestBarrageOnVolleyAndFriendlyFire(t *testing.T) {
 				s.Units[1].Disruption, s.Units[2].Disruption = 0, 0
 			}
 			gun, enemy, friend := s.Units[0], s.Units[1], s.Units[2]
-			center, splash := fire(34, gun, 100), fire(16, gun, tc.cover)
+			center, splash := fire(11, gun, 100), fire(5, gun, tc.cover)
 			toEnemy, toFriend := fire(10, friend, 100), fire(12, enemy, tc.cover)
 			// 林地让骑兵首轮少受伤，次轮直射和中心炮击均为奇数，可识别分项取整。
 			if tc.terrain == "forest" && (center%2 != 1 || toEnemy%2 != 1) {
 				t.Fatal("Expected two odd hits on the same target")
 			}
 			advance(t, s, 1)
-			if u := s.Units[0]; u.Supply != 75 || u.XP != 0 || u.Stance != "" || u.ReadyAt != 62 || u.Disruption != 4 {
+			if u := s.Units[0]; u.Supply != 75 || u.XP != 0 || u.Stance != "" || u.ReadyAt != 32 || u.Disruption != 4 {
 				t.Fatalf("Unexpected barrage expenditure or extra direct shot: %+v", u)
 			}
 			if tc.clear && (s.Units[1].HP != enemy.HP-(center+toEnemy) || s.Units[2].HP != friend.HP-(splash+toFriend)) {

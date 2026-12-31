@@ -56,8 +56,8 @@ func TestLandDirectionsAndGuns(t *testing.T) {
 		flank       bool
 		power, loss int
 	}{
-		{"one-side", 10, false, 115, 13 + 11 + 17},
-		{"opposed", 20, true, 135, 16 + 13 + 17},
+		{"one-side", 10, false, 115, 13 + 11 + 5},
+		{"opposed", 20, true, 135, 16 + 13 + 5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := landField("plain", 18, tc.wing, 17)

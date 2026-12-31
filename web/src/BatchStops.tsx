@@ -16,18 +16,21 @@ function land(state: State, at: number) {
   const cell = state.cells[at]
   return cell && !cell.sea && cell.terrain !== 'river'
 }
-type Props = { f: Formation; state: State; disabled: boolean }
-export default function BatchStops({ f, state, disabled }: Props) {
+type Props = { f: Formation; state: State; disabled: boolean; march?: boolean }
+export default function BatchStops({ f, state, disabled, march }: Props) {
   const [open, setOpen] = useState(false)
   return <>
-    <button type="button" disabled={disabled || f.waypoints.receipt?.status === 'awaiting'}
-      onClick={() => setOpen(true)}>批量续站</button>
+    <button type="button" className={march ? "batch-march" : undefined} disabled={disabled || f.waypoints.receipt?.status === 'awaiting'}
+      onClick={() => setOpen(true)}>{march ? '分散行军' : '批量续站'}</button>
     {open && !disabled && !state.winner && createPortal(
-      <Planner key={terrainKey(state)} f={f} state={state} close={() => setOpen(false)} />, document.body)}
+      <Planner march={march} key={terrainKey(state)} f={f} state={state} close={() => setOpen(false)} />, document.body)}
   </>
 }
 
-function Planner({ f, state, close }: Omit<Props, 'disabled'> & { close: () => void }) {
+function Planner({ f, state, close, march }: Omit<Props, 'disabled'> & { close: () => void }) {
+  const verb = march ? '行军' : '续站'
+  const previewAction = march ? 'preview-march' : 'preview-waypoints'
+  const commitAction = march ? 'commit-march' : 'commit-waypoints'
   const { side, receipt, order } = f.waypoints
   const [zoom, setZoom] = useState(false)
   const [expired, expire] = useState(false)
@@ -36,15 +39,20 @@ function Planner({ f, state, close }: Omit<Props, 'disabled'> & { close: () => v
   const target = point != null && land(state, point) ? point : null
   const hint = point === undefined || target !== null ? ''
     : point === null || !state.cells[point] ? '未点中地图格，请点六边格内'
-    : state.cells[point].sea ? '海面不能续站，请选陆地或桥梁'
-    : '河面不能续站，请选陆地或桥梁'
+    : state.cells[point].sea ? '海面不能' + verb + '，请选陆地或桥梁'
+    : '河面不能' + verb + '，请选陆地或桥梁'
   const [draft, setDraft] = useState<{ cmd: ArmyOrder; key: string } | null>(null)
-  const rows = batchRows(state, side, f.group)
+  const rows = batchRows(state, side, f.group, march)
   const unitIds = rows.filter(r => !r.reason).map(r => r.u.id)
+  const kept = rows.length - unitIds.length
+  const reasons = new Map<string, number>()
+  for (const { reason } of rows) {
+    if (reason) reasons.set(reason, (reasons.get(reason) ?? 0) + 1)
+  }
   const changed = f.waypoints.outdated(unitIds)
   const key = JSON.stringify([routeKey(rows), f.selectionKey, unitIds.map(id => f.waypoints.versions?.[id])])
   const result = draft && receipt?.order === draft.cmd ? receipt : null
-  const committing = draft?.cmd.action === 'commit-waypoints'
+  const committing = draft?.cmd.action === commitAction
   const stale = !!draft && (!result || (!committing && key !== draft.key))
   const busy = receipt?.status === 'awaiting'
   const preview = !stale && result?.status === 'accepted' ? result.preview : undefined
@@ -60,18 +68,26 @@ function Planner({ f, state, close }: Omit<Props, 'disabled'> & { close: () => v
     const sent = order(cmd)
     if (sent) setDraft({ cmd: sent, key })
   }
-  const allowed = !changed && !busy && target !== null && unitIds.length >= 2 && unitIds.length <= 64
-  return <Modal title="批量续站" large close={close}>
+  const eligible = !changed && !busy && unitIds.length >= 2 && unitIds.length <= 64
+  const allowed = eligible && target !== null
+  const retry = allowed && (expired || result?.status === 'rejected' || (preview && !valid))
+  return <Modal title={march ? '分散行军' : '批量续站'} large close={close}>
     <div className="batch-stops">
-      <p><button aria-pressed={zoom} onClick={() => setZoom(!zoom)}>{zoom ? "全图" : "放大选点"}</button> 红圈中心 · 绿点续站 {target === null ? '尚未选点' : label(target)}<br />续站追加到队尾，抵达前一站后再寻路。</p>
+      <header>
+        <b>{target === null ? '点选目的地中心' : '中心格 ' + label(target)}</b>
+        <span><i />当前位置</span><span><i />落点</span>
+        <button aria-pressed={zoom} onClick={() => setZoom(!zoom)}>{zoom ? '全图' : '放大选点'}</button>
+      </header>
       <div className="batch-chart" data-zoom={zoom}>
-        <StopChart state={state} target={target} stops={valid ? preview.stops : []}
+        <StopChart march={march} state={state} target={target} starts={rows.filter(r => !r.reason).map(r => r.u.at)} stops={valid ? preview.stops : []}
           select={at => {
-            if (busy && (committing || receipt.order.type !== 'army' || receipt.order.action !== 'preview-waypoints')) return
+            if (busy && (committing || receipt.order.type !== 'army' || receipt.order.action !== previewAction)) return
             // 重选后撤销旧预览的关联，迟到的试算结果不能恢复确认按钮。
-            expire(false)
+            expire(!!march && busy && at !== null && land(state, at))
             pick(at)
-            setDraft(null)
+            if (march && eligible && at !== null && land(state, at)) {
+              issue({ type: 'army', action: previewAction, armyId: 0, unitIds, target: at })
+            } else setDraft(null)
           }} />
       </div>
       <strong role="status">{hint || (busy ? committing ? '提交中' : '正在试算落点'
@@ -79,35 +95,44 @@ function Planner({ f, state, close }: Omit<Props, 'disabled'> & { close: () => v
         : preview && !valid ? '预览落点无效，请重新预览'
         : changed ? '所选部队命令已变化，请重新核对'
         : expired ? '原预览已失效，请重新预览'
-        : unitIds.length < 2 ? '至少需要两支可续站部队'
-        : '可续站 ' + unitIds.length + ' 支 · 排除 ' + (rows.length - unitIds.length) + ' 支')}</strong>
+        : unitIds.length < 2 ? '可' + verb + ' ' + unitIds.length + ' 支，不足两支 · 全部保留原令'
+        : valid && allowed ? preview.stops.length + (march ? ' 支分散行军' : ' 支各续一站') + (kept ? ' · ' + kept + ' 支保留原令' : '')
+        : '可' + verb + ' ' + unitIds.length + ' 支' + (kept ? ' · 保留原令 ' + kept + ' 支' : ''))}
+        {valid && allowed && kept > 0 && <small style={{ display: 'flex', flexWrap: 'wrap', columnGap: 12, color: 'var(--gold-hi)' }}>
+          {Array.from(reasons, ([reason, count]) => <span key={reason}>{reason} {count} 支</span>)}
+        </small>}
+      </strong>
       <ul>{rows.map(({ u, reason }) => {
         const stop = valid && preview.stops.find(p => p.unitId === u.id)
         return <li key={u.id}><span>{u.name}</span>
-          <span data-skip={!!reason}>{reason || (stop ? label(stop.at) : '续站 ' + ((u.waypoints?.length ?? 0) + 1))}</span>
+          {reason ? <span data-skip="true" style={{ color: 'var(--gold-hi)' }}>保留原令 · {reason}</span>
+            : <span data-skip="false">{stop ? verb + '至 ' + label(stop.at) : march ? '待分配落点' : '续站 ' + ((u.waypoints?.length ?? 0) + 1)}</span>}
         </li>
       })}</ul>
       <footer onKeyDown={e => {
         if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault()
       }}>
+        <small>{march ? '替换原路线，清空续站，编制不变' : '保留原路线，到达前一站后再寻路'}</small>
         <button key={preview?.previewId} className="primary" disabled={!valid || !allowed} onClick={event => {
           if (event.detail > 1) return
-          if (valid && allowed) issue({ type: 'army', action: 'commit-waypoints', armyId: 0, previewId: preview.previewId })
-        }}>确认续站</button>
+          if (valid && allowed) issue({ type: 'army', action: commitAction, armyId: 0, previewId: preview.previewId })
+        }}>确认{verb}</button>
         <button onClick={close}>{busy && committing ? '关闭' : '取消'}</button>
         {changed ? <button key="review" disabled={busy} onClick={() => {
           f.select(f.group.map(u => u.id))
           setDraft(null)
-          expire(false)
-        }}>重新核对</button> : <button key={key + ':' + target} className="primary" disabled={!!valid || !allowed} onClick={() => {
-          if (allowed) issue({ type: 'army', action: 'preview-waypoints', armyId: 0, unitIds, target })
+          expire(!!march && target !== null)
+        }}>重新核对</button> : (!march || retry) && <button key={key + ':' + target} className="primary" disabled={!!valid || !allowed} onClick={() => {
+          if (allowed) issue({ type: 'army', action: previewAction, armyId: 0, unitIds, target })
         }}>预览落点</button>}
       </footer>
     </div>
   </Modal>
 }
 
-function StopChart({ state, target, stops, select }: {
+function StopChart({ march, state, target, starts, stops, select }: {
+  starts: number[]
+  march?: boolean
   state: State; target: number | null; stops: {at: number}[]; select: (at: number | null) => void
 }) {
   const { width, height } = state
@@ -116,7 +141,7 @@ function StopChart({ state, target, stops, select }: {
     const {x, y} = center(at, width)
     return <circle key={at} cx={x} cy={y} r={radius} fill={fill} stroke="#fff4dc" strokeWidth={10} />
   }
-  return <svg aria-label="选择续站中心格" viewBox={'0 0 ' + w + ' ' + h}
+  return <svg aria-label={march ? '选择分散行军中心格' : '选择续站中心格'} viewBox={'0 0 ' + w + ' ' + h}
     onClick={e => {
       const matrix = e.currentTarget.getScreenCTM()
       if (!matrix) return
@@ -125,7 +150,13 @@ function StopChart({ state, target, stops, select }: {
       select(at)
     }}>
     <BaseChart state={state} />
-    {target !== null && marker(target, STEP * .78, '#b83419')}
+    {starts.map(at => {
+      const {x, y} = center(at, width)
+      return <rect key={at} x={x - STEP * .32} y={y - STEP * .32} width={STEP * .64} height={STEP * .64}
+        fill="#184f89" stroke="#fff4dc" strokeWidth={8} />
+    })}
+    {target !== null && <circle cx={center(target,width).x} cy={center(target,width).y} r={STEP * .64}
+      fill="none" stroke="#b83419" strokeWidth={13} />}
     {stops.map(stop => marker(stop.at, STEP * .36, '#174c3e'))}
   </svg>
 }

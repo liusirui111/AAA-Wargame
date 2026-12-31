@@ -129,7 +129,7 @@ async function mainFlow() {
   setStage('Automatic preparation and damage')
   const [aimed] = await frame(4, preparing)
   const battery = unit(aimed)
-  check(battery.aim === targetAt && battery.supply === 75 && battery.readyAt - battery.until === 52 &&
+  check(battery.aim === targetAt && battery.supply === 75 && battery.readyAt - battery.until === 22 &&
     battery.until > aimed.state.minute && battery.until <= aimed.state.minute + 8,
     'Automatic mission has the wrong aim, supply cost or timing')
   const [landed, struck] = await frame(8, r => r.state.minute >= battery.until)
