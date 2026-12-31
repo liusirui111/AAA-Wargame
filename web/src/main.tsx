@@ -106,6 +106,7 @@ function App() {
     if (!signal.aborted) setPreview({ code: roomCode, data: next })
     return next
   }, [])
+  const [ally, setAlly] = useState<'germany' | 'austria'>()
   const [side, setSide] = useState<Side>(invite ? 'red' : 'blue')
   const [screen, setScreen] = useState<'menu' | 'editor' | 'preview'>('menu')
   const [how, setHow] = useState(false)
@@ -129,7 +130,16 @@ function App() {
     [active, result],
   )
   const rules = configured && resolveSettlement(configured)
-  const east = joining ? preview?.scenarioName === easternFront.name && preview.rules === 6 : active?.theater === 'east'
+  // 旧东线房与新房可能同名，是否分国由房间规则决定。
+  const [legacyRoom, setLegacyRoom] = useState(false)
+  const east = joining ? preview?.nationsEnabled === true ||
+    (preview?.scenarioName === easternFront.name && preview.rules === 6) : active?.theater === 'east'
+  // 未提供分国标记的预览允许玩家明确选择旧房，不重试入席请求。
+  const ambiguous = joining && east && preview?.nationsEnabled === undefined
+  const national = joining ? preview?.nationsEnabled === true || (ambiguous && !legacyRoom) :
+    east && (active?.units.some(u => !!u.nation) || active?.cells.some(c => !!c.nation))
+  const nation = national ? (side === 'blue' ? 'russia' : ally) : undefined
+  const chooseAlly = national && !nation
   const factions = joining && (!preview || (preview.rules === 6 && !east))
     ? { blue: '蓝方', red: '红方' }
     : factionFor(east ? easternFront : null)
@@ -161,6 +171,8 @@ function App() {
     setDraft(createSettlementDraft())
     setCode('')
     setPreview(null)
+    setAlly(undefined)
+    setLegacyRoom(false)
     setMode(which)
     if (which === 'join') setSide('red')
     else if (mode === 'join') setSide('blue')
@@ -171,16 +183,17 @@ function App() {
       notify('请填写指挥官名称')
       return
     }
-    if (busy || (joining ? !preview : !result?.valid)) return
+    if (busy || chooseAlly || (joining ? !preview : !result?.valid)) return
     playCue('start')
     try { localStorage.setItem('front1914.name', who) }
     catch { notify('指挥官名称未保存，请检查本机存储。') }
     if (mode === 'join') {
-      connect({ type: 'join', code, side, name: who })
+      connect({ type: 'join', code, side, name: who, ...(nation && { nation }) })
     } else if (active && result?.valid)
       connect({
         type: 'create',
         side,
+        ...(nation && { nation }),
         name: who,
         solo: mode === 'solo',
         scenario: scenarioIndex !== 1 ? active : undefined,
@@ -189,7 +202,10 @@ function App() {
   }
   const back = () => setScreen('menu')
   function chooseScenario(i: number) {
-    if (i !== scenarioIndex) setDraft(createSettlementDraft())
+    if (i !== scenarioIndex) {
+      setAlly(undefined)
+      setDraft(createSettlementDraft())
+    }
     setScenarioIndex(i)
     setAtlas(false)
     playCue('select')
@@ -239,7 +255,7 @@ function App() {
               {preview?.scenarioName ?? '联机指挥部'}
             </h1>
             <div className="theatre">FIELD HEADQUARTERS</div>
-            <p className="objective-deck">输入房间码查看房主锁定的结算规则。加入后与同阵营指挥官共享视野和指挥权。</p>
+            <p className="objective-deck">{national ? '德国与奥匈结盟对抗俄国。各国独立指挥，无人控制的国家由电脑接管。' : '输入房间码查看房主锁定的结算规则。加入后与同阵营指挥官共享视野和指挥权。'}</p>
           </section>
         ) : (
           <section className="intro">
@@ -329,16 +345,33 @@ function App() {
                   value={code}
                   onChange={(e) => {
                     const next = e.target.value.trim().toUpperCase()
-                    if (next !== code) setPreview(null)
+                    if (next !== code) {
+                      setAlly(undefined)
+                      setLegacyRoom(false)
+                      setPreview(null)
+                    }
                     setCode(next)
                   }}
                 />
               </label>
             ) : null}
             <div className="sides">
-              <span>选择阵营</span>
-              <div>
-                {(['blue', 'red'] as Side[]).map((s) => (
+              <span>{national ? '选择国家 · 德奥同盟' : '选择阵营'}
+                {ambiguous && <label style={{ marginLeft: 10, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={legacyRoom} disabled={busy}
+                    onChange={e => { setLegacyRoom(e.target.checked); setAlly(undefined) }} /> 旧版东线
+                </label>}
+              </span>
+              <div style={national ? { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 } : undefined}>
+                {national ? (['russia', 'germany', 'austria'] as const).map(country => (
+                  <button type="button" key={country} disabled={busy} aria-pressed={nation === country}
+                    onClick={() => {
+                      setSide(country === 'russia' ? 'blue' : 'red')
+                      setAlly(country === 'russia' ? undefined : country)
+                    }}>
+                    <span>{country === 'russia' ? '俄国' : country === 'germany' ? '德国' : '奥匈'}</span>
+                  </button>
+                )) : (['blue', 'red'] as Side[]).map((s) => (
                   <button type="button" key={s} disabled={busy} aria-pressed={side === s} onClick={() => setSide(s)}>
                     <i className={'flag ' + s} />
                     <span>{factions[s]}</span>
@@ -352,7 +385,7 @@ function App() {
               <div className="lobby-rules" ref={rulesPanel} onFocus={(e) => revealRuleError(e.currentTarget, e.target)}>
                 <SettlementSetup key={mode + scenarioIndex} scenario={active} draft={draft} onChange={setDraft} disabled={busy} />
                 <div className="mission">
-                  {mode === 'create' ? '最多 8 人联机，同阵营共享指挥权。' :
+                  {national ? '各国独立指挥，无人控制的国家由电脑接管。' : mode === 'create' ? '最多 8 人联机，同阵营共享指挥权。' :
                     (desktop ? '离线推演 · 对阵' : '对阵') + factions[opposing(side)] + '电脑。'}
                   <span>{configured && rules
                     ? goalSummary(configured) + (rules.timeLimit ? '' : '整局不限时。')
@@ -366,7 +399,7 @@ function App() {
                 重新连接服务器
               </button>
             ) : (
-              <button className="primary" disabled={busy || (joining ? !preview : !result?.valid)}>
+              <button className="primary" disabled={busy || chooseAlly || (joining ? !preview : !result?.valid)}>
                 {busy
                   ? '正在连接…'
                   : mode === 'solo'

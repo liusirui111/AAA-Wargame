@@ -7,6 +7,21 @@ export const terrains = {
 } satisfies Record<Terrain, string>
 export const forces = { blue: '协约国', red: '同盟国' } satisfies Record<Side, string>
 const easternForces = { blue: '俄军', red: '德奥联军' } satisfies Record<Side, string>
+export const redNations = { germany: '德军', austria: '奥匈军' }
+type RedNation = keyof typeof redNations
+export function hasNations(s: Scenario) {
+  return s.theater === 'east' && (s.units.some(u => u.nation) || s.cells.some(c => c.nation))
+}
+
+function validNation(side: unknown, nation: unknown): nation is string {
+  return side === 'blue' ? nation === 'russia' : side === 'red' && (nation === 'germany' || nation === 'austria')
+}
+
+function nationFor(s: Scenario, at: number, side: Side, redNation?: RedNation) {
+  if (!hasNations(s)) return undefined
+  if (side === 'blue') return 'russia'
+  return redNation ?? (s.cells[at].nation === 'austria' ? 'austria' : 'germany')
+}
 const sides = ['blue', 'red'] as const
 export const kinds = { infantry: '步兵', cavalry: '骑兵', artillery: '炮兵' } satisfies Record<Kind, string>
 export const maxUnits = 64
@@ -21,8 +36,8 @@ export const dimensionMessage = `列数须为 ${widthRange}，行数须为 ${hei
 export type Brush =
   | { type: 'terrain'; terrain: Terrain; sea?: true }
   | { type: 'road'; enabled: boolean }
-  | { type: 'objective'; owner: Side | '' | null; vp?: number; hq?: boolean; townLevel?: 1 | 2 | 3 | null }
-  | { type: 'unit'; side: Side; kind: Kind }
+  | { type: 'objective'; owner: Side | '' | null; vp?: number; hq?: boolean; townLevel?: 1 | 2 | 3 | null; redNation?: RedNation }
+  | { type: 'unit'; side: Side; kind: Kind; redNation?: RedNation }
   | { type: 'removeUnit' }
   | { type: 'name'; name: string }
 
@@ -49,7 +64,7 @@ function validLevel(level: unknown): level is 1 | 2 | 3 {
 export function describeCell(s: Scenario, at: number) {
   const cell = s.cells[at]
   const unit = s.units.find(u => u.at === at)
-  const owner = cell.owner ? factionNames(s)[cell.owner] : '中立'
+  const owner = cell.nation === 'austria' || cell.nation === 'germany' ? redNations[cell.nation] : cell.owner ? factionNames(s)[cell.owner] : '中立'
   return [
     cell.name, cell.sea ? '海面' : terrains[cell.terrain], cell.road && '道路', cell.objective && owner + '据点',
     cell.objective && s.victoryTarget && (cell.vp || 1) + ' 分', cell.hq && '战略中枢',
@@ -58,12 +73,14 @@ export function describeCell(s: Scenario, at: number) {
   ].filter(Boolean).join(' / ')
 }
 
-function deploy(s: Scenario, at: number, side: Side, kind: Kind): Unit {
+function deploy(s: Scenario, at: number, side: Side, kind: Kind, redNation?: RedNation): Unit {
+  const nation = nationFor(s, at, side, redNation)
+  const label = nation && nation !== 'russia' ? redNations[nation] : factionNames(s)[side]
   const prefix = side === 'blue' ? 'b' : 'r'
   let n = 1
   while (s.units.some(u => u.id === prefix + n || (u.side === side && u.id.match(/\d+$/)?.[0] === String(n)))) n++
   return {
-    id: prefix + n, name: factionNames(s)[side] + '第' + n + kinds[kind] + '团', side, kind, at,
+    id: prefix + n, name: label + '第' + n + kinds[kind] + '团', side, kind, at, ...(nation && { nation }),
     hp: 100, morale: 100, supply: 100, path: null, progress: 0, fighting: false,
   }
 }
@@ -77,7 +94,7 @@ export function paint(s: Scenario, at: number, brush: Brush): Result {
       if (current.terrain === 'river') return { message: '河流上无法部署部队，请先架桥。' }
       if (occupied) return { message: '此格已有部队，请先移除或选择空格。' }
       if (s.units.length >= maxUnits) return { message: '双方合计最多部署 64 支部队。' }
-      return { scenario: { ...s, units: [...s.units, deploy(s, at, brush.side, brush.kind)] } }
+      return { scenario: { ...s, units: [...s.units, deploy(s, at, brush.side, brush.kind, brush.redNation)] } }
     case 'removeUnit':
       if (!occupied) return { scenario: s }
       return { scenario: { ...s, units: s.units.filter(u => u.at !== at) } }
@@ -89,6 +106,9 @@ export function paint(s: Scenario, at: number, brush: Brush): Result {
         return { message: '此格有道路、据点或部队，请先移除。' }
       }
       next.terrain = brush.terrain
+      if (brush.terrain === 'town' && next.owner && !next.nation && hasNations(s)) {
+        next.nation = nationFor(s, at, next.owner)
+      }
       if (brush.terrain !== 'town') delete next.townLevel
       if (sea) next.sea = true
       else delete next.sea
@@ -106,6 +126,7 @@ export function paint(s: Scenario, at: number, brush: Brush): Result {
         delete next.objective
         delete next.townLevel
         delete next.owner
+        delete next.nation
         delete next.vp
         delete next.hq
       } else {
@@ -123,11 +144,14 @@ export function paint(s: Scenario, at: number, brush: Brush): Result {
         if ((hq || brush.hq) && (!brush.owner || hq !== brush.owner || current.terrain !== 'town')) {
           return { message: '战略中枢须为本方城镇据点，请在据点设置中同时调整归属。' }
         }
-        if (current.objective && (current.owner || '') === brush.owner && (current.vp || 0) === vp && current.hq === hq && current.townLevel === level) {
+        const nation = brush.owner ? nationFor(s, at, brush.owner, brush.redNation) : undefined
+        if (current.objective && (current.owner || '') === brush.owner && current.nation === nation && (current.vp || 0) === vp && current.hq === hq && current.townLevel === level) {
           return { scenario: s }
         }
         next.objective = true
         next.owner = brush.owner
+        if (nation) next.nation = nation
+        else delete next.nation
         if (vp) next.vp = vp
         else delete next.vp
         if (hq) next.hq = hq
@@ -300,6 +324,8 @@ export function checkDraft(value: unknown): Result {
     return { message: '胜利目标须为有效整数。' }
   }
   const scenario: Scenario = { name: name.trim(), width, height, cells: [], units: [] }
+  const marked = [...units, ...cells].some(item => record(item) && item.nation !== undefined && item.nation !== '')
+  if (marked && theater !== 'east') return { message: '仅东线地图可指定国家。' }
   if (theater === 'east') scenario.theater = theater
   if (typeof victoryTarget === 'number' && victoryTarget > 0) scenario.victoryTarget = victoryTarget
   for (let i = 0; i < cells.length; i++) {
@@ -331,6 +357,10 @@ export function checkDraft(value: unknown): Result {
       return { message: pos + '的战略中枢无效，中枢须为胜利点模式下的本方城镇据点。' }
     }
     const cell: Cell = { terrain: c.terrain }
+    if (marked && ((c.nation !== undefined && c.nation !== '') || (c.owner && c.terrain === 'town'))) {
+      if (!validNation(c.owner, c.nation)) return { message: pos + '的据点国别与归属不符或缺少国别。' }
+      cell.nation = c.nation
+    }
     if (c.name) cell.name = c.name.trim()
     if (c.road) cell.road = true
     if (c.objective) cell.objective = true
@@ -360,7 +390,9 @@ export function checkDraft(value: unknown): Result {
     }
     ids.add(id)
     occupied.add(at)
-    scenario.units.push({ id, name, kind, side, at, hp, morale, supply, path, progress, fighting })
+    if (marked && !validNation(side, unit.nation)) return { message: pos + '的国别与阵营不符或缺少国别。' }
+    scenario.units.push({ id, name, kind, side, at, hp, morale, supply, path, progress, fighting,
+      ...(marked && typeof unit.nation === 'string' && { nation: unit.nation }) })
   }
   return { scenario }
 }

@@ -118,7 +118,7 @@ func (s *State) recruit(side string, at int, kind string) error {
 		return errors.New("Unit limit reached")
 	}
 	s.Musters = append(s.Musters, Muster{
-		Side: side, At: at, Kind: kind, Until: s.Minute + spec.minutes, ReadyAt: s.Minute + musterCooldown,
+		Nation: s.Cells[at].Nation, Side: side, At: at, Kind: kind, Until: s.Minute + spec.minutes, ReadyAt: s.Minute + musterCooldown,
 	})
 	s.reportCategoryAt(side, at, eventRecruit, "城镇开始征兵，预计%d分钟后完成%s训练。", spec.minutes, spec.name)
 	return nil
@@ -182,7 +182,7 @@ func (s *State) resolveMusters() {
 	var rallies []musterRally
 	kept := s.Musters[:0]
 	for _, m := range s.Musters {
-		if !s.ownsMusterTown(m.Side, m.At) {
+		if !s.ownsMusterTown(m.Side, m.At) || s.Cells[m.At].Nation != m.Nation {
 			if m.Until != 0 {
 				s.reportCategoryAt(m.Side, m.At, eventRecruit, "城镇失守，征兵取消。")
 			}
@@ -194,7 +194,7 @@ func (s *State) resolveMusters() {
 				number := s.musterNumber(m.Side)
 				name := fmt.Sprintf("新编%s第%d旅", spec.name, number)
 				s.Units = append(s.Units, Unit{
-					ID: s.musterID(m, number), Name: name, Side: m.Side, Kind: spec.kind,
+					ID: s.musterID(m, number), Name: name, Nation: m.Nation, Side: m.Side, Kind: spec.kind,
 					At: at, HP: 70, Morale: 75, Supply: 80, AutoBarrage: spec.kind == "artillery",
 				})
 				s.reportCategoryAt(m.Side, at, eventRecruit, "%s完成训练，已部署。", name)
@@ -222,7 +222,7 @@ func (s *State) validMusters() bool {
 	seen := make(map[int]bool)
 	training := make(map[string]int)
 	for _, m := range s.Musters {
-		if !s.ownsMusterTown(m.Side, m.At) || seen[m.At] || m.ReadyAt < musterCooldown {
+		if !s.ownsMusterTown(m.Side, m.At) || s.Cells[m.At].Nation != m.Nation || seen[m.At] || m.ReadyAt < musterCooldown {
 			return false
 		}
 		if m.RallyAt != nil && (m.Until == 0 || !s.passable(*m.RallyAt)) {

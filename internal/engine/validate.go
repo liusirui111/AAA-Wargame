@@ -39,6 +39,9 @@ func Validate(m Scenario) error {
 }
 
 func (m *Scenario) validateBoard() error {
+	if !m.validNations() {
+		return errors.New("Invalid nation")
+	}
 	if !validText(m.Name, 32) {
 		return errors.New("Invalid scenario name")
 	}
@@ -183,6 +186,9 @@ func ValidateState(s *State) error {
 	}
 	if !s.validMusters() {
 		return errors.New("Invalid muster state")
+	}
+	if !s.validNationLosses() {
+		return errors.New("Invalid nation losses")
 	}
 	if err := s.validateFunds(); err != nil {
 		return err

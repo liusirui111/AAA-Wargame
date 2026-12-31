@@ -2,6 +2,7 @@ export type Side = 'red' | 'blue'
 export type Terrain = 'plain' | 'forest' | 'hill' | 'river' | 'bridge' | 'town' | 'trench'
 export type Kind = 'infantry' | 'cavalry' | 'artillery'
 export interface Cell {
+  nation?: string
   townLevel?: 1 | 2 | 3
   vp?: number
   hq?: Side
@@ -13,6 +14,7 @@ export interface Cell {
   owner?: Side | ''
 }
 export interface Unit {
+  nation?: string
   routed?: boolean
   routTo?: number
   waypoints?: number[]
@@ -155,6 +157,8 @@ export interface FieldOrders {
 export type Settlement = { scoreTarget?: number; timeLimit?: number; holdMinutes?: number }
 type KindLoss = { hp: number; units: number }
 export interface State extends Scenario {
+  commandNation?: string
+  nationLosses?: Record<string, { hp: number; units: number }>
   // 本方在线协作记录仅供实战战报列表使用。
   commandReports?: { minute: number; text: string; at: number }[]
   settlement?: Settlement
@@ -217,6 +221,7 @@ export interface MapProps {
   onViewport?: (bounds: { x: number; y: number; width: number; height: number }) => void
 }
 export interface Player {
+  nation?: string
   id: string
   name: string
   side: Side

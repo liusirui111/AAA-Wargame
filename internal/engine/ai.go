@@ -41,6 +41,10 @@ type aiPlan struct {
 }
 
 func newAIPlan(view *State, side string) (aiPlan, []Unit) {
+	return planForce(view, side, "")
+}
+
+func planForce(view *State, side, nation string) (aiPlan, []Unit) {
 	p := aiPlan{State: view, side: side, occupied: view.occupancy(), reserved: make([]bool, len(view.Cells))}
 	var force []Unit
 	for _, u := range view.Units {
@@ -48,7 +52,9 @@ func newAIPlan(view *State, side string) (aiPlan, []Unit) {
 			p.enemies = append(p.enemies, u)
 			continue
 		}
-		force = append(force, u)
+		if nation == "" || u.Nation == nation {
+			force = append(force, u)
+		}
 		if n := len(u.Path); n > 0 {
 			p.reserved[u.Path[n-1]] = true
 		}
@@ -58,7 +64,9 @@ func newAIPlan(view *State, side string) (aiPlan, []Unit) {
 			continue
 		}
 		if c.Owner == side {
-			p.home = append(p.home, at)
+			if nation == "" || c.Nation == nation {
+				p.home = append(p.home, at)
+			}
 		} else {
 			p.away = append(p.away, at)
 		}
@@ -69,7 +77,12 @@ func newAIPlan(view *State, side string) (aiPlan, []Unit) {
 }
 
 func aiOrders(view *State, side string) []aiOrder {
-	p, force := newAIPlan(view, side)
+	return nationalOrders(view, side, "")
+}
+
+func nationalOrders(view *State, side, nation string) []aiOrder {
+	p, force := planForce(view, side, nation)
+	force = p.coverHoldTowns(force)
 	// 原版尺寸保留马恩河开局，大图按各处据点的兵力分别调度。
 	if view.VictoryTarget > 0 || len(view.Cells) > 40*30 {
 		if view.VictoryTarget > 0 {
@@ -123,8 +136,10 @@ func aiOrders(view *State, side string) []aiOrder {
 // 保留在任将领，只补空缺。攻击交给炮兵，防守优先步兵，补给优先断供或缺粮部队。
 func (p *aiPlan) appoint(force []Unit) {
 	var serving [4]bool
-	for _, u := range force {
-		serving[u.General] = true
+	for _, u := range p.Units {
+		if u.Side == p.side {
+			serving[u.General] = true
+		}
 	}
 	for general := 1; general <= 3; general++ {
 		if serving[general] {

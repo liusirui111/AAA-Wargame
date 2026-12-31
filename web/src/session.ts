@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Room, Scenario, Settlement, Side, ArmyOrder } from './types'
 
 const messages: Record<string, string> = {
+  'invalid nation': '国家与当前房间不匹配，请重新查看房间规则并选择国家',
   'preview changed': '路线或落点已变化，请重新预览',
   'preview expired': '预览已过期，请重新预览',
   'invalid preview': '预览失效，请重新预览',
@@ -97,6 +98,8 @@ const messages: Record<string, string> = {
   'both sides require units': '请为双方部署部队',
   'unreachable units or objectives': '部队或据点不连通，请检查桥梁',
   'unit not found': '部队已不在战场',
+  'not your nation': '只能指挥本国部队、将领和城镇',
+  'army limit reached': '同阵营剩余军号不够，请先调整编制',
   'not your unit': '只能指挥本阵营部队',
   'invalid target': '无法抵达目标',
   'river crossing requires a bridge': '河面不可通行，请从桥梁过河',
@@ -112,11 +115,13 @@ const messages: Record<string, string> = {
   'tactic on cooldown': '部队正在整备，请稍候',
   'insufficient supply': '补给不足，先恢复补给线并休整',
 }
+export type SeatNation = 'germany' | 'austria' | 'russia'
 export type Start =
-  | { type: 'create'; name: string; side: Side; solo: boolean; scenario?: Scenario; settlement?: Settlement }
-  | { type: 'join'; name: string; side: Side; code: string }
+  | { type: 'create'; name: string; side: Side; nation?: SeatNation; solo: boolean; scenario?: Scenario; settlement?: Settlement }
+  | { type: 'join'; name: string; side: Side; nation?: SeatNation; code: string }
 
 type PublicRules = {
+  nationsEnabled?: boolean
   rules: 5 | 6
   scenarioName: string
   victoryTarget?: number
@@ -134,6 +139,7 @@ export async function loadPublicSettlement(code: string, signal: AbortSignal): P
   const rules = room.settlement
   if (
     (room.rules !== 5 && room.rules !== 6) ||
+    (room.nationsEnabled !== undefined && typeof room.nationsEnabled !== 'boolean') ||
     typeof room.scenarioName !== 'string' || !room.scenarioName.trim() ||
     typeof room.hasHeadquarters !== 'boolean' ||
     (room.rules === 6) !== ((room.victoryTarget ?? 0) > 0) ||

@@ -393,6 +393,7 @@ export class MapScene {
       }
       if (
         m.unit.side !== unit.side ||
+        m.unit.nation !== unit.nation ||
         m.unit.hp !== unit.hp ||
         m.unit.kind !== unit.kind ||
         m.unit.fighting !== unit.fighting ||

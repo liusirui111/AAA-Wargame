@@ -48,6 +48,7 @@ func parseSettlement(raw json.RawMessage) (*engine.Settlement, bool) {
 
 // 预览只编码公开规则值，不引用战场视图、席位或战报。
 type roomRules struct {
+	NationsEnabled  *bool          `json:"nationsEnabled,omitempty"`
 	Rules           int            `json:"rules"`
 	ScenarioName    string         `json:"scenarioName"`
 	VictoryTarget   int            `json:"victoryTarget,omitempty"`
@@ -63,6 +64,10 @@ type effectiveRules struct {
 
 func publicRules(state *engine.State) roomRules {
 	out := roomRules{Rules: 5, ScenarioName: state.Name, Settlement: effectiveRules{HoldMinutes: 120}}
+	if state.Theater == "east" {
+		enabled := state.NationsEnabled()
+		out.NationsEnabled = &enabled
+	}
 	if state.VictoryTarget > 0 {
 		out.Rules = 6
 		out.VictoryTarget = state.VictoryTarget

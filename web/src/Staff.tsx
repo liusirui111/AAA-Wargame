@@ -248,8 +248,10 @@ function musterStatus(state: State, side: Side) {
     const training = !!record && record.until > 0
     const remaining = training ? Math.max(0, record.until - state.minute) : 0
     const cooling = record ? Math.max(0, record.readyAt - state.minute) : 0
-    const canRecruit = ownTown && !training && !cooling && !recruitBlocked
-    return { training, remaining, cooling, canRecruit, recruitBlocked, record,
+    // 训练和部队名额由阵营共享，征兵和集结命令只归城镇所属国。
+    const allied = ownTown && !!state.commandNation && state.cells[at].nation !== state.commandNation
+    const canRecruit = ownTown && !allied && !training && !cooling && !recruitBlocked
+    return { training, remaining, cooling, canRecruit, recruitBlocked, record, allied,
       theater: state.theater, ended: !!state.winner,
       level: townLevel(state.cells[at]), kind: record?.kind ?? 'infantry' }
   }
@@ -276,7 +278,7 @@ function MusterAction({ at, name, info, recruit, receipt, rally }: RecruitmentPr
   const { training, remaining, cooling, canRecruit, recruitBlocked, level, kind } = info
   const batch = training && !info.ended ? info.record : undefined
   const current = branches.find(b => b.kind === kind)!
-  const sent = sentBranch(receipt, at)
+  const sent = info.allied ? undefined : sentBranch(receipt, at)
   const reply = sent ? receipt : null
   const pending = reply?.status === 'awaiting'
   return (
@@ -284,7 +286,7 @@ function MusterAction({ at, name, info, recruit, receipt, rally }: RecruitmentPr
       <div className="staff-muster">
         <div className="staff-enlist-head">
           <b>{level} 级城镇</b>
-          <span>{cooling ? '征兵冷却 · 余 ' + cooling + ' 分钟'
+          <span>{info.allied ? '盟国城镇 · 仅查看' : cooling ? '征兵冷却 · 余 ' + cooling + ' 分钟'
             : training ? '冷却结束 · 仍占名额' : recruitBlocked || '开训起冷却 ' + cooldownMinutes + ' 分钟'}</span>
         </div>
         {training ? (
@@ -300,9 +302,9 @@ function MusterAction({ at, name, info, recruit, receipt, rally }: RecruitmentPr
             {batch && <span>{batch.rallyAt === undefined
               ? '未设集结点，部署后原地待命。'
               : '部署后尝试前往集结点。发现被占或无路时原地待命。'}</span>}
-            {info.record && <RallyActions batch={info.record} rally={rally} />}
+            {!info.allied && info.record && <RallyActions batch={info.record} rally={rally} />}
           </div>
-        ) : (
+        ) : info.allied ? null : (
           <div className="staff-branches">
             {branches.map(b => {
               const locked = level < b.level
@@ -337,11 +339,12 @@ export function TownRecruitment({ state, side, at, close, ...action }: Recruitme
   const { status } = musterStatus(state, side)
   const cell = state.cells[at]
   if (!cell.objective || cell.terrain !== 'town' || cell.owner !== side) return null
+  const info = status(at, true)
   return (
-    <section className="staff-city-order" aria-label={name + '征兵操作'}>
+    <section className="staff-city-order" aria-label={name + (info.allied ? '盟国城镇信息' : '征兵操作')}>
       <Building2 size={16} />
       <strong title={name}>{name}</strong>
-      <MusterAction at={at} name={name} info={status(at, true)} {...action} />
+      <MusterAction at={at} name={name} info={info} {...action} />
       <button type="button" aria-label="关闭城市征兵" onClick={close}><X size={16} /></button>
     </section>
   )
@@ -373,7 +376,7 @@ export function TownList({
   const searchable = weighted || state.width >= 40 || state.height >= 30
   const { queue, trainingCount, unitCount, status, recruitBlocked } = musterStatus(state, side)
   // 沿用队列的待部署优先顺序，展开后由列表展示各城详情。
-  const nextBatch = !queueOpen && !state.winner ? queue[0] : undefined
+  const nextBatch = !queueOpen && !state.winner ? queue.find(m => !status(m.at, true).allied) : undefined
   const nextTown = nextBatch && cityName(state.cells[nextBatch.at], nextBatch.at)
   const objectives = state.cells.flatMap((cell, at) => {
     if (!cell.objective) return []
@@ -452,7 +455,7 @@ export function TownList({
         <div className="staff-muster-summary">
           <button className="staff-queue-toggle" type="button" aria-pressed={queueOpen}
             onClick={() => setQueueOpen(open => !open)}>
-            训练队列 <b>{trainingCount}/{trainingLimit}</b>
+            {state.commandNation ? '阵营训练队列' : '训练队列'} <b>{trainingCount}/{trainingLimit}</b>
           </button>
           {nextBatch && (
             <span className="staff-next-batch" title={nextTown}>
@@ -533,7 +536,7 @@ export function TownList({
       ) : (
         <p className="staff-empty">
           {queueOpen ? '当前没有训练中或等待部署的部队' : !objectives.length ? '本地图没有据点' : filter === 'recruitable' && !needle
-            ? recruitBlocked || '当前没有可立即征兵的城镇' : filter === 'adjacent' && !needle
+            ? recruitBlocked || (state.commandNation ? '本国暂无可立即征兵的城镇' : '当前没有可立即征兵的城镇') : filter === 'adjacent' && !needle
               ? '己方据点邻格暂无目视敌军' : '没有符合条件的据点'}
         </p>
       )}
@@ -570,7 +573,7 @@ function RecruitTimes({ state, side, target }: { state: State; side: Side; targe
   const reasons = {
     'invalid-target': '目标格无效',
     'water-target': '水域不能作为增援目标',
-    'no-recruits': status(target, false).recruitBlocked || '暂无可立即征兵的己方城镇',
+    'no-recruits': status(target, false).recruitBlocked || (state.commandNation ? '本国暂无可立即征兵的城镇' : '暂无可立即征兵的己方城镇'),
     unreachable: '可征城镇均无陆路通达目标格',
   }
   return (

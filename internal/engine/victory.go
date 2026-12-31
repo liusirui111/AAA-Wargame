@@ -7,9 +7,6 @@ func (s *State) Surrender(side string) error {
 	if side != "blue" && side != "red" {
 		return errors.New("Invalid side")
 	}
-	if s.VictoryTarget <= 0 {
-		return errors.New("Surrender unavailable")
-	}
 	if s.Winner != "" || s.outcome() != "" {
 		return errors.New("Game over")
 	}

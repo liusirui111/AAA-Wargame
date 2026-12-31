@@ -242,6 +242,7 @@ function pave(cells: Cell[], route: Path) {
 
 function deploy(side: Side, units: readonly Corps[]): Unit[] {
   return units.map(([x, y, kind, name], i) => ({
+    nation: side === 'blue' ? 'russia' : name.startsWith('奥匈') ? 'austria' : 'germany',
     side, kind, name, id: (side === 'blue' ? 'b' : 'r') + (i + 1), at: at([x, y]),
     hp: 100, supply: 100, morale: 100, path: null, progress: 0, fighting: false,
   }))
@@ -257,6 +258,7 @@ function easternCampaign(): Scenario {
       const i = at([x, y])
       if (cells[i].terrain === 'river' || cells[i].sea || !cells[i].road) throw Error('Invalid city: ' + name)
       cells[i] = { terrain: 'town', objective: true, name, owner, vp, road: true }
+      cells[i].nation = owner === 'blue' ? 'russia' : y >= 44 ? 'austria' : 'germany'
       if (command) cells[i].hq = owner
     }
   }

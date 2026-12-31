@@ -163,6 +163,11 @@ func (s *State) CommandArmy(side string, cmd ArmyOrder) error {
 	if cmd.Action != "edit-front" && cmd.BaseLine != nil {
 		return errors.New("Invalid army order")
 	}
+	if cmd.Action == "organize" || cmd.Action == "sector-pause" || cmd.Action == "sector-resume" {
+		if s.NationsEnabled() != (cmd.Nation != "") || cmd.Nation != "" && nationSide(cmd.Nation) != side {
+			return errors.New("Not your nation")
+		}
+	}
 	if cmd.Action == "organize" {
 		return s.organizeSectors(side, cmd)
 	}
@@ -358,6 +363,23 @@ func (s *State) stopArmyPaths(a *Army, keepManual bool) {
 	}
 }
 
+// 集团军随成员归属，混编或缺员的异常记录不能让任一国家接管整军。
+func (s *State) ArmyBelongsTo(a *Army, nation string) bool {
+	if nation == "" {
+		return !s.NationsEnabled()
+	}
+	if nationSide(nation) != a.Side || len(a.Members) == 0 {
+		return false
+	}
+	for _, id := range a.Members {
+		u, _ := s.commanded(a.Side, id)
+		if u == nil || u.Nation != nation {
+			return false
+		}
+	}
+	return true
+}
+
 // 战区命令使用战区号而非集团军槽号。先选定本方全部有效计划，再统一执行。
 func (s *State) commandSector(side string, cmd ArmyOrder) error {
 	if cmd.ArmyID < 1 || cmd.ArmyID > 3 || cmd.General != 0 || len(cmd.UnitIDs) != 0 || len(cmd.Line) != 0 {
@@ -366,7 +388,7 @@ func (s *State) commandSector(side string, cmd ArmyOrder) error {
 	var plans []*Army
 	for i := range s.Armies {
 		a := &s.Armies[i]
-		if a.Side == side && a.Sector == cmd.ArmyID && a.Mode != "idle" {
+		if a.Side == side && a.Sector == cmd.ArmyID && a.Mode != "idle" && s.ArmyBelongsTo(a, cmd.Nation) {
 			plans = append(plans, a)
 		}
 	}
@@ -396,30 +418,52 @@ func (s *State) organizeSectors(side string, cmd ArmyOrder) error {
 	if cmd.ArmyID != 0 || cmd.General != 0 || len(cmd.UnitIDs) != 0 || len(cmd.Line) != 0 {
 		return errors.New("Invalid army order")
 	}
-	for _, a := range s.Armies {
-		if a.Side == side {
-			return errors.New("Already organized")
-		}
-	}
-	var sectors [3][]string
-	for _, u := range s.Units {
-		if u.Side != side {
+	var used [9]bool
+	for i := range s.Armies {
+		a := &s.Armies[i]
+		if a.Side != side {
 			continue
 		}
-		if u.General != 0 {
+		if s.ArmyBelongsTo(a, cmd.Nation) {
 			return errors.New("Already organized")
 		}
-		i := (u.At % s.Width) * 3 / s.Width
+		used[a.ID] = true
+	}
+	var sectors [3][]string
+	for i := range s.Units {
+		u := &s.Units[i]
+		if u.Side != side || u.Nation != cmd.Nation {
+			continue
+		}
+		if u.General != 0 || s.unitArmy(u) != nil {
+			return errors.New("Already organized")
+		}
+		sector := (u.At % s.Width) * 3 / s.Width
 		if s.Theater == "east" {
-			i = (u.At / s.Width) * 3 / s.Height
+			sector = (u.At / s.Width) * 3 / s.Height
 		}
-		sectors[i] = append(sectors[i], u.ID)
+		sectors[sector] = append(sectors[sector], u.ID)
 	}
+	// 同阵营共用八个军号，优先取战区同号。全部分配成功后再一次写入。
+	var formed []Army
 	for i, members := range sectors {
-		if len(members) != 0 {
-			s.Armies = append(s.Armies, Army{ID: i + 1, Sector: i + 1, Side: side, Members: members, Mode: "idle"})
+		if len(members) == 0 {
+			continue
 		}
+		id := i + 1
+		if used[id] {
+			id = 1 + slices.Index(used[1:], false)
+			if id == 0 {
+				return errors.New("Army limit reached")
+			}
+		}
+		used[id] = true
+		formed = append(formed, Army{ID: id, Sector: i + 1, Side: side, Members: members, Mode: "idle"})
 	}
+	if len(formed) == 0 {
+		return errors.New("Invalid army members")
+	}
+	s.Armies = append(s.Armies, formed...)
 	return nil
 }
 

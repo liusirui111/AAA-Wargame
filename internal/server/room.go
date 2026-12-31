@@ -36,6 +36,7 @@ type seat struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Side   string `json:"side"`
+	Nation string `json:"nation,omitempty"`
 	Digest string `json:"digest"`
 	conn   *client
 	// 地图信号按席位冷却，接管或重连沿用，不写入存档。
@@ -81,12 +82,19 @@ func (r *room) admit(c *client, req hello) string {
 		if msg := checkPlayer(req.Name, req.Side); msg != "" {
 			return msg
 		}
+		enabled := r.state.NationsEnabled()
+		if enabled && req.Side == "blue" && req.Nation == "" {
+			req.Nation = "russia"
+		}
+		if !validSeatNation(enabled, req.Side, req.Nation) {
+			return "invalid nation"
+		}
 		if len(r.seats) >= maxPlayers {
 			return "room is full"
 		}
 		token = rand.Text()
 		id := rand.Text()
-		r.seats = append(r.seats, seat{ID: id, Name: req.Name, Side: req.Side, Digest: digest(token)})
+		r.seats = append(r.seats, seat{ID: id, Name: req.Name, Side: req.Side, Nation: req.Nation, Digest: digest(token)})
 		current = &r.seats[len(r.seats)-1]
 		if req.Type == "create" {
 			r.hostID = id
@@ -196,6 +204,12 @@ func (r *room) command(c *client, req command) (bool, string) {
 	if req.Type == "leave" {
 		msg := r.leave(i)
 		return r.removed, msg
+	}
+	if req.Type == "army" || req.Type == "order" || req.Type == "tactic" {
+		req.actorNation = p.Nation
+		if !r.nationAllows(p, req) {
+			return false, "Not your nation"
+		}
 	}
 	if req.Type == "tactic" && req.Action == "reinforce" {
 		return false, r.reinforce(c, p.Side, req)
@@ -307,7 +321,7 @@ func (r *room) issue(side string, req command) string {
 		if req.Action == "return-unit" && (req.UnitID != "" || req.Target != nil || req.Speed != nil || req.General != nil) {
 			return "Invalid army order"
 		}
-		order := engine.ArmyOrder{ArmyID: req.ArmyID, Action: req.Action, UnitIDs: req.UnitIDs}
+		order := engine.ArmyOrder{Nation: req.actorNation, ArmyID: req.ArmyID, Action: req.Action, UnitIDs: req.UnitIDs}
 		if req.General != nil {
 			order.General = *req.General
 		} else if req.Action == "appoint" {
@@ -411,13 +425,17 @@ func (r *room) step() {
 		return
 	}
 	aiSide := ""
-	if r.solo {
+	nations := r.state.NationsEnabled()
+	if r.solo && !nations {
 		aiSide = "red"
 		if r.seats[0].Side == "red" {
 			aiSide = "blue"
 		}
 	}
 	for range r.speed {
+		if nations && r.state.Minute%10 == 0 {
+			r.planUnattended(r.state.PlanNation)
+		}
 		r.state.Step(aiSide)
 		r.dirty = true
 		if r.state.Winner != "" {
@@ -443,12 +461,13 @@ func (r *room) sendViews(side string) {
 		ID     string `json:"id"`
 		Name   string `json:"name"`
 		Side   string `json:"side"`
+		Nation string `json:"nation,omitempty"`
 		Online bool   `json:"online"`
 	}
 	players := make([]player, len(r.seats))
 	recipients := make(map[string][]*client, 2)
 	for i, p := range r.seats {
-		players[i] = player{p.ID, p.Name, p.Side, p.conn != nil}
+		players[i] = player{p.ID, p.Name, p.Side, p.Nation, p.conn != nil}
 		if p.conn != nil && (side == "" || p.Side == side) {
 			recipients[p.Side] = append(recipients[p.Side], p.conn)
 		}
@@ -467,15 +486,15 @@ func (r *room) sendViews(side string) {
 		}
 		if r.state.VictoryTarget > 0 {
 			view["rules"] = 6
-			var votes []string
-			for _, p := range r.seats {
-				if p.Side == team && p.voted {
-					votes = append(votes, p.ID)
-				}
+		}
+		var votes []string
+		for _, p := range r.seats {
+			if p.Side == team && p.voted {
+				votes = append(votes, p.ID)
 			}
-			if len(votes) > 0 {
-				view["surrenderVotes"] = votes
-			}
+		}
+		if len(votes) > 0 {
+			view["surrenderVotes"] = votes
 		}
 		data, err := json.Marshal(view)
 		msg := packet{data: data}

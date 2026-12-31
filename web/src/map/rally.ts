@@ -11,6 +11,7 @@ export function currentBatch(state: State, side: Side, batch: Batch) {
     Number.isSafeInteger(batch.readyAt) && batch.readyAt > 0 &&
     (batch.rallyAt === undefined || (Number.isSafeInteger(batch.rallyAt) && batch.rallyAt >= 0 && batch.rallyAt < state.cells.length)) &&
     cell?.terrain === 'town' && cell.objective && cell.owner === side &&
+    (!state.commandNation || cell.nation === state.commandNation) &&
     state.musters?.some(m => m.side === side && m.at === batch.at && m.until === batch.until &&
       m.readyAt === batch.readyAt && m.rallyAt === batch.rallyAt)
 }

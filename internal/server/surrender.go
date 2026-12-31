@@ -19,9 +19,6 @@ func (r *room) surrender(i int, req command) string {
 	if req.RequestID <= 0 || req.Action != "vote" && req.Action != "withdraw" {
 		return "invalid request"
 	}
-	if r.state.VictoryTarget <= 0 {
-		return "surrender unavailable"
-	}
 	p := &r.seats[i]
 	if req.Action == "withdraw" {
 		if !p.voted {

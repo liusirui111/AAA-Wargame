@@ -16,7 +16,7 @@ async (page) => {
 
   async function open(name, side, room) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-    const client = { context, states: [], voteActions: [], errors: 0 }
+    const client = { context, states: [], voteActions: [], errors: 0, resumes: 0, seats: [] }
     clients.push(client)
     const p = client.p = await context.newPage()
     p.setDefaultTimeout(10000)
@@ -25,7 +25,8 @@ async (page) => {
       ws.on('framereceived', ({ payload }) => {
         // 只记录断言所需字段。欢迎回包、重连凭据和完整报文不进入日志。
         try {
-          const { type, rules, state, surrenderVotes } = JSON.parse(String(payload))
+          const { type, rules, state, surrenderVotes, id } = JSON.parse(String(payload))
+          if (type === 'welcome') client.seats.push(id)
           if (type === 'state') client.states.push({
             rules, winner: state.winner, surrendered: state.surrendered,
             hasVotes: surrenderVotes !== undefined, votes: surrenderVotes?.length ?? 0,
@@ -35,6 +36,7 @@ async (page) => {
       ws.on('framesent', ({ payload }) => {
         try {
           const { type, action, requestId } = JSON.parse(String(payload))
+          if (type === 'resume') client.resumes++
           if (type === 'surrender') client.voteActions.push({ action, requestId })
         } catch {}
       })
@@ -63,6 +65,8 @@ async (page) => {
 
   async function cleanup({ p, context }) {
     try {
+      const replay = p?.getByRole('main', { name: '战役复盘' })
+      if (await replay?.isVisible()) await button(replay, '返回战场').click()
       if (p && await result(p).isVisible()) {
         await button(result(p), '结束对局并返回大厅').click()
         await p.locator('.foyer').waitFor()
@@ -81,12 +85,17 @@ async (page) => {
   let failure
   try {
     const host = await open('东线验收房主', '俄军')
+    await button(host.p, '离开战场').click()
+    const exit = dialog(host.p, '离开战场')
+    await exit.getByText('请等待敌方指挥官加入', { exact: true }).waitFor()
+    if (!await button(exit, '主动投降').isDisabled()) throw Error('Surrender enabled without an opponent')
+    await button(exit, '关闭').click()
     const code = (await host.p.locator('.join-code span').innerText()).trim()
     if (!/^[A-Z0-9]{6}$/.test(code)) throw Error('Room code is invalid')
     const ally = await open('东线验收队友', '俄军', code)
     const enemy = await open('东线验收对手', '德奥联军', code)
     for (const { p } of clients) await p.locator('.join-code small', { hasText: '3/8' }).waitFor()
-    const enemyUpdates = enemy.states.length
+    let enemyUpdates = enemy.states.length
 
     const first = await askToSurrender(host.p)
     await first.getByText(/本方已有\s*0\s*\/\s*2\s*票/).waitFor()
@@ -103,6 +112,18 @@ async (page) => {
     await button(banner(host.p), '撤回投票').click()
     await banner(host.p).waitFor({ state: 'hidden' })
     await banner(ally.p).waitFor({ state: 'hidden' })
+    if (enemy.states.length !== enemyUpdates || enemy.states.some(s => s.hasVotes))
+      throw Error('Opponent observed the initial vote or withdrawal')
+
+    // 重连会产生公开席位更新，接续完成后单独统计下一轮匿名表决。
+    const before = ally.states.length
+    await ally.p.reload()
+    await ally.p.locator('.battle .map-view canvas').waitFor({ timeout: 25000 })
+    for (const { p } of clients) await p.locator('.join-code small', { hasText: '3/8' }).waitFor()
+    if (ally.resumes !== 1 || !ally.seats[0] || ally.seats.length !== 2 || ally.seats[0] !== ally.seats[1] ||
+      ally.states.length <= before || ally.states.at(-1).hasVotes || await banner(ally.p).isVisible())
+      throw Error('Reconnect failed to retain the seat or restored a withdrawn ballot')
+    enemyUpdates = enemy.states.length
 
     const again = await askToSurrender(host.p)
     await button(again, '确认投降').click()
@@ -130,6 +151,15 @@ async (page) => {
         throw Error('Terminal state left stale votes or declared the wrong winner')
     }
     await shot(host.p, 'east-team-settlement')
+    await button(result(host.p), '战役复盘').click()
+    const replay = host.p.getByRole('main', { name: '战役复盘' })
+    await replay.getByRole('heading', { name: '东线战争', exact: true }).waitFor()
+    await replay.locator('.replay-map canvas').waitFor({ timeout: 25000 })
+    await button(replay, '终局全图').click()
+    await replay.locator('.replay-time').getByText(/俄军主动投降.*德奥联军获胜/).waitFor()
+    await shot(host.p, 'east-team-defeat-replay')
+    await button(replay, '返回战场').click()
+    await result(host.p).waitFor()
     const commands = client => client.voteActions.map(v => v.action).join(',')
     if (commands(host) !== 'vote,withdraw,vote' || commands(ally) !== 'vote' || commands(enemy) !== '' ||
       clients.some(c => c.voteActions.some(v => !Number.isInteger(v.requestId) || v.requestId <= 0)))

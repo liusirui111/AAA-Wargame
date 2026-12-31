@@ -99,6 +99,12 @@
 .order-stages .push-stage {
   color: #f2d597;
 }
+.order-stages .hold-stage {
+  color: #a1dfd0;
+  border-color: #91cab675;
+  background: #37675e45;
+  min-height: 30px;
+}
 .order-stages .pop-stage {
   margin-left: auto;
 }
@@ -140,17 +146,20 @@
     padding-inline: 4px;
     gap: 2px;
   }
-  .push-stage span {
+  .push-stage svg {
     display: none;
   }
 }
-@container orders (max-width:310px) {
+@container orders (max-width:520px) {
   .operation-row {
     overflow: auto;
     scrollbar-width: thin;
   }
   .battle-posture {
     flex-shrink: 0;
+  }
+  .operation-row .order-stages {
+    order: -1;
   }
 }
 @media (max-height: 600px) {

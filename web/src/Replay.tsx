@@ -30,6 +30,9 @@ const SAMPLE_MINUTES = 5
 const FRAME_REPORT_LIMIT = 128
 const ROUTE_BYTES_LIMIT = 12 * 1024 * 1024
 const SIDES: Side[] = ['blue', 'red']
+// 每个据点用同一个字节记录阵营和指挥国，换国不换阵营时也要留帧。
+const NATIONS = [undefined, 'germany', 'austria', 'russia']
+const ownership = (cell: Cell) => OWNERS.indexOf(cell.owner) + 4 * Math.max(0, NATIONS.indexOf(cell.nation))
 const OWNERS: Cell['owner'][] = [undefined, '', 'blue', 'red']
 
 type RecordedFrame = Frame & { routeBuffers: ArrayBufferLike[] }
@@ -130,11 +133,11 @@ class ChronicleMap {
   }
 
   private readOwners(cells: Cell[]) {
-    return Uint8Array.from(this.objectives, (at) => OWNERS.indexOf(cells[at].owner))
+    return Uint8Array.from(this.objectives, (at) => ownership(cells[at]))
   }
 
   objectivesChanged(cells: Cell[]) {
-    return this.objectives.some((at, index) => cells[at].owner !== OWNERS[this.owners[index]])
+    return this.objectives.some((at, index) => ownership(cells[at]) !== this.owners[index])
   }
 
   headquartersChanges(state: State, reports: Report[]) {
@@ -143,7 +146,7 @@ class ChronicleMap {
     this.objectives.forEach((at, index) => {
       const cell = state.cells[at]
       if (!cell.hq) return
-      let owner = OWNERS[this.owners[index]]
+      let owner = OWNERS[this.owners[index] % 4]
       const captureName = cell.name || `第${at}号据点`
       for (const event of reports) {
         if (event.at !== at) continue
@@ -162,8 +165,9 @@ class ChronicleMap {
     if (this.cellView?.owners === owners) return this.cellView.cells
     const cells = this.layout.slice()
     this.objectives.forEach((at, index) => {
-      const owner = OWNERS[owners[index]]
-      if (cells[at].owner !== owner) cells[at] = { ...cells[at], owner }
+      const owner = OWNERS[owners[index] % 4]
+      const nation = NATIONS[owners[index] >> 2]
+      if (ownership(cells[at]) !== owners[index]) cells[at] = { ...cells[at], owner, ...(nation || cells[at].nation ? { nation } : {}) }
     })
     this.cellView = { owners, cells }
     return cells
@@ -227,6 +231,9 @@ class ChronicleMap {
     }
     const snapshot = {
       ...(kindLosses.blue || kindLosses.red ? { kindLosses, kindLossesSince: state.kindLossesSince } : {}),
+      ...(state.nationLosses ? { nationLosses: Object.fromEntries(Object.entries(state.nationLosses)
+        .filter(([key]) => winner || (key === 'russia' ? side === 'blue' : side === 'red'))
+        .map(([key, value]) => [key, { ...value }])) } : {}),
       casualties: loss && { [side]: { hp: loss.hp, units: loss.units } },
       casualtiesSince: state.casualtiesSince,
       name, width, height, units, armies, contacts, holdSide, holdMinutes, minute, winner,

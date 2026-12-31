@@ -134,6 +134,14 @@ func (s *State) ViewFor(side string) *State {
 	}
 	player := side == "blue" || side == "red"
 	if player || s.Winner != "" {
+		if s.NationLosses != nil {
+			view.NationLosses = make(map[string]CasualtyCount)
+			for nation, loss := range s.NationLosses {
+				if s.Winner != "" || nationSide(nation) == side {
+					view.NationLosses[nation] = loss
+				}
+			}
+		}
 		totals, since := s.casualtyTotals()
 		view.CasualtiesSince = since
 		attrition, attritionSince := s.attritionTotals()

@@ -23,12 +23,14 @@ const (
 
 type hello struct {
 	Type, Name, Side, Code, Token string
+	Nation                        string `json:"nation,omitempty"`
 	Solo                          bool
 	Scenario                      json.RawMessage
 	Settlement                    json.RawMessage
 }
 
 type command struct {
+	actorNation            string
 	ExpectedGuns           json.RawMessage `json:"expectedGuns"`
 	ExpectedFocusRevision  json.RawMessage `json:"expectedFocusRevision"`
 	ExpectedBarrage        json.RawMessage `json:"expectedBarrage"`

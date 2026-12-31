@@ -88,7 +88,7 @@ func TestVictoryStoredResults(t *testing.T) {
 		{"self-win", func(s *State) { s.Surrendered = "red"; s.Winner = "red" }},
 		{"already-eliminated", func(s *State) { s.Units = s.Units[1:]; s.Surrendered = "blue"; s.Winner = "red" }},
 		{"already-scored", func(s *State) { s.Cells[1].Owner = "blue"; s.Winner = "blue"; s.Surrendered = "red" }},
-		{"legacy-surrender", func(s *State) { *s = *New(suppliedField()); s.Surrendered = "blue"; s.Winner = "red" }},
+		{"legacy-surrender-self-win", func(s *State) { *s = *New(suppliedField()); s.Surrendered = "blue"; s.Winner = "blue" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New(victoryField())

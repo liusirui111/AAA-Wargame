@@ -18,6 +18,10 @@ export function formationStatus(a: Army) {
 }
 const slots = Array.from({ length: 8 }, (_, i) => i + 1)
 
+export function canCommand(s: Room['state'], side: Side, unit: Unit) {
+  return unit.side === side && (!s.commandNation || unit.nation === s.commandNation)
+}
+
 export function useFormation(
   room: Room,
   side: Side,
@@ -29,8 +33,12 @@ export function useFormation(
   pointerFocused: (button: HTMLButtonElement) => boolean,
 ) {
   const s = room.state
-  const own = s.units.filter((u) => u.side === side)
-  const armies = (s.armies ?? []).filter((a) => a.side === side).sort((a, b) => a.id - b.id)
+  const own = s.units.filter(u => canCommand(s, side, u))
+  const ownIds = new Set(own.map(u => u.id))
+  // 军号由同阵营共享，只有全员归本席指挥的军才能接令。
+  const allied = (s.armies ?? []).filter(a => a.side === side)
+  const armies = allied.filter(a => !s.commandNation || (a.members.length && a.members.every(id => ownIds.has(id))))
+    .sort((a, b) => a.id - b.id)
   const [activeId, setActiveId] = useState<number | null>(null)
   const [selection, setSelection] = useState<{ token: object; picked: Record<string, number | undefined> }>()
   const picked = selection?.picked
@@ -64,11 +72,21 @@ export function useFormation(
     cancelInput()
     notify('集团军计划或编制已变更，请重新画线')
   }
-  const available = slots.find((id) => !armies.some((a) => a.id === id))
+  const available = slots.find((id) => !allied.some((a) => a.id === id))
   const labels = sectorsFor(s)
   const sectorMembers = [0, 1, 2].map((n) => own.filter((u) => sectorFor(s, u.at) === n))
   const sectors = sectorMembers.map(group => group.length)
-  const canOrganize = !s.winner && !armies.length && !own.some((u) => u.general) && sectors.filter(Boolean).length > 1
+  // 与服务端逐区分配顺序一致，优先使用战区同号，冲突时取首个空号。
+  const used = new Set(allied.map(a => a.id))
+  const sectorArmyIds = sectors.map((count, i) => {
+    if (!count) return undefined
+    const id = used.has(i + 1) ? slots.find(n => !used.has(n)) : i + 1
+    if (id) used.add(id)
+    return id
+  })
+  const needed = sectors.filter(Boolean).length
+  const canOrganize = !s.winner && !armies.length && !own.some(u => u.general) &&
+    needed >= (s.commandNation ? 1 : 2) && sectorArmyIds.filter(Boolean).length === needed
   function organize(expectedSectors: NonNullable<ArmyOrder['expectedSectors']>) {
     if (canOrganize) return order({ type: 'army', action: 'organize', armyId: 0, expectedSectors })
   }
@@ -201,6 +219,7 @@ export function useFormation(
     single.choose(u)
   }
   function selectArmy(a: Army, center = false) {
+    if (!armies.some(army => army.id === a.id)) return
     clear()
     single.choose()
     setActiveId(a.id)
@@ -250,6 +269,17 @@ export function useFormation(
   }
   function order(cmd: ArmyOrder) {
     if (s.winner || busy) return
+    if (s.commandNation) {
+      const creating = cmd.action === 'form' || ((cmd.action === 'attack' || cmd.action === 'defend') && !!cmd.unitIds)
+      const sector = ['organize', 'sector-pause', 'sector-resume'].includes(cmd.action)
+      const foreignArmy = (id: number) => !armies.some(a => a.id === id)
+      const unavailable = creating ? allied.some(a => a.id === cmd.armyId) : foreignArmy(cmd.armyId)
+      if (cmd.unitIds?.some(id => !ownIds.has(id)) ||
+          cmd.expectedSectors?.some(group => group.some(id => !ownIds.has(id))) ||
+          cmd.expectedArmyIds?.some(foreignArmy) ||
+          (!sector && cmd.armyId && unavailable))
+        return notify('该编制不在本国指挥范围，请重新选择')
+    }
     // 本部归队时没有选中整军，须按命令指向的军号取当前视图的修订号。
     if (room.manualRevisions !== undefined &&
         (cmd.action === 'return-unit' || cmd.action === 'resume' || cmd.action === 'pause')) {
@@ -455,7 +485,7 @@ export function useFormation(
       single.choose()
       notify(
         armies
-          .map((a) => labels[a.id - 1] + ' · 第' + a.id + '军 ' + a.members.length + ' 支')
+          .map((a) => labels[(a.sector || a.id) - 1] + ' · 第' + a.id + '军 ' + a.members.length + ' 支')
           .join('　'),
       )
       return
@@ -601,6 +631,7 @@ export function useFormation(
     hotkey,
     handleCell,
     canOrganize,
+    sectorArmyIds,
     sectorMembers,
     sectors,
     labels,

@@ -560,3 +560,43 @@
     height: 28px;
   }
 }
+
+/* 国家标记只区分城市控制方，战役分数条仍按红蓝同盟显示。 */
+.strategy-layout [data-nation="germany"] { --ink: #852d24; --bright: #f69a81; }
+.strategy-layout [data-nation="austria"] { --ink: #986011; --bright: #ffcf72; }
+.strategy-layout [data-nation="russia"] { --ink: #204e77; --bright: #90c5e7; }
+.strategy-nations {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 5px;
+}
+.strategy-nations > div {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.strategy-panel .strategy-nations button {
+  display: flex;
+  min-width: 0;
+  gap: 3px;
+  padding: 4px 2px;
+  min-height: 30px;
+  font-size: 12px;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  color: var(--gold-hi);
+}
+.strategy-nations button[data-nation] {
+  border-top: 3px solid var(--bright);
+  color: var(--bright);
+}
+.strategy-nations button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--paper);
+}
+.strategy-nations button:enabled:hover,
+.strategy-nations button:focus-visible { background: #dfc07821; }
+.strategy-nations button:disabled { opacity: .58; }

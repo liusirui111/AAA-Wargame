@@ -1,4 +1,5 @@
 import { OfficerBar, RecruitCheck } from './Staff'
+import { canCommand } from './formation'
 import { createPortal } from 'react-dom'
 import { Reinforcement } from './Reinforcement'
 import { useContext, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes } from 'react'
@@ -102,7 +103,7 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
   const [id, setId] = useState<string | null>(null)
   const [intent, setIntent] = useState<Intent | null>(null)
   const [aimed, setTarget] = useState<{ at: number; crossing: boolean } | null>(null)
-  const sel = s.units.find((u) => u.id === id)
+  const sel = s.units.find(u => u.id === id && (u.side !== side || canCommand(s, side, u)))
   const own = sel?.side === side
   // 打开选点时锁定炮击方式与校射轮次。过期的这一帧就撤下目标和确认，不能转成收费炮击。
   const expired = intent?.mode === 'barrage' && own && !sel.routed && !s.winner && (
@@ -119,6 +120,10 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
     setTarget(null)
   }
   function choose(unit?: Unit) {
+    if (unit?.side === side && !canCommand(s, side, unit)) {
+      notify('这是同盟友军，由友方指挥')
+      unit = undefined
+    }
     setId(unit?.id ?? null)
     setSelection(unit && { token: {}, version: room.rosterRevisions?.units[unit.id] })
     reset()
@@ -348,7 +353,6 @@ export function useOrders(room: Room, side: Side, send: SendCommand, notify: (m:
     if (k === 'q') special()
     if (k === 's') stop()
     if (k === 'r') aim('withdraw')
-    if (k === 'm' && !s.victoryTarget) aim('move')
     if (k === 'enter') confirm()
   }
   return { sel, march, selectedRevision, own, choose, mode, aim, reset, confirm, risk, reviewed, special, command, stop, stopSource, target, range, invalid, crossing, exit, onCell, key }
@@ -528,7 +532,7 @@ export function CommandStrip({
   // 确认后推进按钮会出现在原位，只拦截同一部队同位置的快速连点。
   const stopPress = useOrderPress(o.stopSource, o.stop)
   const specialPress = useOrderPress(o.stopSource, o.special)
-  const troops = s.units.filter((v) => v.side === side)
+  const troops = s.units.filter(v => canCommand(s, side, v))
   const enemies = s.units.length - troops.length
   const goals = s.cells.flatMap((c, at) => (c.objective ? [{ ...c, at }] : []))
   const middle = Math.floor(s.height / 2) * s.width + Math.floor(s.width / 2)
@@ -788,13 +792,13 @@ export function CommandStrip({
         <div className="command-keys">
           <button
             aria-label="行军"
-            title={s.victoryTarget ? '单击选择目标，或右键目标格行军' : undefined}
+            title="单击选择目标，或右键目标格行军"
             disabled={u.routed || reorg}
             aria-pressed={mode === 'move'}
             onClick={() => o.aim('move')}
           >
             <Footprints />
-            行军<kbd>{s.victoryTarget ? '右键' : 'M'}</kbd>
+            行军<kbd>右键</kbd>
           </button>
           <button
             aria-pressed={active || mode === 'barrage'}

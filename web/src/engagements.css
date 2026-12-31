@@ -425,7 +425,18 @@ body:has(dialog[open][aria-label='与战场失去连接']) .combat-pin[data-orga
 .combat-pin[data-tone='more'] { background: #21654e; }
 .combat-pin[data-tone='less'] { background: #a33226; }
 .combat-pin[data-tone='close'] { background: #70552d; }
-.combat-pin[data-tone] b { font: 800 16px/1 Arial, sans-serif; color: #fffbe9; }
+.combat-pin[data-tone] b { font-weight: 800; line-height: 1; color: #fffbe9; }
+.engagement-title span[data-tone], .strength-duel[data-tone] strong { color: #f6d585; }
+.engagement-title span[data-tone='more'], .strength-duel[data-tone='more'] strong { color: #93e2b5; }
+.engagement-title span[data-tone='less'], .strength-duel[data-tone='less'] strong { color: #ffab96; }
+.fire-breakdown summary {
+  cursor: pointer;
+  color: #c3d2c3;
+  padding: 6px 0;
+  font-size: 12px;
+}
+.fire-breakdown summary:hover { color: #fff2c9; }
+.fire-breakdown[open] summary { margin-bottom: 6px; }
 .combat-sheet summary {
   cursor: pointer;
   color: #ecd6a4;

@@ -36,6 +36,12 @@ func (p *aiPlan) advanceFronts(force []Unit) {
 	var fronts []aiFront
 	for _, points := range [][]int{p.away, p.home} {
 		for _, at := range points {
+			// 单兵袭扰的城市已在回援阶段安排守军，避免大图调度重复增派。
+			if p.Cells[at].Owner == p.side && p.Cells[at].Terrain == "town" && (p.reserved[at] || p.occupied[at] != 0) {
+				if raid, count := p.raidersNear(at); count == 1 && p.distance(raid.At, at) <= 3 {
+					continue
+				}
+			}
 			fronts = append(fronts, aiFront{at: at, threatened: p.threatened(at)})
 		}
 	}

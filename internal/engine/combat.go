@@ -302,6 +302,11 @@ func (s *State) battle(targets []int, arrivals map[int]bool) {
 		if u.HP < beforeHP {
 			actual := beforeHP - max(0, u.HP)
 			s.Casualties.forSide(u.Side).addLoss(actual, u.HP <= 0)
+			if u.Nation != "" {
+				loss := s.NationLosses[u.Nation]
+				loss.addLoss(actual, u.HP <= 0)
+				s.NationLosses[u.Nation] = loss
+			}
 			s.KindLosses.forSide(u.Side)[lossKind(u.Kind)].addLoss(actual, u.HP <= 0)
 			s.SectorLosses.forSide(u.Side)[s.lossSector(u.At)].addLoss(actual, u.HP <= 0)
 		}

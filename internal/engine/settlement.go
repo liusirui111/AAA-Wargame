@@ -186,7 +186,7 @@ func (r settlementRules) checkStored(s *State) error {
 		s.HoldSide != r.leader(&s.Scenario) || s.HoldSide == "" && s.HoldMinutes != 0 {
 		return errors.New("Invalid clock or objective control")
 	}
-	if s.Surrendered != "" && (s.VictoryTarget == 0 || s.Surrendered != "blue" && s.Surrendered != "red" ||
+	if s.Surrendered != "" && (s.Surrendered != "blue" && s.Surrendered != "red" ||
 		r.battlefieldWinner(s) != "" || r.expired(s.Minute)) {
 		return errors.New("Invalid surrender")
 	}

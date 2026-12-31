@@ -193,7 +193,16 @@ func TestVictorySurrender(t *testing.T) {
 	s.Cells[28].Owner = "blue"
 	rejectArmyMutation(t, s, "Game over", func() error { return s.Surrender("blue") })
 	legacy := victoryStart(t, suppliedField())
-	rejectArmyMutation(t, legacy, "Surrender unavailable", func() error { return legacy.Surrender("blue") })
+	finished := victoryStart(t, suppliedField())
+	if err := finished.Surrender("blue"); err != nil {
+		t.Fatal(err)
+	}
+	if finished.Winner != "red" || finished.Surrendered != "blue" {
+		t.Fatal("Wrong surrender outcome")
+	}
+	if err := ValidateState(finished); err != nil {
+		t.Fatal(err)
+	}
 	raw, err := json.Marshal(legacy)
 	if err != nil {
 		t.Fatal(err)

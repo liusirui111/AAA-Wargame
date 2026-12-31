@@ -344,3 +344,32 @@ test('Reject invalid levels and non-town or non-objective levels', () => {
   }
   assert.ok(paint(playable(), 10, { ...neutral, townLevel: 2 }).message)
 })
+
+test('National editor retains ownership and leaves legacy maps unmarked', () => {
+  let s = { ...scoredMap(), theater: 'east' }
+  assert.equal(apply(s, 1, red).units.at(-1).nation, undefined)
+  assert.equal(apply(s, 4, { type: 'objective', owner: 'red' }).cells[4].nation, undefined)
+  s.units[0].nation = s.cells[3].nation = 'russia'
+  s.units[1].nation = s.cells[6].nation = 'austria'
+  s = apply(s, 1, blue)
+  s = apply(s, 2, { ...red, redNation: 'austria' })
+  s = apply(s, 4, red)
+  assert.deepEqual(s.units.slice(-3).map(u => u.nation), ['russia', 'austria', 'germany'])
+  s = apply(s, 8, { type: 'objective', owner: 'red', redNation: 'austria' })
+  s = apply(s, 8, { type: 'terrain', terrain: 'town' })
+  assert.equal(checkMap(s).scenario.cells[8].nation, 'austria')
+  s = apply(s, 8, { type: 'objective', owner: 'red', redNation: 'germany' })
+  assert.equal(s.cells[8].nation, 'germany')
+  s = apply(s, 8, { type: 'objective', owner: 'blue' })
+  assert.equal(s.cells[8].nation, 'russia')
+  for (const owner of ['', null]) assert.equal(apply(s, 8, { type: 'objective', owner }).cells[8].nation, undefined)
+  for (const value of [undefined, 'germany', 'unknown', null]) {
+    const broken = structuredClone(s)
+    broken.units[0].nation = value
+    assert.ok(checkMap(broken).message)
+    broken.units[0].nation = 'russia'
+    broken.cells[3].nation = value
+    assert.ok(checkMap(broken).message)
+  }
+  assert.ok(checkMap({ ...s, theater: undefined }).message)
+})

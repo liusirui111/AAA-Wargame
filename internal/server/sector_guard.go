@@ -18,7 +18,7 @@ func (r *room) checkSectorSelection(side string, req command) string {
 	pause := req.Action == "sector-pause"
 	for i := range r.state.Armies {
 		a := &r.state.Armies[i]
-		if a.Side == side && a.Sector == req.ArmyID && a.Mode != "idle" && a.Paused != pause {
+		if a.Side == side && a.Sector == req.ArmyID && a.Mode != "idle" && a.Paused != pause && r.state.ArmyBelongsTo(a, req.actorNation) {
 			got |= 1 << a.ID
 		}
 	}

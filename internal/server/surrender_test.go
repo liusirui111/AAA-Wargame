@@ -41,7 +41,11 @@ func TestSurrenderRulesAndSolo(t *testing.T) {
 		t.Fatal("legacy protocol changed")
 	}
 	old.send(ballot(1, "vote"))
-	old.receipt(1, "surrender unavailable")
+	endOld := old.next()
+	old.receipt(1, "")
+	if endOld.Type != "state" || endOld.Rules != 5 || endOld.State.Winner != "red" || endOld.State.Surrendered != "blue" {
+		t.Fatal("Missing surrender on unweighted map")
+	}
 	p := game.connect(t)
 	m := weightedScenario()
 	m.Theater = ""

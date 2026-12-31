@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, useMemo } from 'react'
 import { useTownThreat } from './townThreat'
 import { ArrivalJoin } from './ArrivalJoin'
 import { LayoutMenu, useBattleLayout } from './BattleLayout'
@@ -6,7 +6,7 @@ import { gameUrl, WindowControl } from './Desktop'
 import { TownList, TownRecruitment } from './Staff'
 import { RallyBar, useRally } from './Rally'
 import { SpeedInput } from './SpeedInput'
-import { useFormation } from './formation'
+import { canCommand, useFormation } from './formation'
 import { conditions, independentIdle, rankings, unitList } from './map/unitList'
 import { marchBlockers } from './map/blockedMarch'
 import { arrivals, type Arrivals } from './map/arrivals'
@@ -114,10 +114,13 @@ function placeSighting(node: HTMLDivElement | null) {
 
 export default function Battle(props: Props) {
   const { id, room: { code, players, state } } = props
-  const side = players.find(player => player.id === id)!.side
+  const { side, nation } = players.find(player => player.id === id)!
+  const commandNation = state.theater === 'east' ? nation : undefined
+  const room = useMemo(() => commandNation ? { ...props.room, state: { ...state, commandNation } } : props.room,
+    [props.room, state, commandNation])
   // 正常换图会卸载战场。同席重连保留镜头，换房、换席或换阵营时连同旧定位一起重置。
-  const scope = JSON.stringify([code, id, side, state.name, state.theater, state.width, state.height])
-  return <BattleSession key={scope} {...props} side={side} />
+  const scope = JSON.stringify([code, id, side, commandNation, state.name, state.theater, state.width, state.height])
+  return <BattleSession key={scope} {...props} room={room} side={side} />
 }
 
 function BattleSession({ room, id, side, send, previewMarch, exit, notify, manual, receipt, signal }: Props & { side: Side }) {
@@ -151,7 +154,8 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
     closeUp?: boolean
   } | null>(() => {
     if (state.theater !== 'east' || winner || minute !== 0) return null
-    const front = units.find((u) => u.side === side && sectorFor(state, u.at) === 1)
+    const front = units.find(u => canCommand(state, side, u) && sectorFor(state, u.at) === 1)
+      ?? (state.commandNation ? units.find(u => canCommand(state, side, u)) : undefined)
     return front ? { at: front.at, seq: 1 } : null
   })
   const [reportUnit, setReportUnit] = useState<string | null>(null)
@@ -231,7 +235,7 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
     setRefillRank(null)
   }
   const sectorOf = (at: number) => 1 + sectorFor(state, at)
-  const army = units.filter((u) => u.side === side)
+  const army = units.filter(u => canCommand(state, side, u))
   // 按全体己方部队判断重名，筛选、移动和改隶都不改变显示的部队编号。
   const nameCounts = new Map<string, number>()
   for (const u of army) nameCounts.set(u.name, (nameCounts.get(u.name) ?? 0) + 1)
@@ -240,7 +244,7 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
     setReinforcements(null)
   }, [code, side])
   useEffect(() => {
-    setReinforcements(last => arrivals(last, units, side, minute))
+    setReinforcements(last => arrivals(last, units.filter(u => canCommand(state, side, u)), side, minute))
   }, [code, units, side, minute])
   const waiting = (reinforcements?.pending ?? []).filter(id => army.some(u => u.id === id))
   const arrival = army.find(u => u.id === waiting[0])
@@ -328,7 +332,7 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
   const openStrategy = () => setModal('strategy')
   const showResult = !!winner && !review
   const submitVote = (action: 'vote' | 'withdraw') => {
-    if (winner || voting || !weighted) return
+    if (winner || voting) return
     if (action === 'vote' && (ballot.voted || !ballot.hasOpponent)) return
     if (action === 'withdraw' && !ballot.voted) return
     setModal(null)
@@ -344,7 +348,7 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
     if (winner && (tab === 'hq' || tab === 'combat')) setTab('events')
   }, [winner, tab])
   const blockers = marchBlockers(state, side)
-  const blockedUnits = [...blockers.keys()]
+  const blockedUnits = [...blockers.keys()].filter(u => canCommand(state, side, u))
   const blockInspection = inAction || mapPicking || !!modal || receipt?.status === 'awaiting'
   function inspectBlocked() {
     if (blockInspection || !blockedUnits.length) return
@@ -513,7 +517,7 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
       }
       if (e.code === 'Space' && e.target instanceof HTMLButtonElement && e.target !== pointerButton.current) return
       if (e.key === 'Escape') setTown(null)
-      if (weighted && !e.ctrlKey && e.key.toLowerCase() === 'm') {
+      if (board.cities.length && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'm') {
         if (!showResult && !strategyBlocked) {
           e.preventDefault()
           openStrategy()
@@ -685,7 +689,7 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
           </button>
         </div>
       </header>
-      {weighted && !winner && !solo && ballot.votes > 0 && (
+      {!winner && !solo && ballot.votes > 0 && (
         <VoteBanner ballot={ballot} pending={voting} open={() => setModal('surrender')}
           withdraw={() => submitVote('withdraw')} />
       )}
@@ -722,6 +726,7 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
               </div>
             )}
             {!clean && expanded && !weighted && (
+              <div className="wide-victory">
               <button
                 type="button"
                 className="wide-score"
@@ -741,6 +746,8 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
                   </small>
                 ))}
               </button>
+              {!!board.cities.length && <StrategyButton open={openStrategy} blocked={strategyBlocked} />}
+              </div>
             )}
             {hq.draft && (
               <div className="mission-caption" role="status">
@@ -845,10 +852,12 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
             !expanded && <VictoryPanel state={state} board={board} side={side} open={openStrategy} blocked={strategyBlocked} />
           ) : state.settlement ? (
             <section className="victory vp-panel" aria-label="据点战况">
+              {!expanded && !!board.cities.length && <div className="vp-heading"><h2>据点</h2><StrategyButton open={openStrategy} blocked={strategyBlocked} /></div>}
               <VictoryScore state={state} board={board} side={side} holdNotice={!expanded && holdNotice} />
             </section>
           ) : (
             <section className="victory">
+              {!expanded && !!board.cities.length && <StrategyButton open={openStrategy} blocked={strategyBlocked} />}
               <div className="score">
                 <SideTag side="blue" name={factions.blue} />
                 <b>{blue}</b>
@@ -1160,7 +1169,7 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
                 }}>
                 <Crosshair size={14} />增援到达 {waiting.length} · {arrival.name}
               </button>
-              <ArrivalJoin rosterRevisions={room.rosterRevisions} arrival={arrival} state={state} side={side} blocked={inAction || picking} receipt={receipt} send={send} />
+              <ArrivalJoin rosterRevisions={room.rosterRevisions} arrival={arrival} state={{ ...state, armies: f.armies }} side={side} blocked={inAction || picking} receipt={receipt} send={send} />
               <button aria-label="忽略全部增援提醒" title="忽略全部增援提醒"
                 onClick={() => setReinforcements(last => last && ({ ...last, pending: [] }))}>×</button>
             </div>
@@ -1199,7 +1208,7 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
               ? speed + ' 倍速推进中' : '已暂停，战场计时停止'}</strong>
             <p>{goalSummary(state)}</p>
             <VictoryScore state={state} board={board} side={side} />
-            {weighted && <p>{solo ? '可在离开战场时主动投降。' : '主动投降需有对手且本方全体保留席位同意。'}</p>}
+            <p>{solo ? '可在离开战场时主动投降。' : '主动投降需有对手且本方全体保留席位同意。'}</p>
           </div>
         </Modal>
       )}
@@ -1208,7 +1217,7 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
           <div className="modal-body">
             <p>将房间码或邀请链接发给朋友。他们可以加入任意一方，共享该阵营的部队指挥权。</p>
             <p>本局规则已锁定。{goalSummary(state)}{!timeLimit && '整局不限时。'}
-              {weighted && '主动投降需有对手且本方全体保留席位同意。'}</p>
+              主动投降需有对手且本方全体保留席位同意。</p>
             <div className="invite">
               <b>{code}</b>
               <button onClick={() => copy(code)}>
@@ -1245,7 +1254,7 @@ function BattleSession({ room, id, side, send, previewMarch, exit, notify, manua
             <button className="exit-link" onClick={() => exit(true)}>
               退出并释放席位
             </button>
-            {weighted && !winner && (
+            {!winner && (
               <div className="vp-exit">
                 {ballot.voted ? (
                   <button disabled={voting} onClick={() => submitVote('withdraw')}>撤回投票</button>

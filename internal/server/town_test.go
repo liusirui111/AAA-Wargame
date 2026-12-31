@@ -21,7 +21,11 @@ func checkTownOpening(t *testing.T, create request, cities [2][3]string) {
 	game := startGame(t, t.TempDir())
 	blue, red := game.connect(t), game.connect(t)
 	w, opening := blue.enter(create)
-	_, other := red.enter(request{"type": "join", "code": w.Code, "name": "乙", "side": "red"})
+	join := request{"type": "join", "code": w.Code, "name": "乙", "side": "red"}
+	if opening.State.NationsEnabled() {
+		join["nation"] = "germany"
+	}
+	_, other := red.enter(join)
 	blue.next()
 	for i, player := range []playerConn{blue, red} {
 		side := []string{"blue", "red"}[i]
@@ -49,6 +53,11 @@ func checkTownOpening(t *testing.T, create request, cities [2][3]string) {
 		want := []engine.Muster{
 			{Side: side, At: at[1], Kind: "cavalry", Until: 60, ReadyAt: 180},
 			{Side: side, At: at[2], Kind: "artillery", Until: 90, ReadyAt: 180},
+		}
+		if opening.State.NationsEnabled() {
+			for j := range want {
+				want[j].Nation = []string{"russia", "germany"}[i]
+			}
 		}
 		if !slices.Equal(got.Musters, want) {
 			t.Fatalf("unexpected %s training queue: %+v", side, got.Musters)

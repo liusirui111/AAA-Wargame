@@ -85,6 +85,10 @@ func (p *aiPlan) victoryFronts() []victoryFront {
 // 比较所有待命部队与各城的距离，逐次选出最佳搭配。实际寻路仍只由普通行军命令执行。
 func (p *aiPlan) advanceVictory(force []Unit) {
 	fronts := p.victoryFronts()
+	var committed map[string]bool
+	if len(p.enemies) != 0 {
+		fronts, committed = p.screenRaids(fronts, force)
+	}
 	var mobile, guns []Unit
 	lineUnits := 0
 	for _, u := range force {
@@ -93,6 +97,9 @@ func (p *aiPlan) advanceVictory(force []Unit) {
 		}
 	}
 	for _, u := range force {
+		if committed[u.ID] {
+			continue
+		}
 		// 失守即败的城市不能在交火中主动撤空，崩溃后的强制撤退仍由战斗规则决定。
 		hold := false
 		if u.Fighting && p.Cells[u.At].Objective {

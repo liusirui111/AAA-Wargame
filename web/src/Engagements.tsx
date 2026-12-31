@@ -6,7 +6,7 @@ import type { Army, Side, State, Unit } from './types'
 import { distance } from './map/observation'
 import { combatRounds, fireKind, roundsAt, sectorsOfFire, type CombatPin, type Volley } from './map/combatSites'
 import { combatWarnings } from './map/combatWarnings'
-import { localBalance } from './map/localBalance'
+import { balanceReason, localBalance } from './map/localBalance'
 import { unitReports } from './map/reportFilter'
 import './engagements.css'
 
@@ -165,7 +165,8 @@ function useCombatReports({ s, side, locate }: CombatProps) {
   const at = selected?.at
   const round = selected?.round
   const expired = last && last.at === at && !previous ? last : undefined
-  const forecast = at == null ? [] : sectorsOfFire(s, side).find(([target]) => target === at)?.[1] ?? []
+  const sector = at == null ? undefined : sectorsOfFire(s, side).find(([target]) => target === at)
+  const forecast = sector?.[1] ?? []
   const choices = at == null ? [] : roundsAt(rounds, at)
   const first = choices[0]
   // 只有预判时打开，首份战报到达后即固定这一轮。
@@ -182,7 +183,7 @@ function useCombatReports({ s, side, locate }: CombatProps) {
     const source = s.units.find(u => u.side === side && u.id === event.unitId && u.at === event.from)
     if (source && !own.includes(source)) own.push(source)
   }
-  const balance = at == null ? undefined : localBalance(s, side).get(at)
+  const balance = sector && localBalance(s, side, [sector]).get(sector[0])
   const strained = forecast.map(({unit}) => unit).filter(u => (u.disruption ?? 0) >= 60)
     .sort((a, b) => (b.disruption ?? 0) - (a.disruption ?? 0))[0]
   const detail = at != null && createPortal(
@@ -195,14 +196,21 @@ function useCombatReports({ s, side, locate }: CombatProps) {
           </button>
         </div>
         {balance && <section className="strength-duel" data-tone={balance.tone}>
-          <div><span>我方直射 · {forecast.length} 支</span><span>目标格敌军</span></div>
+          <div><span>我方直射 · {balance.count} 支</span><span>敌军估计 · 本格</span></div>
           <div><b>{balance.own}</b><strong>{balance.label}</strong><b>{balance.low}–{balance.high}</b></div>
           <div className="strength-track" aria-hidden="true">
             <i style={{width: 100 * balance.own / (balance.own + balance.high) + '%'}} />
             <em style={{width: 100 * balance.own / (balance.own + balance.low) + '%'}} />
           </div>
-          <small>局部兵力 · 斜纹为估计范围，不代表胜率</small>
+          <small>当前兵力 · 第 {s.minute} 分 · 不代表胜率</small>
           {strained && <p className="combat-strain">{strained.name} 组织度仅剩 {100 - (strained.disruption ?? 0)}，注意轮换。</p>}
+          <details>
+            <summary>判断依据</summary>
+            <p>{balanceReason(balance)}斜纹表示估计范围。这里只比较向本格直射的我军和本格敌军，未计入地形和周围援军。</p>
+            {forecast.some(g => g.fire.flank) && <p>我军从不同方向夹击，参与夹击的部队火力提高 20%。</p>}
+            {forecast.some(g => g.fire.combined) && <p>步炮协同作战，参与协同的部队火力提高 15%。</p>}
+            {forecast.some(g => g.fire.supporting) && <p>正面已满，超出正面的部队只能发挥 45% 火力。可以尝试分兵攻击邻格。</p>}
+          </details>
         </section>}
         {round ? actualReports(s, round) : !expired && <p>尚无战果。直射每 5 个战场分钟结算一次。</p>}
         <details className="combat-intel" open={!balance && !round}>
@@ -298,7 +306,7 @@ export function CombatBubbleLayer({ pins, ...props }: CombatProps & { pins: Comb
                   // 带分钟的气泡打开标注的轮次，历史选择仍可从近期实算找回。
                   open(p.at, rounds.find(r => r.at === p.at && (p.kind === 'active' || r.minute === p.minute)))
                 }}>
-                {balance ? <b aria-hidden="true">{balance.tone === 'more' ? '↑' : balance.tone === 'less' ? '↓' : '≈'}</b>
+                {balance ? <b aria-hidden="true" style={{fontSize: p.size - 6}}>{balance.mark}</b>
                   : <Icon size={p.size - 8} strokeWidth={2.4} />}
               </button>
             </div>
@@ -334,6 +342,7 @@ export function Engagements({
   busy: boolean
 }) {
   const sectors = sectorsOfFire(s, side)
+  const balances = localBalance(s, side, sectors)
   const { rounds, open, detail, last, previous } = useCombatReports({ s, side, locate })
   const pressed = useRef<{ button: HTMLButtonElement; token: object } | null>(null)
   const [expanded, setExpanded] = useState(false)
@@ -453,7 +462,7 @@ export function Engagements({
       )}
       {sectors.map(([at, group]) => {
         const c = s.cells[at]
-        const enemy = s.units.find((u) => u.side !== side && u.at === at)
+        const balance = balances.get(at)
         const count = group.filter((g) => g.unit.kind !== 'artillery').length
         const width = group[0].fire.width
         const used = Math.min(width, count)
@@ -464,40 +473,43 @@ export function Engagements({
               <button type="button" className="engagement-title" onClick={() => open(at)} aria-haspopup="dialog">
                 <Calculator size={15} />
                 <b>{c.name || grounds[c.terrain] + ' ' + coords(at, s.width)}</b>
-                <span>{enemy ? '敌' + kinds[enemy.kind] + ' · ' : ''}查看计算</span>
+                <span data-tone={balance?.tone}>{balance?.label ?? '交战详情'}</span>
               </button>
               <button type="button" aria-label={'定位 ' + place(s, at)} onClick={() => locate(at)}>
                 <LocateFixed size={16} />
               </button>
             </div>
-            <div className="engagement-line">
-              <span>
-                预判 · 正面 {used} / {width}
-              </span>
-              <div className="front-slots">
-                {Array.from({ length: width }, (_, i) => (
-                  <i key={i} data-filled={i < used} />
-                ))}
-              </div>
-              <span>{supporting ? '超宽 ' + supporting + ' 支' : grounds[c.terrain]}</span>
-            </div>
-            <div className="modifiers">
-              {group.some((g) => g.fire.flank) && <em>夹击 +20%</em>}
-              {group.some((g) => g.fire.combined) && <em>步炮协同 +15%</em>}
-              {supporting > 0 && <em className="narrow">超宽支援 ×45%</em>}
-            </div>
-            {group.map(({ unit, fire }) => (
-              <button className="fire-source" key={unit.id} onClick={() => inspect(unit)}>
-                <div>
-                  <strong>{unit.name}</strong>
-                  <small>
-                    {fire.supporting ? '支援' : unit.kind === 'artillery' ? '炮击' : '一线'} · 组织{' '}
-                    {100 - (unit.disruption ?? 0)} · 补给 {unit.supply}
-                  </small>
+            <details className="fire-breakdown">
+              <summary>我方 {balance?.count ?? group.length} 支 · 查看火力与部署</summary>
+              <div className="engagement-line">
+                <span>
+                  预判 · 正面 {used} / {width}
+                </span>
+                <div className="front-slots">
+                  {Array.from({ length: width }, (_, i) => (
+                    <i key={i} data-filled={i < used} />
+                  ))}
                 </div>
-                <b data-down={fire.power < 100}>{fire.power}%</b>
-              </button>
-            ))}
+                <span>{supporting ? '超宽 ' + supporting + ' 支' : grounds[c.terrain]}</span>
+              </div>
+              <div className="modifiers">
+                {group.some((g) => g.fire.flank) && <em>夹击 +20%</em>}
+                {group.some((g) => g.fire.combined) && <em>步炮协同 +15%</em>}
+                {supporting > 0 && <em className="narrow">超宽支援 ×45%</em>}
+              </div>
+              {group.map(({ unit, fire }) => (
+                <button className="fire-source" key={unit.id} onClick={() => inspect(unit)}>
+                  <div>
+                    <strong>{unit.name}</strong>
+                    <small>
+                      {fire.supporting ? '支援' : unit.kind === 'artillery' ? '炮击' : '一线'} · 组织{' '}
+                      {100 - (unit.disruption ?? 0)} · 补给 {unit.supply}
+                    </small>
+                  </div>
+                  <b data-down={fire.power < 100}>{fire.power}%</b>
+                </button>
+              ))}
+            </details>
           </section>
         )
       })}
@@ -517,9 +529,12 @@ export function Engagements({
         </div>
       )}
       {sectors.length > 0 && (
-        <p className="fire-legend">
-          百分比为本轮战术火力修正。战损还取决于兵力、士气、补给、经验、将领和掩体。炮兵不占正面。步兵减员后可散开躲避部分集火，仍承受全部组织冲击。
-        </p>
+        <details className="fire-breakdown">
+          <summary>火力如何影响战损？</summary>
+          <p className="fire-legend">
+            百分比为本轮战术火力修正。战损还取决于兵力、士气、补给、经验、将领和掩体。炮兵不占正面。步兵减员后可散开躲避部分集火，仍承受全部组织冲击。
+          </p>
+        </details>
       )}
     </div>
   )

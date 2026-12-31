@@ -86,7 +86,11 @@ func loadSnapshot(path, code string) (snapshot, error) {
 		return saved, errors.New("invalid room metadata")
 	}
 	ids, hashes := map[string]bool{}, map[string]bool{}
+	nations := saved.State != nil && saved.State.NationsEnabled()
 	for _, p := range saved.Seats {
+		if !validSeatNation(nations, p.Side, p.Nation) {
+			return saved, errors.New("invalid saved nation")
+		}
 		if p.ID == "" || ids[p.ID] || checkPlayer(p.Name, p.Side) != "" || strings.TrimSpace(p.Name) != p.Name {
 			return saved, errors.New("invalid saved player")
 		}

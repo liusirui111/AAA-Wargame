@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { CircleCheck, Eraser, Flag, Info, ListMinus, MapPin, Pencil, Route, Settings2, Target, TriangleAlert, Waves } from 'lucide-react'
 import type { Kind, Scenario, Side, Terrain } from '../types'
-import { factionNames, kinds, maxUnits, readiness, terrains, type Tool } from './model'
+import { factionNames, hasNations, kinds, maxUnits, readiness, redNations, terrains, type Tool } from './model'
 import { bridgeOptions } from './bridgeCandidates'
 
 interface Props {
@@ -47,9 +47,9 @@ export function toolName(brush: Tool, scenario: Scenario) {
     case 'terrain': return brush.sea ? '绘制海面' : '绘制' + terrains[brush.terrain]
     case 'name': return '编辑地名'
     case 'road': return brush.enabled ? '铺设道路' : '移除道路'
-    case 'objective': return brush.owner === null ? '移除据点' : (brush.owner ? forces[brush.owner] : '中立') + '据点'
+    case 'objective': return brush.owner === null ? '移除据点' : (brush.redNation && hasNations(scenario) ? redNations[brush.redNation] : brush.owner ? forces[brush.owner] : '中立') + '据点'
     case 'objectiveSettings': return '据点设置'
-    case 'unit': return forces[brush.side] + ' · ' + kinds[brush.kind]
+    case 'unit': return (brush.redNation && hasNations(scenario) ? redNations[brush.redNation] : forces[brush.side]) + ' · ' + kinds[brush.kind]
     case 'removeUnit': return '移除部队'
   }
 }
@@ -72,6 +72,13 @@ function toolHint(brush: Tool) {
 
 export default function Tools({ scenario, brush, choose, locate, rename, rules, deploying, toggleDeployment, toggleRemoval }: Props) {
   const [side, setSide] = useState<Side>('blue')
+  const [redNation, setRedNation] = useState<keyof typeof redNations>('germany')
+  const national = hasNations(scenario)
+  const chooseNation = national && ((brush.type === 'unit' && brush.side === 'red') ||
+    (brush.type === 'objective' && brush.owner === 'red')) && <div className="editor-options editor-pair">
+    {(['germany', 'austria'] as const).map(nation => <button key={nation} aria-pressed={brush.redNation === nation}
+      onClick={() => { setRedNation(nation); choose({ ...brush, redNation: nation }) }}>{redNations[nation]}</button>)}
+  </div>
   const [kind, setKind] = useState<Kind>('infantry')
   const status = useMemo(() => readiness(scenario), [scenario])
   const isolation = 'isolation' in status ? status.isolation : undefined
@@ -95,7 +102,7 @@ export default function Tools({ scenario, brush, choose, locate, rename, rules, 
   const deploy = (s: Side, k: Kind) => {
     setSide(s)
     setKind(k)
-    choose({ type: 'unit', side: s, kind: k })
+    choose({ type: 'unit', side: s, kind: k, redNation: national && s === 'red' ? redNation : undefined })
   }
   return (
     <aside className="editor-tools" aria-label="绘图工具">
@@ -140,12 +147,13 @@ export default function Tools({ scenario, brush, choose, locate, rename, rules, 
           <div className="editor-options editor-samples">
             {(['', 'blue', 'red'] as const).map(owner =>
               <button key={owner} aria-pressed={brush.type === 'objective' && brush.owner === owner}
-                aria-label={(owner ? forces[owner] : '中立') + '据点'} onClick={() => choose({ type: 'objective', owner })}>
+                aria-label={(owner ? forces[owner] : '中立') + '据点'} onClick={() => choose({ type: 'objective', owner, redNation: national && owner === 'red' ? redNation : undefined })}>
                 <Flag data-side={owner} />{owner ? forces[owner] : '中立'}
               </button>)}
             <button aria-label="移除据点" aria-pressed={brush.type === 'objective' && brush.owner === null}
               onClick={() => choose({ type: 'objective', owner: null })}><Eraser />移除</button>
           </div>
+          {brush.type === 'objective' && chooseNation}
           <div className="editor-options editor-point-settings">
             <button type="button" aria-pressed={brush.type === 'objectiveSettings'} onClick={() => choose({ type: 'objectiveSettings' })}>
               <Settings2 />{scenario.victoryTarget ? '设置分值与中枢、城镇等级' : '设置归属与城镇等级'}
@@ -164,6 +172,7 @@ export default function Tools({ scenario, brush, choose, locate, rename, rules, 
               toggleDeployment()
             }}>沿线部署</button>
           </div>
+          {brush.type === 'unit' && chooseNation}
           <div className="editor-options editor-samples editor-unit-options">
             {(Object.keys(kinds) as Kind[]).map(k =>
               <button key={k} aria-pressed={brush.type === 'unit' && brush.kind === k} onClick={() => deploy(side, k)}>

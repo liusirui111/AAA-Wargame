@@ -127,6 +127,9 @@ func newState(m Scenario, options *Settlement) *State {
 	m.Units = slices.Clone(m.Units)
 	s := &State{Scenario: m, Settlement: options.normalized(m.VictoryTarget)}
 	s.Casualties, s.CasualtiesSince = s.casualtyTotals()
+	if s.NationsEnabled() {
+		s.NationLosses = map[string]CasualtyCount{"germany": {}, "austria": {}, "russia": {}}
+	}
 	s.AttritionLosses = newAttritionLosses()
 	s.SectorLosses = newSectorLosses()
 	s.KindLosses = newSectorLosses()
@@ -383,6 +386,7 @@ func (s *State) capture() {
 			continue
 		}
 		c.Owner = u.Side
+		c.Nation = u.Nation
 		if c.Name != "" {
 			s.reportCategoryAt("", u.At, eventObjective, "%s占领了%s。", s.sideName(u.Side), c.Name)
 		} else {

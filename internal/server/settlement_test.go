@@ -52,8 +52,8 @@ func TestSettlementPreview(t *testing.T) {
 	}{
 		{customScenario(), nil, `{"rules":5,"scenarioName":"河谷","hasHeadquarters":false,"settlement":{"scoreTarget":0,"timeLimit":0,"holdMinutes":120}}`},
 		{customScenario(), request{"scoreTarget": 1, "holdMinutes": 0}, `{"rules":5,"scenarioName":"河谷","hasHeadquarters":false,"settlement":{"scoreTarget":1,"timeLimit":0,"holdMinutes":0}}`},
-		{weightedScenario(), nil, `{"rules":6,"scenarioName":"河谷","victoryTarget":6,"hasHeadquarters":true,"settlement":{"scoreTarget":6,"timeLimit":0,"holdMinutes":0}}`},
-		{weightedScenario(), request{"scoreTarget": 0, "timeLimit": 40}, `{"rules":6,"scenarioName":"河谷","victoryTarget":6,"hasHeadquarters":true,"settlement":{"scoreTarget":0,"timeLimit":40,"holdMinutes":0}}`},
+		{weightedScenario(), nil, `{"nationsEnabled":false,"rules":6,"scenarioName":"河谷","victoryTarget":6,"hasHeadquarters":true,"settlement":{"scoreTarget":6,"timeLimit":0,"holdMinutes":0}}`},
+		{weightedScenario(), request{"scoreTarget": 0, "timeLimit": 40}, `{"nationsEnabled":false,"rules":6,"scenarioName":"河谷","victoryTarget":6,"hasHeadquarters":true,"settlement":{"scoreTarget":0,"timeLimit":40,"holdMinutes":0}}`},
 	} {
 		host := game.connect(t)
 		create := request{"type": "create", "name": "甲", "side": "blue", "scenario": tc.m}

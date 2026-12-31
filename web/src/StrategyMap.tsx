@@ -26,6 +26,47 @@ type Props = {
   close: () => void
   formation: Formation
 }
+const countries = [
+  { id: 'germany', name: '德国' },
+  { id: 'austria', name: '奥匈' },
+  { id: 'russia', name: '俄国' },
+] as const
+
+function country(city: City) {
+  return city.owner ? countries.find(c => c.id === city.nation) : undefined
+}
+
+// 军事目标按当前阵营区分，盟友的城市同样属于防守目标。只切换选城，不发军令。
+function CityShortcuts({ cities, side, selected, select }: {
+  cities: City[]
+  side: Side
+  selected: City
+  select: (at: number) => void
+}) {
+  const sorted = cities.filter(c => c.terrain === 'town').sort((a, b) =>
+    Number(!!b.hq) - Number(!!a.hq) || b.points - a.points || (b.townLevel ?? 1) - (a.townLevel ?? 1) || a.at - b.at)
+  function cycle(list: City[], label: string, nation?: string) {
+    const index = list.findIndex(c => c.at === selected.at)
+    const next = list[index + 1] ?? list[0]
+    const title = next ? '查看' + cityName(next, next.at) + ' · ' + next.points + ' 分' : '暂无城市'
+    return <button key={label} type="button" data-nation={nation} disabled={!next}
+      title={title} aria-description={title} onClick={() => select(next.at)}>
+      {nation ? <>{label} <b>{list.length}</b>城</> :
+        <>{label}<span>{next ? cityName(next, next.at) : '无'}</span></>}
+    </button>
+  }
+  if (!sorted.length) return null
+  return <section className="strategy-nations" aria-label="重点城市">
+    {sorted.some(country) && <div role="group" aria-label="各国控制城市">
+      {countries.map(c => cycle(sorted.filter(city => country(city) === c), c.name, c.id))}
+    </div>}
+    <div role="group" aria-label="重点城市轮巡">
+      {cycle(sorted.filter(c => c.owner === opposing(side)), '攻')}
+      {cycle(sorted.filter(c => c.owner === side), '守')}
+    </div>
+  </section>
+}
+
 type Ground = Pick<State, 'width' | 'height' | 'cells'>
 
 // 纸图与城市标记共用六角格中心。两侧留出战区签条和图框的位置。
@@ -258,8 +299,10 @@ function Chart({
             北
           </span>
           {plotCities(cities, width, height).map(({ city, name, x, y, label }) => {
+            const nation = country(city)
             const title =
               name +
+              (nation ? ' · ' + nation.name : '') +
               ' · ' +
               (city.owner ? forces[city.owner] : '中立') +
               (showPoints ? ' · ' + city.points + ' 分' : '') +
@@ -270,6 +313,7 @@ function Chart({
                 type="button"
                 data-at={city.at}
                 data-side={city.owner}
+                data-nation={nation?.id}
                 className={'strategy-pin' + (city.hq ? ' is-hq' : '')}
                 style={{ left: x / 10 + '%', top: (y * 100) / paperHeight + '%' }}
                 aria-pressed={city.at === selected.at}
@@ -387,7 +431,13 @@ function Orders({ formation: f, at, close }: { formation: Formation; at: number;
   )
 }
 
-export default function StrategyMap({ state, side, focus, close, formation }: Props) {
+export default function StrategyMap(props: Props) {
+  // 切换战役时重新建立城市索引，旧图的选点和排队意图不带入新图。
+  const { name, width, height, theater } = props.state
+  return <CampaignMap key={JSON.stringify([name, width, height, theater, props.side])} {...props} />
+}
+
+function CampaignMap({ state, side, focus, close, formation }: Props) {
   const board = situation(state)
   const forces = factionFor(state)
   const other = opposing(side)
@@ -496,6 +546,7 @@ export default function StrategyMap({ state, side, focus, close, formation }: Pr
               </p>
             )}
           </div>
+          <CityShortcuts cities={board.cities} side={side} selected={city} select={setAt} />
           <div className="strategy-city">
             <label>
               城市索引
@@ -506,7 +557,7 @@ export default function StrategyMap({ state, side, focus, close, formation }: Pr
                       .filter((c) => sectorFor(state, c.at) === i)
                       .map((c) => (
                         <option key={c.at} value={c.at}>
-                          {cityName(c, c.at)}
+                          {country(c) ? country(c)?.name + ' · ' : ''}{cityName(c, c.at)}
                           {c.hq ? ' ★' : ''}
                           {showPoints ? ' · ' + c.points + ' 分' : ''}
                         </option>
@@ -529,7 +580,7 @@ export default function StrategyMap({ state, side, focus, close, formation }: Pr
             </div>
             <p>
               {labels[sectorFor(state, at)]} · {coords(at, state.width)} ·{' '}
-              {city.owner ? forces[city.owner] : '中立'}
+              {country(city) ? country(city)?.name + ' · ' : ''}{city.owner ? forces[city.owner] : '中立'}
               {city.hq && <strong> ★ {forces[city.hq]}中枢</strong>}
             </p>
             <div className="strategy-estimate" aria-live="polite">

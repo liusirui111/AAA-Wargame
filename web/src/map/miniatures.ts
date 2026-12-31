@@ -1,5 +1,6 @@
 import type { Scenario, Unit } from '../types'
 import { sheet } from './cartography'
+import { nationBadge } from './nationMark'
 import { clamp, dot, line, type Pen, type Point } from './ink'
 
 // 原创微缩兵模图集保留金属底座。按实际轮廓留出军刀、枪尖与炮口，不切到相邻兵种。
@@ -151,6 +152,8 @@ export class MiniatureSet {
     c.imageSmoothingQuality = 'medium'
     c.drawImage(art, -size * 0.5, -size * 0.5, size, size)
     plate(c, u, concealed, size, supply)
+    const badge = clamp(size * 0.22, 12, 19)
+    nationBadge(c, u, size * 0.335, Math.round(size * 0.247) - badge / 2 - 1, badge)
     const x = size * 0.344,
       y = size * -0.247,
       r = clamp(size * 0.112, 5.1, 9.5)

@@ -1,6 +1,7 @@
 import type { Cell, Kind, State, Unit } from '../types'
 import type { Camera } from './camera'
 import { sheet } from './cartography'
+import { nationBadge, nationMark } from './nationMark'
 import { hex, RADIUS } from './geometry'
 import { clamp, dot, line, TAU, type Pen, type Point } from './ink'
 
@@ -158,6 +159,11 @@ export function overviewUnit(c: Pen, p: Point, unit: Unit, size: number) {
   line(c, box, IVORY, 1.8)
   c.fillStyle = unit.side === 'blue' ? '#175e9d' : '#bf3825'
   c.fill(box)
+  const mark = nationMark(unit)
+  if (mark) {
+    c.fillStyle = mark.fill
+    c.fillRect(p.x - w * 0.44, p.y - h * 0.42, w * 0.34, h * 0.84)
+  }
 }
 
 // 军标按三倍分辨率制版，缩放和移动时只改变精灵的位置和尺寸。
@@ -199,6 +205,7 @@ export function counter(unit: Unit, anonymous: boolean, dugIn: boolean) {
   c.fillRect(-30, 13, anonymous ? 15 * Math.ceil(unit.hp / 25) : 0.6 * unit.hp, 5)
   c.fillStyle = '#3226187a'
   for (const x of [-15, 0, 15]) c.fillRect(x, 13, 1.2, 5)
+  nationBadge(c, unit, 0, -25, 18)
   if (anonymous) return c.canvas
   if (unit.stance || unit.regroupUntil) {
     const glyph = unit.regroupUntil

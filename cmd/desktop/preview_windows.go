@@ -21,6 +21,7 @@ var roomCode = regexp.MustCompile(`^[A-HJ-NP-Za-hj-np-z2-9]{6}$`)
 
 // 只重编码入房前公开的字段。用指针区分显式关闭、没有中枢和缺失字段。
 type publicRoomRules struct {
+	NationsEnabled  *bool             `json:"nationsEnabled,omitempty"`
 	Rules           int               `json:"rules"`
 	ScenarioName    string            `json:"scenarioName"`
 	VictoryTarget   int               `json:"victoryTarget,omitempty"`

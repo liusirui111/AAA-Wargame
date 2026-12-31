@@ -1,6 +1,7 @@
 package engine
 
 type Cell struct {
+	Nation    string `json:"nation,omitempty"`
 	Terrain   string `json:"terrain"`
 	Name      string `json:"name,omitempty"`
 	Road      bool   `json:"road,omitempty"`
@@ -12,6 +13,7 @@ type Cell struct {
 	TownLevel int    `json:"townLevel,omitempty"`
 }
 type Unit struct {
+	Nation string `json:"nation,omitempty"`
 	// 借道中途让路后，暂存超过新落脚格的已走分钟，仅存于权威存档。
 	TransitCredit int `json:"transitCredit,omitempty"`
 
@@ -91,6 +93,7 @@ type IntelLog struct {
 	Seen map[string]Contact `json:"seen"`
 }
 type Muster struct {
+	Nation  string `json:"nation,omitempty"`
 	Side    string `json:"side"`
 	At      int    `json:"at"`
 	Until   int    `json:"until"`
@@ -142,6 +145,7 @@ type Army struct {
 	Manual    []string       `json:"manual,omitempty"`
 }
 type ArmyOrder struct {
+	Nation   string   `json:"-"`
 	ArmyID   int      `json:"armyId"`
 	Action   string   `json:"action"`
 	UnitIDs  []string `json:"unitIds,omitempty"`
@@ -164,6 +168,7 @@ type Casualties struct {
 
 type State struct {
 	Scenario
+	NationLosses map[string]CasualtyCount `json:"nationLosses,omitempty"`
 	Casualties        Casualties   `json:"casualties,omitzero"`
 	CasualtiesSince   int          `json:"casualtiesSince,omitempty"`
 	KindLosses        KindLosses   `json:"kindLosses,omitzero"`

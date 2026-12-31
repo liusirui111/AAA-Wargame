@@ -17,7 +17,10 @@ export function OperationsBar({ f, state }: { f: Formation; state: State }) {
   const mode = a.mode
   const line = mode === 'defend' ? a.front : a.offensive
   const stages: ArmyStage[] = mode !== 'idle' && line ? [{ mode, line }, ...(a.queue ?? [])] : []
+  const last = stages.at(-1)
+  const append = stages.length < 4 && !state.winner
   const paused = a.paused || a.progress?.reason === 'paused'
+  const planKey = JSON.stringify([f.disbandKey(a), paused, stages])
   const stageHint = !f.queued || state.winner ? '' : paused
     ? '计划已暂停，先恢复计划才能进入下一阶段'
     : a.progress?.reason === 'ready'
@@ -61,21 +64,35 @@ export function OperationsBar({ f, state }: { f: Formation; state: State }) {
               </button>
             )
           })}
-          {f.queued < 3 && (
+          {append && last?.mode === 'attack' && (
             <button
+              key={'hold-' + planKey}
+              type="button"
+              className="hold-stage"
+              disabled={f.busy || f.box}
+              title={'在第' + stages.length + '阶段站稳后，沿该进攻线转入防守。保留手操，可撤回末段。' +
+                (paused ? '恢复计划后执行。' : '')}
+              onClick={() => f.issue('queue-defend', { line: [...last.line] })}
+            >
+              攻后转守
+            </button>
+          )}
+          {append && (
+            <button
+              key={'attack-' + planKey}
               className="push-stage"
-              disabled={f.busy}
-              title="追加进攻线 · Shift + A，追加防线 · Shift + F"
+              disabled={f.busy || f.box}
+              title="在末段之后追加进攻，点目标或拖画 · Shift + A，追加防线 · Shift + F"
               aria-label="追加阶段"
               onClick={() => f.line('attack', true)}
             >
               <Plus size={13} />
-              <span>阶段</span>
+              <span>续攻</span>
             </button>
           )}
           {f.queued > 0 && (
             // 按下后若换军、同号重建或作战阶段改变，卸载旧按钮，松手不能借用新计划。
-            <Fragment key={JSON.stringify([f.disbandKey(a), paused, stages])}>
+            <Fragment key={planKey}>
               <button
                 className="pop-stage"
                 title="撤回末段 · Ctrl + Z"

@@ -35,6 +35,9 @@ func (r *room) sendMarchPreview(c *client, data []byte) bool {
 		if seat.conn != c {
 			continue
 		}
+		if reply.Error == "" && !r.nationAllows(*seat, command{Type: "order", UnitID: req.UnitID}) {
+			reply.Error = "Not your nation"
+		}
 		if reply.Error == "" {
 			from, path, minutes, err := r.state.PreviewMarch(seat.Side, req.UnitID, *req.Target)
 			if err != nil {

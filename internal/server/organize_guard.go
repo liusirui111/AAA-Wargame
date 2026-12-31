@@ -34,7 +34,7 @@ func (r *room) checkOrganizeSectors(side string, req command) string {
 	s := r.state
 	for i := range s.Units {
 		u := &s.Units[i]
-		if u.Side != side {
+		if u.Side != side || u.Nation != req.actorNation {
 			continue
 		}
 		// 与引擎编组一致，东线按行，其余按列。只核对归区，不固定具体格号。

@@ -73,6 +73,13 @@ export function Casualties({ state, side, result = false }: Props) {
                     <td colSpan={2} className="loss-status">{hidden ? '战后揭晓' : '暂无记录'}</td>
                   )}
                 </tr>
+                {team === 'red' && !hidden && (['germany', 'austria'] as const).map(nation => {
+                  const row = state.nationLosses?.[nation]
+                  return row && <tr key={nation} className="loss-status">
+                    <th scope="row"><small>其中{nation === 'germany' ? '德国' : '奥匈'}</small></th>
+                    <td>{row.hp} 点</td><td>{row.units} 支</td>
+                  </tr>
+                })}
                 {hasAttrition && !hidden && (
                   <tr className="loss-status">
                     <th scope="row"><small>其中溃退掉队</small></th>
